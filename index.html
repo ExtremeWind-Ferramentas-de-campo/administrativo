@@ -258,6 +258,18 @@
     *{animation-duration:.01ms !important;transition-duration:.01ms !important}
     .rotor animateTransform{display:none}
   }
+  /* 30/11/2026: aviso de avaliação de projeto pendente (setor de quem entrou) */
+  .aviso-aval{display:flex;align-items:center;gap:14px;margin:0 0 16px;padding:14px 16px;border-radius:12px;
+    background:rgba(194,106,18,.10);border:1px solid rgba(194,106,18,.35);border-left:5px solid var(--alerta);color:var(--alerta)}
+  .aviso-aval>i{font-size:1.4rem}
+  .aviso-aval .aa-txt{flex:1;display:flex;flex-direction:column;gap:3px;min-width:0}
+  .aviso-aval .aa-txt b{font-size:1rem}
+  .aviso-aval .aa-txt span{font-size:.85rem;opacity:.9;overflow-wrap:anywhere}
+  .aviso-aval .aa-btn{flex:none;background:var(--alerta);color:#fff;font-weight:700;border-radius:8px;padding:9px 14px;text-decoration:none;white-space:nowrap}
+  .app-card{position:relative}
+  .badge-aval{position:absolute;top:10px;right:10px;min-width:24px;height:24px;padding:0 7px;border-radius:12px;
+    background:var(--alerta);color:#fff;font-weight:800;font-size:.8rem;display:flex;align-items:center;justify-content:center}
+  @media (max-width:640px){.aviso-aval{flex-wrap:wrap}.aviso-aval .aa-btn{width:100%;text-align:center}}
 </style>
 <script src="config/config.js"></script>
 <script src="config/modulos.js"></script>
@@ -956,6 +968,36 @@ function abrirApp(recemLogado){
   // O empurrão para completar o cadastro é para quem acabou de entrar.
   // Ao voltar de um módulo, seria um pop-up a cada retorno.
   if(pend && recemLogado) setTimeout(abrirPerfil, 500);
+  avisarPendenciasAval();
+}
+
+/* 30/11/2026 (Robson): AVALIAÇÃO DE PROJETO PENDENTE. Ao entrar (e ao voltar de um módulo), quem está na lista de
+   avaliadores vê uma faixa com os projetos que o SEU setor ainda não avaliou e um número no card da Supervisão de Campo
+   (onde fica a Avaliação de projetos). Some sozinho quando o setor termina. As avaliações concluídas alimentam a nota
+   dos técnicos no algoritmo de montagem de equipes. */
+async function avisarPendenciasAval(){
+  const grade = $('#grade-modulos');
+  if(!grade || !sessao || (typeof MODO_DEMO !== 'undefined' && MODO_DEMO)) return;
+  let r;
+  try { r = await API.chamar('avaliacaoPendentes', {}); } catch(e){ return; }
+  const velho = document.getElementById('aviso-aval'); if(velho) velho.remove();
+  grade.querySelectorAll('.badge-aval').forEach(b => b.remove());
+  if(!r || !r.ok || !Array.isArray(r.pendentes) || !r.pendentes.length) return;
+  const esc = t => String(t == null ? '' : t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  const n = r.pendentes.length;
+  const box = document.createElement('div');
+  box.id = 'aviso-aval'; box.className = 'aviso-aval'; box.setAttribute('role','status');
+  box.innerHTML = '<i class="fas fa-triangle-exclamation"></i>' +
+    '<div class="aa-txt"><b>' + n + (n > 1 ? ' avaliações de projeto pendentes' : ' avaliação de projeto pendente') + ' · ' + esc(r.setor) + '</b>' +
+    '<span>' + r.pendentes.map(p => esc(p.parque) + (p.dias != null ? ' (há ' + p.dias + ' dias)' : '')).join(' · ') + '</span></div>' +
+    '<a class="aa-btn" href="modulos/avaliacao.html">Avaliar agora</a>';
+  grade.parentNode.insertBefore(box, grade);
+  const card = Array.prototype.find.call(grade.querySelectorAll('.app-card'), a => /supervisao-campo/.test(a.getAttribute('href') || ''));
+  if(card){
+    const b = document.createElement('span');
+    b.className = 'badge-aval'; b.textContent = n; b.title = n + ' avaliação(ões) de projeto pendente(s) do seu setor';
+    card.appendChild(b);
+  }
 }
 
 /* Menu da conta */
