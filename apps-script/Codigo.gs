@@ -68,7 +68,7 @@ const DIAS_LOG_OPERACAO  = 15;
 
 const ACOES_SEGURANCA = [
   'LOGIN', 'DEFINIR_SENHA', 'SOLICITAR_TROCA', 'CONFIRMAR_TROCA',
-  'RESET_ADMIN', 'CADASTRO', 'SALVAR_PERFIL', 'ERRO'
+  'RESET_ADMIN', 'CADASTRO', 'SALVAR_PERFIL', 'SESSAO_EXTERNA', 'ERRO'
 ];
 
 const COLUNAS_USUARIOS = [
@@ -405,6 +405,7 @@ function doPost(e) {
       case 'confirmarTroca': resposta = acaoConfirmarTroca_(corpo); break;
       case 'salvarPerfil':   resposta = acaoSalvarPerfil_(corpo);   break;
       case 'sessao':         resposta = acaoSessao_(corpo);         break;
+      case 'sessaoExterna':  resposta = acaoSessaoExterna_(corpo);  break;
       case 'sair':           resposta = acaoSair_(corpo);           break;
 
       // Módulo de materiais — implementado em Materiais.gs
@@ -660,6 +661,125 @@ function acaoSessao_(p) {
   if (String(achado.dados.status).toUpperCase() !== 'ATIVO') return { ok: false, motivo: 'INATIVO' };
 
   return { ok: true, usuario: publico_(achado.dados) };
+}
+
+
+/* ---------------------------------------------------------------------------
+   LOGIN ÚNICO COM O PAINEL GERAL
+   { tokenSite } -> { ok, token, usuario }
+
+   O portal aberto dentro do Painel Geral (extreme-wind-app-mobile) recebe do
+   Painel o token de login do site e manda para cá. Este servidor pergunta ao
+   backend de login do site se o token vale e de quem é. Se a matrícula também
+   estiver cadastrada aqui (aba USUARIOS) e ativa, abre uma sessão do portal.
+
+   O navegador nunca diz "sou a matrícula X": quem diz é o backend do site.
+   Precisa da permissão UrlFetchApp: ao publicar a nova versão, o Apps Script
+   pede autorização de "conectar a serviço externo".
+   --------------------------------------------------------------------------- */
+const URL_LOGIN_SITE = 'https://script.google.com/macros/s/AKfycbxRBVgyZWN74VcswYUfMTfEXQEdz91Y0WFXfrZqFXeprtpjSugzVJ0dMbrNrd_JCTgjiw/exec';
+
+function acaoSessaoExterna_(p) {
+  const tokenSite = String(p.tokenSite || '').trim();
+  if (!tokenSite || tokenSite.length > 500) return { ok: false, motivo: 'SESSAO' };
+
+  let site;
+  try {
+    const r = UrlFetchApp.fetch(URL_LOGIN_SITE, {
+      method: 'post',
+      contentType: 'text/plain;charset=utf-8',
+      payload: JSON.stringify({ action: 'sessao', token: tokenSite }),
+      followRedirects: true,
+      muteHttpExceptions: true
+    });
+    site = JSON.parse(r.getContentText());
+  } catch (erro) {
+    registrar_('', 'SESSAO_EXTERNA', 'FALHA', 'site não respondeu: ' + erro);
+    return { ok: false, motivo: 'SITE_INDISPONIVEL' };
+  }
+
+  if (!site || site.ok !== true) {
+    registrar_('', 'SESSAO_EXTERNA', 'FALHA', 'token do site recusado: ' + (site && site.motivo));
+    return { ok: false, motivo: 'SESSAO' };
+  }
+
+  const matSite = String(site.matricula || (site.usuario && site.usuario.matricula) || '').trim();
+  if (!matSite) {
+    // O backend do site precisa devolver a matrícula na ação 'sessao'.
+    registrar_('', 'SESSAO_EXTERNA', 'FALHA', 'site sem matrícula; campos: ' + Object.keys(site).join(','));
+    return { ok: false, motivo: 'SITE_SEM_MATRICULA', campos: Object.keys(site) };
+  }
+
+  // Convite de visita do Painel não tem matrícula de funcionário: não entra no portal.
+  if (String(site.perfil || '').toUpperCase() === 'VISITANTE') return { ok: false, motivo: 'VISITANTE' };
+
+  const aba = abaUsuarios_();
+  let achado = acharPorMatricula_(aba, matSite) || acharPorMatriculaSemZeros_(aba, matSite);
+  if (!achado) {
+    // LOGIN ÚNICO: quem existe no Painel existe no portal. Cadastro automático,
+    // sempre com o perfil mais baixo (USUARIO); o administrativo eleva depois.
+    achado = cadastrarPeloPainel_(aba, matSite, site);
+    if (!achado) return { ok: false, motivo: 'SEM_CADASTRO' };
+  }
+
+  const u = achado.dados;
+  if (String(u.status).toUpperCase() !== 'ATIVO') {
+    registrar_(u.matricula, 'SESSAO_EXTERNA', 'BLOQUEADO', 'status ' + u.status);
+    return { ok: false, motivo: 'INATIVO' };
+  }
+
+  gravar_(aba, achado.linha, { ultimo_acesso: new Date() });
+  registrar_(u.matricula, 'SESSAO_EXTERNA', 'OK', 'login pelo Painel Geral');
+  return { ok: true, token: abrirSessao_(String(u.matricula)), usuario: publico_(u) };
+}
+
+/* Cria a linha em USUARIOS para quem entrou pelo Painel e ainda não tinha
+   cadastro no portal. Nome vem do Painel; setor e cargo a pessoa preenche no
+   "Meus dados" (são campos preenchíveis uma vez). A senha é aleatória e
+   ninguém a conhece: essa pessoa entra só pelo Painel. Se precisar entrar no
+   portal fora do Painel, o administrativo usa Portal > Resetar senha.
+   Trava: duas abas abrindo ao mesmo tempo não criam a mesma matrícula duas vezes. */
+function cadastrarPeloPainel_(aba, matricula, site) {
+  const trava = LockService.getScriptLock();
+  try { trava.waitLock(10000); } catch (e) { return null; }
+  try {
+    const ja = acharPorMatricula_(aba, matricula) || acharPorMatriculaSemZeros_(aba, matricula);
+    if (ja) return ja;
+
+    const salt = gerarAleatorio_(16);
+    const valores = {
+      matricula: "'" + matricula,
+      nome: String(site.nome || '').trim(),
+      cargo: String(site.funcao || '').trim(),
+      perfil: 'USUARIO',
+      senha_hash: hash_(Utilities.getUuid() + Utilities.getUuid(), salt),
+      salt: salt,
+      primeiro_acesso: false,
+      status: 'ATIVO',
+      tentativas: 0
+    };
+    const cab = aba.getRange(1, 1, 1, aba.getLastColumn()).getValues()[0];
+    aba.appendRow(cab.map(function (c) { return valores[c] !== undefined ? valores[c] : ''; }));
+    registrar_(matricula, 'CADASTRO', 'OK', 'automático pelo login do Painel Geral');
+    return acharPorMatricula_(aba, matricula);
+  } finally {
+    trava.releaseLock();
+  }
+}
+
+/* "0123" no site e "123" na planilha (ou o contrário) são a mesma pessoa. */
+function acharPorMatriculaSemZeros_(aba, matricula) {
+  const alvo = String(matricula).trim().replace(/^0+/, '');
+  if (!alvo) return null;
+  const dados = aba.getDataRange().getValues();
+  const cab = dados[0];
+  const i = cab.indexOf('matricula');
+  for (let l = 1; l < dados.length; l++) {
+    if (String(dados[l][i]).trim().replace(/^0+/, '') === alvo) {
+      return { linha: l + 1, dados: objeto_(cab, dados[l]) };
+    }
+  }
+  return null;
 }
 
 

@@ -45,6 +45,42 @@ navegador. No servidor elas não valem.
 
 ---
 
+## Login único com o Painel Geral
+
+O portal também abre dentro do **Painel Geral** (repositório
+`extreme-wind-app-mobile`, item *Portal Administrativo*), no site e no app.
+Lá dentro, os dois logins são um só:
+
+- Quem está logado no Painel entra no portal sozinho, sem digitar nada.
+- O formulário de matrícula e senha não aparece, e os botões *Sair* e
+  *Trocar senha* do portal ficam escondidos. Quem manda é o login do Painel.
+- **Sair do Painel encerra o portal** também.
+- Se outra pessoa entrar no Painel no mesmo aparelho, o portal troca de sessão.
+- Quem entra pelo Painel e **não tem cadastro no portal é cadastrado na hora**,
+  com nome e função do Painel e perfil **USUARIO**. Para dar ADMIN, SUPERVISOR
+  ou DIRETORIA, mude a coluna `perfil` na aba USUARIOS. Essa pessoa não tem
+  senha do portal; se precisar entrar fora do Painel, use
+  *Portal > Resetar senha de alguém*.
+- Visitante do Painel (código de visita) não entra no portal.
+
+Como funciona: o portal pede ao Painel o token de login e manda para a ação
+`sessaoExterna` (`Codigo.gs`). O Apps Script confere o token no servidor de
+login do Painel (`URL_LOGIN_SITE`) e usa a **matrícula que aquele servidor
+devolve** — nunca uma matrícula informada pelo navegador.
+
+**Requisito:** a ação `sessao` do servidor de login do Painel precisa devolver
+`matricula`. Se não devolver, o portal mostra "Login único indisponível" e a
+aba LOG registra `SESSAO_EXTERNA … site sem matrícula; campos: …` com o que
+veio.
+
+Ao publicar o `Codigo.gs`, o Google pede autorização nova ("conectar a um
+serviço externo"), porque o portal passa a consultar o servidor do Painel.
+
+Fora do Painel (abrindo o endereço do portal direto), nada muda: matrícula e
+senha do portal.
+
+---
+
 ## Supervisão de Campo
 
 Duas telas dentro do módulo:

@@ -270,6 +270,11 @@
   .badge-aval{position:absolute;top:10px;right:10px;min-width:24px;height:24px;padding:0 7px;border-radius:12px;
     background:var(--alerta);color:#fff;font-weight:800;font-size:.8rem;display:flex;align-items:center;justify-content:center}
   @media (max-width:640px){.aviso-aval{flex-wrap:wrap}.aviso-aval .aa-btn{width:100%;text-align:center}}
+
+  /* LOGIN ÚNICO: dentro do Painel Geral quem manda é o login do Painel.
+     Sem Sair/Trocar senha do portal, e sem formulário enquanto o Painel entrega o login. */
+  .no-painel #b-sair,.no-painel #b-trocar{display:none}
+  .aguarda-painel #form-login,.aguarda-painel #tela-login .cartao__sub{display:none}
 </style>
 <script src="config/config.js"></script>
 <script src="config/modulos.js"></script>
@@ -622,6 +627,7 @@ let usuario   = null;   // usuário autenticado
 let sessao    = null;   // token devolvido pelo Apps Script
 let pendente  = null;   // troca de senha aguardando confirmação (demo)
 let aguardandoPrimeiro = null; // { matricula, senhaAtual, cpf }
+let marcaSite = null;   // SHA-256 do token do Painel Geral que abriu a sessão (login único)
 
 /* Motivos que o backend devolve, traduzidos para a tela. */
 const SVG_OLHO     = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="2.6"/></svg>';
@@ -660,6 +666,8 @@ function gravarSessao(){
       perfil: usuario.perfil,
       // o cadastro inteiro, para o portal voltar direto ao menu ao recarregar
       usuario: usuario,
+      // impressão digital do login do Painel Geral que abriu esta sessão (null = login manual)
+      site: marcaSite,
       expira: Date.now() + SESSAO_HORAS * 3600 * 1000
     }));
   }catch(e){ /* módulos vão pedir login de novo; o portal segue normal */ }
@@ -1022,7 +1030,7 @@ $('#b-sair').addEventListener('click', () => {
   // pelas próximas horas para quem tivesse cópia dele.
   if(sessao) API.chamar('sair', {}).catch(function(){});
   limparSessao();
-  usuario = null; sessao = null; aguardandoPrimeiro = null;
+  usuario = null; sessao = null; aguardandoPrimeiro = null; marcaSite = null;
   alternarMenu(false);
   $('#app').hidden = true; $('#portao').hidden = false;
   $('#form-login').reset();
@@ -1200,6 +1208,7 @@ function retomarSessao(){
 
   sessao  = s.token;
   usuario = s.usuario;
+  marcaSite = s.site || null;
   abrirApp(false);
 
   API.chamar('sessao', {})
@@ -1222,11 +1231,126 @@ function retomarSessao(){
 
 function encerrarPorSessao(){
   limparSessao();
-  usuario = null; sessao = null;
+  usuario = null; sessao = null; marcaSite = null;
+  if(NO_PAINEL){ telaAguardandoPainel(); pedirLoginAoPainel(); return; }   // pega de novo o login do Painel
   $('#app').hidden = true;
   $('#portao').hidden = false;
   irPara('tela-login');
   avisar('aviso-login','Sua sessão expirou. Entre novamente.','info');
+}
+
+/* ============================================================================
+   LOGIN ÚNICO COM O PAINEL GERAL
+   Dentro do Painel Geral (extreme-wind-app-mobile, site e app), o portal abre
+   num iframe. Ele pede ao Painel o token de login do site e troca por uma
+   sessão do portal na ação 'sessaoExterna' do Apps Script — quem confere o
+   token e diz de quem é a matrícula é o servidor, não o navegador.
+   Se a sessão guardada já veio deste mesmo login do Painel, não faz nada.
+   Se veio de outro (outra pessoa entrou no Painel), troca pela nova.
+   Se a troca falhar, a tela de login normal continua valendo.
+   ============================================================================ */
+const ORIGEM_PAINEL = 'https://extreme-wind-repair.github.io';
+const NO_PAINEL = window.parent !== window && !MODO_DEMO;
+
+const MENSAGENS_PAINEL = {
+  SEM_CADASTRO:       'Não consegui criar seu cadastro no Portal Administrativo. Procure o setor administrativo.',
+  INATIVO:            'Esta matrícula está inativa no Portal Administrativo. Procure o setor administrativo.',
+  VISITANTE:          'Acesso de visitante não inclui o Portal Administrativo.',
+  SITE_SEM_MATRICULA: 'Login único indisponível: o Painel não informou a matrícula. Entre com matrícula e senha do portal.',
+  ACAO_DESCONHECIDA:  'Login único ainda não publicado no servidor do portal. Entre com matrícula e senha do portal.'
+};
+
+async function marcaDoToken(t){
+  try{
+    const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t));
+    return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2,'0')).join('');
+  }catch(e){ return null; }
+}
+
+/* Tela de espera: sem formulário, só o aviso. */
+function telaAguardandoPainel(texto){
+  document.documentElement.classList.add('aguarda-painel');
+  $('#app').hidden = true;
+  $('#portao').hidden = false;
+  irPara('tela-login');
+  avisar('aviso-login', texto || 'Entrando com o login do Painel Geral…', 'info');
+}
+
+/* Algo deu errado: devolve o formulário de matrícula e senha como reserva. */
+function liberarLoginManual(texto){
+  document.documentElement.classList.remove('aguarda-painel');
+  avisar('aviso-login', texto, 'info');
+}
+
+/* Pede o token ao Painel a cada 2 s até ele responder (até 10 min).
+   Depois de 10 s sem resposta, mostra o formulário, mas continua pedindo. */
+let pedidoPainel = null;
+function pedirLoginAoPainel(){
+  if(pedidoPainel) return;
+  let tentativas = 0;
+  const pedir = () => { try{ window.parent.postMessage({ tipo:'ew-pedir-sessao' }, ORIGEM_PAINEL); }catch(e){} };
+  pedir();
+  pedidoPainel = setInterval(() => {
+    tentativas++;
+    if(tentativas === 5 && !sessao) liberarLoginManual('O Painel Geral ainda não enviou o login. Aguarde ou entre com matrícula e senha do portal.');
+    if(tentativas > 300){ clearInterval(pedidoPainel); pedidoPainel = null; return; }
+    pedir();
+  }, 2000);
+}
+
+let trocandoSessao = false;
+async function aoMensagemPainel(ev){
+  if(ev.origin !== ORIGEM_PAINEL || !ev.data) return;
+  if(ev.data.tipo === 'ew-sair'){ sairJuntoComPainel(); return; }
+  if(ev.data.tipo !== 'ew-sessao' || !ev.data.tokenSite || trocandoSessao) return;
+
+  if(pedidoPainel){ clearInterval(pedidoPainel); pedidoPainel = null; }
+  trocandoSessao = true;
+  try{
+    const marca = await marcaDoToken(ev.data.tokenSite);
+    const guardada = lerSessaoGuardada();
+
+    // A sessão guardada já é deste login do Painel: entra direto.
+    if(marca && guardada && guardada.site === marca){
+      document.documentElement.classList.remove('aguarda-painel');
+      avisar('aviso-login', '');
+      if(!sessao) retomarSessao();
+      return;
+    }
+
+    telaAguardandoPainel();
+    let r;
+    try{ r = await API.chamar('sessaoExterna', { tokenSite: ev.data.tokenSite }); }
+    catch(e){ r = { ok:false, motivo:'REDE' }; }
+    if(!r || !r.ok || !r.token || !r.usuario){
+      liberarLoginManual(MENSAGENS_PAINEL[r && r.motivo] || 'Não consegui entrar com o login do Painel Geral. Entre com matrícula e senha do portal.');
+      return;
+    }
+
+    // Sessão guardada de outra pessoa (ou de login manual): derruba no servidor.
+    if(guardada && guardada.token){
+      const atual = sessao; sessao = guardada.token;
+      API.chamar('sair', {}).catch(() => {});
+      sessao = atual;
+    }
+    sessao = r.token;
+    usuario = r.usuario;
+    marcaSite = marca;
+    document.documentElement.classList.remove('aguarda-painel');
+    avisar('aviso-login', '');
+    abrirApp(true);
+  } finally {
+    trocandoSessao = false;
+  }
+}
+
+/* Saiu do Painel: sai do portal também. */
+function sairJuntoComPainel(){
+  if(sessao) API.chamar('sair', {}).catch(() => {});
+  limparSessao();
+  usuario = null; sessao = null; marcaSite = null;
+  fecharPerfil();
+  telaAguardandoPainel('Você saiu do Painel Geral.');
 }
 
 /* Início */
@@ -1237,8 +1361,16 @@ if(MODO_DEMO && typeof DEMO === 'undefined'){
   $('#b-entrar').disabled = true;
 }
 
-// Se há sessão válida guardada, vai direto ao menu; senão, tela de login.
-if(!retomarSessao()) irPara('tela-login');
+if(NO_PAINEL){
+  // Dentro do Painel: só entra com o login do Painel (nunca com sessão de outra pessoa guardada).
+  document.documentElement.classList.add('no-painel');
+  window.addEventListener('message', aoMensagemPainel);
+  telaAguardandoPainel();
+  pedirLoginAoPainel();
+}else if(!retomarSessao()){
+  // Fora do Painel: igual antes — sessão guardada ou tela de login.
+  irPara('tela-login');
+}
 
 /* ---------- Instalar como app (PWA) ----------
    O Chrome só oferece a instalação com manifest + service worker e em https
