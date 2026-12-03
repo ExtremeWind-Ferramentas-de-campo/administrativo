@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Assinaturas de Requisições — Extreme Wind</title>
+<link rel="manifest" href="../manifest.json">
+<meta name="theme-color" content="#2b7fd0">
+<link rel="stylesheet" href="../assets/base.css">
+<style>
+  .filtros{
+    display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));
+    background:var(--card);border:1px solid var(--linha);border-radius:var(--raio);
+    padding:16px;box-shadow:var(--sombra);margin-bottom:22px;align-items:end;
+  }
+  .filtros .campo{margin:0}
+  .resumo{display:flex;gap:8px;flex-wrap:wrap;margin:-8px 0 16px}
+  .ass{display:flex;flex-direction:column;gap:8px}
+  .ass-topo{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+  .ass-req{font-weight:700;font-size:1.02rem;font-variant-numeric:tabular-nums}
+  .ass-quem{font-size:.9rem}
+  .ass-meta{font-size:.8rem;color:var(--muted)}
+  .ass-acoes{margin-top:4px}
+  .ass-acoes .btn{width:100%}
+  .det-fotos{display:grid;grid-template-columns:150px 1fr;gap:14px;margin-bottom:14px}
+  .det-selfie{width:150px;height:190px;border-radius:12px;border:1px solid var(--linha);
+    background:var(--card-2);object-fit:cover;display:flex;align-items:center;justify-content:center;
+    color:var(--muted);font-size:.8rem;text-align:center}
+  .det-dados div{font-size:.88rem;margin-bottom:4px}
+  .det-dados b{color:var(--muted);font-weight:600;display:inline-block;min-width:104px}
+  .itens{width:100%;border-collapse:collapse;font-size:.82rem;margin-top:6px}
+  .itens th{background:var(--azul);color:#fff;text-align:left;padding:7px 8px;font-size:.72rem}
+  .itens td{padding:7px 8px;border-bottom:1px solid var(--linha);vertical-align:top}
+  .decisao{font-size:.85rem;border-radius:10px;padding:10px 12px;margin-top:12px;line-height:1.45}
+  .decisao.ok{background:var(--ok-fraco);color:var(--ok)}
+  .decisao.no{background:var(--erro-fraco);color:var(--erro)}
+  #recusaBox{margin-top:12px}
+  @media (max-width:520px){
+    .det-fotos{grid-template-columns:1fr}
+    .det-selfie{width:100%;height:260px}
+  }
+</style>
+</head>
+<body>
+
+<header class="topo">
+  <div class="topo-marca">
+    <span class="topo-titulo">Assinaturas de Requisições</span>
+    <span class="topo-sub">Validação da Logística</span>
+  </div>
+  <div class="topo-espaco"></div>
+  <span class="topo-sub" id="quemSou"></span>
+  <a class="topo-btn" href="../index.html">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+    <span class="rotulo">Voltar</span>
+  </a>
+</header>
+
+<main class="conteudo">
+  <div class="aviso" id="avisoTopo"></div>
+
+  <div class="filtros">
+    <div class="campo">
+      <label for="f-status">Situação</label>
+      <select id="f-status">
+        <option value="pendente">Aguardando validação</option>
+        <option value="validado">Validadas</option>
+        <option value="recusado">Recusadas</option>
+        <option value="">Todas</option>
+      </select>
+    </div>
+    <div class="campo">
+      <label for="f-busca">Buscar</label>
+      <input id="f-busca" type="search" placeholder="Requisição, nome ou matrícula">
+    </div>
+    <div class="campo">
+      <button class="btn" id="btAtualizar" type="button" style="width:100%">Atualizar</button>
+    </div>
+  </div>
+
+  <div class="resumo" id="resumo"></div>
+  <div class="grade" id="lista"><div class="vazio">Carregando…</div></div>
+</main>
+
+<div class="veu" id="veu" hidden>
+  <div class="janela" role="dialog" aria-modal="true" aria-labelledby="janTit">
+    <div class="janela-cab">
+      <div>
+        <div class="janela-tit" id="janTit">Requisição</div>
+        <div class="ass-meta" id="janSub"></div>
+      </div>
+      <button class="fechar" id="janFechar" type="button" aria-label="Fechar">&times;</button>
+    </div>
+    <div id="janCorpo"><div class="vazio">Carregando…</div></div>
+    <div id="recusaBox" hidden>
+      <div class="campo">
+        <label for="recMotivo">Motivo da recusa (o técnico vê e assina de novo)</label>
+        <textarea id="recMotivo" maxlength="300" placeholder="Ex.: a selfie não mostra o rosto; item errado na requisição"></textarea>
+      </div>
+    </div>
+    <div class="janela-rodape" id="janRodape"></div>
+  </div>
+</div>
+
+<div class="bloqueio" id="bloqueio" hidden>
+  <div class="bloqueio-cx">
+    <p class="bloqueio-msg" id="bloqueioMsg"></p>
+    <button class="btn" id="bloqueioAcao" type="button">Ir para o portal</button>
+  </div>
+</div>
+<div class="recado" id="recado" hidden></div>
+
+<script src="../config/config.js"></script>
+<script src="../assets/base.js"></script>
+<script>
+/* ============================================================================
+   ASSINATURAS DE REQUISIÇÕES (validação da Logística)
+   O técnico assina a requisição na Ferramenta de Campo (Meus Equipamentos >
+   Requisições: assinatura + selfie). Aqui um validador confere e:
+     - Valida: fica registrado; se a requisição está ligada a um card da
+       Solicitação de Materiais e todas as do card estão validadas, o card vai
+       para Concluído / Entregue;
+     - Recusa: com motivo; a requisição volta para o técnico assinar de novo.
+   Quem pode: os validadores da Solicitação de Materiais (botão Validadores).
+   O servidor é ValidacaoAssinaturas.gs.
+   ============================================================================ */
+
+MENSAGENS_MODULO.NAO_ENCONTRADO = 'Esta assinatura não está mais na pasta. Atualize a lista.';
+MENSAGENS_MODULO.JA_DECIDIDA    = 'Outra pessoa já validou ou recusou esta assinatura. Atualize a lista.';
+MENSAGENS_MODULO.SEM_MOTIVO     = 'Escreva o motivo da recusa.';
+MENSAGENS_MODULO.SEM_PERMISSAO  = 'Só quem foi liberado como validador pode validar.';
+
+var LISTA = [];
+var ABERTO = null;
+var ROTULO = { pendente:'Aguardando validação', validado:'Validada', recusado:'Recusada' };
+var CLASSE = { pendente:'etiqueta--neutra', validado:'etiqueta--ok', recusado:'etiqueta--falta' };
+
+function avisoTopo(txt, tipo){
+  var el = document.getElementById('avisoTopo');
+  if(!txt){ el.removeAttribute('data-tipo'); el.textContent = ''; return; }
+  el.textContent = txt; el.setAttribute('data-tipo', tipo || 'erro');
+}
+function dataHora(iso){
+  var m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(String(iso || ''));
+  return m ? m[3] + '/' + m[2] + '/' + m[1] + ' às ' + m[4] + ':' + m[5] : (iso || '');
+}
+function semAcento(t){ return String(t || '').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase(); }
+
+function carregar(forcar){
+  var lista = document.getElementById('lista');
+  lista.innerHTML = '<div class="vazio">Consultando as assinaturas…</div>';
+  avisoTopo('');
+  return chamar('assinaturasListar', { forcar: !!forcar })
+    .then(function(res){
+      if(!res || !res.ok) throw { motivo: (res && res.motivo) || 'ERRO' };
+      if(!res.souValidador){
+        lista.innerHTML = '';
+        avisoTopo('Só quem foi liberado como validador vê e valida as assinaturas. Peça ao coordenador (matrícula 166) para liberar você no botão Validadores da Solicitação de Materiais.', 'info');
+        return;
+      }
+      LISTA = res.lista || [];
+      desenhar();
+    })
+    .catch(function(err){
+      if(err && err.motivo === 'SESSAO') return;
+      lista.innerHTML = '';
+      avisoTopo(traduzirErro(err), 'erro');
+    });
+}
+
+function desenhar(){
+  var st = document.getElementById('f-status').value;
+  var q = semAcento(document.getElementById('f-busca').value.trim());
+  var cont = { pendente:0, validado:0, recusado:0 };
+  LISTA.forEach(function(x){ cont[x.status] = (cont[x.status] || 0) + 1; });
+  document.getElementById('resumo').innerHTML =
+    '<span class="etiqueta etiqueta--neutra">' + cont.pendente + ' aguardando</span>' +
+    '<span class="etiqueta etiqueta--ok">' + cont.validado + ' validadas</span>' +
+    '<span class="etiqueta etiqueta--falta">' + cont.recusado + ' recusadas</span>';
+
+  var vis = LISTA.filter(function(x){
+    if(st && x.status !== st) return false;
+    if(q && semAcento(x.req + ' ' + x.nome + ' ' + x.mat).indexOf(q) < 0) return false;
+    return true;
+  });
+  var el = document.getElementById('lista');
+  if(!vis.length){
+    el.innerHTML = '<div class="vazio">' + (st === 'pendente' ? 'Nenhuma assinatura aguardando validação.' : 'Nada encontrado.') + '</div>';
+    return;
+  }
+  el.innerHTML = vis.map(function(x){
+    return '<div class="cartao ass">' +
+      '<div class="ass-topo"><span class="ass-req">' + esc(x.req) + '</span>' +
+        '<span class="etiqueta ' + CLASSE[x.status] + '">' + esc(ROTULO[x.status] || x.status) + '</span></div>' +
+      '<div class="ass-quem">' + esc(x.nome || 'Técnico') + ' · mat. ' + esc(x.mat) + '</div>' +
+      '<div class="ass-meta">Assinada em ' + esc(dataHora(x.em)) +
+        (x.card ? ' · Solicitação <b>' + esc(x.card) + '</b>' : '') +
+        (x.devolvida ? ' · itens já devolvidos' : '') + '</div>' +
+      '<div class="ass-acoes"><button class="btn ' + (x.status === 'pendente' ? '' : 'btn--vazado ') + 'btn--pequeno" type="button" data-abrir="' + esc(x.id) + '">' +
+        (x.status === 'pendente' ? 'Conferir e validar' : 'Ver assinatura') + '</button></div>' +
+    '</div>';
+  }).join('');
+}
+
+/* ---------- janela de conferência ---------- */
+function abrir(id){
+  var x = LISTA.filter(function(i){ return i.id === id; })[0];
+  if(!x) return;
+  ABERTO = x;
+  document.getElementById('janTit').textContent = x.req;
+  document.getElementById('janSub').textContent = (x.nome || 'Técnico') + ' · mat. ' + x.mat + ' · assinada em ' + dataHora(x.em);
+  document.getElementById('janCorpo').innerHTML = '<div class="vazio">Carregando a assinatura…</div>';
+  document.getElementById('recusaBox').hidden = true;
+  document.getElementById('recMotivo').value = '';
+  document.getElementById('janRodape').innerHTML = '';
+  document.getElementById('veu').hidden = false;
+
+  Promise.all([
+    chamar('assinaturaDetalhe', { id: id }),
+    chamar('assinaturaArquivo', { id: id, tipo: 'foto' }).catch(function(){ return null; })
+  ]).then(function(r){
+    var d = r[0], foto = r[1];
+    if(!d || !d.ok) throw { motivo: (d && d.motivo) || 'ERRO' };
+    if(ABERTO !== x) return;
+    desenharDetalhe(x, d, foto && foto.ok ? foto.url : '');
+  }).catch(function(err){
+    if(err && err.motivo === 'SESSAO') return;
+    document.getElementById('janCorpo').innerHTML = '<div class="vazio">' + esc(traduzirErro(err)) + '</div>';
+  });
+}
+
+function desenharDetalhe(x, d, urlFoto){
+  var q = d.requisicao || {};
+  var linhas = (q.linhas || []).map(function(l){
+    return '<tr><td>' + esc(l[0]) + (l[1] ? ' <span class="ass-meta">' + esc(l[1]) + '</span>' : '') + '</td>' +
+           '<td>' + esc(l[2]) + '</td><td class="mono">' + esc(l[3]) + '</td><td>' + esc(l[4]) + '</td></tr>';
+  }).join('');
+  var html =
+    '<div class="det-fotos">' +
+      (urlFoto ? '<img class="det-selfie" src="' + esc(urlFoto) + '" alt="Selfie de quem assinou">'
+               : '<div class="det-selfie">Selfie indisponível</div>') +
+      '<div class="det-dados">' +
+        '<div><b>Requisição</b> ' + esc(x.req) + '</div>' +
+        (q.data ? '<div><b>Data</b> ' + esc(q.data) + '</div>' : '') +
+        (q.proj ? '<div><b>Projeto</b> ' + esc(q.proj) + '</div>' : '') +
+        (q.resp ? '<div><b>Responsável</b> ' + esc(q.resp) + '</div>' : '') +
+        '<div><b>Assinou</b> ' + esc(d.nome || x.nome || '') + ' · mat. ' + esc(x.mat) + '</div>' +
+        '<div><b>Quando</b> ' + esc(dataHora(x.em)) + '</div>' +
+        (x.card ? '<div><b>Solicitação</b> ' + esc(x.card) + '</div>' : '') +
+        '<div style="margin-top:10px"><button class="btn btn--vazado btn--pequeno" type="button" id="btPdf">Abrir PDF assinado</button></div>' +
+      '</div>' +
+    '</div>' +
+    (linhas ? '<table class="itens"><thead><tr><th>Classificação</th><th>Descrição</th><th>Nº de série</th><th>Qtd</th></tr></thead><tbody>' + linhas + '</tbody></table>'
+            : '<div class="ass-meta">Assinatura antiga: os itens estão no PDF assinado.</div>');
+
+  if(d.marca && d.marca.por){
+    html += '<div class="decisao ' + (d.status === 'recusado' ? 'no' : 'ok') + '">' +
+      (d.status === 'recusado' ? 'Recusada' : 'Validada') + ' por <b>' + esc(d.marca.por.nome || d.marca.por.matricula) + '</b>' +
+      (d.marca.em ? ' em ' + esc(dataHora(String(d.marca.em).replace('Z',''))) : '') +
+      (d.marca.motivo ? '<br>Motivo: ' + esc(d.marca.motivo) : '') + '</div>';
+  }else if(d.status === 'recusado'){
+    html += '<div class="decisao no">Assinatura cancelada pelo almoxarifado.</div>';
+  }
+  document.getElementById('janCorpo').innerHTML = html;
+  document.getElementById('btPdf').addEventListener('click', function(){ abrirPdf(x.id, this); });
+
+  var rod = document.getElementById('janRodape');
+  if(x.status === 'pendente'){
+    rod.innerHTML =
+      '<button class="btn btn--perigo esquerda" type="button" id="btRecusar">Recusar</button>' +
+      '<button class="btn" type="button" id="btValidar">Validar assinatura</button>';
+    document.getElementById('btValidar').addEventListener('click', function(){ decidir('aprovar', this); });
+    document.getElementById('btRecusar').addEventListener('click', function(){
+      var box = document.getElementById('recusaBox');
+      if(box.hidden){ box.hidden = false; document.getElementById('recMotivo').focus(); this.textContent = 'Confirmar recusa'; return; }
+      decidir('recusar', this);
+    });
+  }else{
+    rod.innerHTML = '<button class="btn btn--vazado" type="button" id="btFechar2">Fechar</button>';
+    document.getElementById('btFechar2').addEventListener('click', fechar);
+  }
+}
+
+/* abre a aba já no clique (senão o celular bloqueia) e aponta para o PDF depois */
+function abrirPdf(id, botao){
+  var jan = null;
+  try{ jan = window.open('', '_blank'); }catch(e){ jan = null; }
+  botao.disabled = true;
+  chamar('assinaturaArquivo', { id: id, tipo: 'pdf' })
+    .then(function(r){
+      botao.disabled = false;
+      if(!r || !r.ok || !r.url) throw { motivo: (r && r.motivo) || 'SEM_ARQUIVO' };
+      if(jan && !jan.closed) jan.location.href = r.url; else location.href = r.url;
+    })
+    .catch(function(err){
+      botao.disabled = false;
+      if(jan) try{ jan.close(); }catch(e){}
+      recado(traduzirErro(err), 'erro');
+    });
+}
+
+function decidir(decisao, botao){
+  var x = ABERTO;
+  if(!x) return;
+  var motivo = document.getElementById('recMotivo').value.trim();
+  if(decisao === 'recusar' && !motivo){ recado('Escreva o motivo da recusa.', 'erro'); return; }
+  if(decisao === 'aprovar' && !confirm('Validar a assinatura de ' + (x.nome || 'mat. ' + x.mat) + ' na ' + x.req + '?')) return;
+  botao.disabled = true;
+  chamar('assinaturaDecidir', { id: x.id, decisao: decisao, motivo: motivo })
+    .then(function(r){
+      if(!r || !r.ok) throw { motivo: (r && r.motivo) || 'ERRO' };
+      x.status = r.status;
+      fechar();
+      desenhar();
+      recado(decisao === 'aprovar'
+        ? 'Assinatura validada.' + (r.cardConcluido ? ' A solicitação ' + r.card + ' foi para Concluído / Entregue.' : '')
+        : 'Assinatura recusada. O técnico vai ver o motivo e assinar de novo.');
+    })
+    .catch(function(err){
+      botao.disabled = false;
+      if(err && err.motivo === 'SESSAO') return;
+      recado(traduzirErro(err), 'erro');
+      if(err && (err.motivo === 'JA_DECIDIDA' || err.motivo === 'NAO_ENCONTRADO')) carregar(true);
+    });
+}
+
+function fechar(){ document.getElementById('veu').hidden = true; ABERTO = null; }
+
+document.getElementById('lista').addEventListener('click', function(e){
+  var b = e.target.closest('[data-abrir]');
+  if(b) abrir(b.getAttribute('data-abrir'));
+});
+document.getElementById('janFechar').addEventListener('click', fechar);
+document.getElementById('veu').addEventListener('click', function(e){ if(e.target === this) fechar(); });
+document.addEventListener('keydown', function(e){ if(e.key === 'Escape' && !document.getElementById('veu').hidden) fechar(); });
+document.getElementById('f-status').addEventListener('change', desenhar);
+document.getElementById('f-busca').addEventListener('input', desenhar);
+document.getElementById('btAtualizar').addEventListener('click', function(){ carregar(true); });
+
+if(iniciarModulo()) carregar(false);
+</script>
+</body>
+</html>

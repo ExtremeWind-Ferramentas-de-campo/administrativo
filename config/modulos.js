@@ -53,6 +53,17 @@ const MODULOS = [
   },
 
   {
+    cod:      'ASS',
+    nome:     'Assinaturas de Requisições',
+    desc:     'Logística confere e valida as assinaturas enviadas pelos técnicos',
+    url:      'modulos/assinaturas-requisicoes.html',
+    perfis:   ['ADMIN','SUPERVISOR','DIRETORIA','USUARIO'],
+    novaAba:  false,
+    icone:    'fas fa-file-signature',
+    cor:      '#7c3aed'
+  },
+
+  {
     cod:      'SUP',
     nome:     'Supervisão de Campo',
     desc:     'Status dos RDOs e projetos em andamento',

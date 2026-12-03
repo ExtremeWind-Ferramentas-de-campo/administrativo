@@ -643,6 +643,20 @@ dia.
 
 ## Histórico de versões
 
+### v1.1.0 — 03/12/2026
+- Novo módulo **Assinaturas de Requisições** (`modulos/assinaturas-requisicoes.html`, card roxo "ASS" no menu):
+  a Logística confere as requisições que os técnicos assinam na Ferramenta de Campo (Meus Equipamentos >
+  Requisições: assinatura + selfie) e **valida** ou **recusa** com motivo.
+- Quem valida: os mesmos validadores da Solicitação de Materiais (botão Validadores, liberados pelo 166).
+- Validar grava `ASSINATURAS REQUISICOES/VALIDADAS LOGISTICA/validado_<REQ>_mat<mat>_<data>.json`. Se a
+  requisição está ligada a um card (pasta REQUISICOES PARA CARDS/ENVIADAS), o card ganha comentário e, com
+  todas as requisições dele validadas, vai para Concluído / Entregue.
+- Recusar grava `ASSINATURAS REQUISICOES/CANCELAMENTOS/cancelar_...json` (mesmo arquivo do cancelamento do
+  almoxarifado): o técnico vê o motivo na Ferramenta de Campo e assina de novo. Nada mudou no Apps Script de campo.
+- Apps Script do portal: arquivo novo `ValidacaoAssinaturas.gs` + 4 rotas no `doPost` do `Codigo.gs`
+  (`assinaturasListar`, `assinaturaDetalhe`, `assinaturaDecidir`, `assinaturaArquivo`). Teste: `testarValidacaoAssinaturas()`.
+- `sw.js`: cache v9.
+
 ### v1.0.1 — 03/12/2026
 - Solicitação de Materiais: o aviso ao lado de **+ Anexar arquivo** passa a listar todos os tipos aceitos
   (fotos JPG, PNG, GIF, WEBP, SVG; PDF; DOCX; XLSX, XLS, CSV; PPTX; MP4, WEBM; TXT, MD, JSON, HTML, EPUB, TTF) e o limite de 4 MB.
