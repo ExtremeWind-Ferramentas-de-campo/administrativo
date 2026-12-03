@@ -397,7 +397,8 @@
   .attach-actions .attach-download:hover{ background: var(--surface-3); color: var(--brand); }
   .attach-actions .attach-remove:hover{ background: rgba(224,100,90,0.14); color:#f2a099; }
   .attach-add-row{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
-  .attach-hint{ font-size:0.7rem; color: var(--ink-faint); }
+  .attach-hint{ font-size:0.7rem; color: var(--ink-faint); flex:1 1 220px; line-height:1.4; }
+  .attach-hint b{ color: var(--ink-soft); font-weight:600; }
   .card-clip{ display:inline-flex; align-items:center; gap:3px; font-size:0.72rem; color: var(--ink-soft); }
 
   .move-row{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
@@ -581,7 +582,7 @@
               <div class="attach-add-row">
                 <button class="btn btn-sm" id="attachTriggerBtn" type="button">+ Anexar arquivo</button>
                 <input type="file" id="attachInput" multiple hidden accept=".gif,.png,.jpg,.jpeg,.webp,.mp4,.webm,.txt,.json,.md,.docx,.pptx,.epub,.csv,.ttf,.html,.svg,.pdf,.xlsx,.xls" />
-                <span class="attach-hint">Fotos, PDF, DOCX, XLSX, CSV — até 4&nbsp;MB por arquivo.</span>
+                <span class="attach-hint"><b>Aceitos:</b> fotos (JPG, PNG, GIF, WEBP, SVG), PDF, Word (DOCX), Excel (XLSX, XLS, CSV), PowerPoint (PPTX), vídeo (MP4, WEBM) e texto (TXT, MD, JSON, HTML, EPUB, TTF) — até 4&nbsp;MB por arquivo.</span>
               </div>
             </div>
             <div class="field full">
@@ -1619,7 +1620,7 @@
         } else if(falhasUpload.length){
           showToast('Não foi possível enviar: ' + falhasUpload.join(', ') + '. Tente de novo.', 'error');
         } else if(rejectedType.length){
-          showToast('Tipo de arquivo não suportado para anexo: ' + rejectedType.join(', ') + '.', 'error');
+          showToast('Tipo de arquivo não aceito: ' + rejectedType.join(', ') + '. Aceitos: ' + ALLOWED_ATTACHMENT_EXT.join(', ').toUpperCase() + '.', 'error');
         } else if(rejected.length){
           showToast((rejected.length > 1 ? 'Arquivos muito grandes (limite 4 MB): ' : 'Arquivo muito grande (limite 4 MB): ') + rejected.join(', ') + '.', 'error');
         } else if(newAttachments.length){

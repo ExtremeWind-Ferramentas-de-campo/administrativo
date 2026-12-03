@@ -638,3 +638,16 @@ dias*, de madrugada.
 O `SupervisaoCampo.gs` já recalcula a equipe vigente na hora de escrever o
 espelho (função `equipeVigenteDoProjeto_`); o gatilho só faz isso acontecer todo
 dia.
+
+---
+
+## Histórico de versões
+
+### v1.0.1 — 03/12/2026
+- Solicitação de Materiais: o aviso ao lado de **+ Anexar arquivo** passa a listar todos os tipos aceitos
+  (fotos JPG, PNG, GIF, WEBP, SVG; PDF; DOCX; XLSX, XLS, CSV; PPTX; MP4, WEBM; TXT, MD, JSON, HTML, EPUB, TTF) e o limite de 4 MB.
+- Quando o tipo não é aceito, a mensagem de erro mostra a lista dos tipos aceitos.
+
+### v1.0.0 — 03/12/2026
+- Marco inicial da numeração: estado do portal até o commit b63f056 (inclui a coluna "Em deslocamento",
+  o comprovante de entrega e os validadores na Solicitação de Materiais).
