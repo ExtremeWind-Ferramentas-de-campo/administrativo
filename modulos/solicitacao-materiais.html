@@ -1785,7 +1785,9 @@
       if(arquivosAbertos[a.driveId]) return Promise.resolve(arquivosAbertos[a.driveId]);
       return chamar('materiaisBaixarAnexo', { driveId: a.driveId })
         .then(function(res){
-          if(!res || !res.ok) throw new Error('falha');
+          // o motivo do servidor segue até o aviso (antes virava só "falha")
+          if(!res || !res.ok) throw { motivo: (res && res.motivo) || 'SEM_RESPOSTA' };
+          if(!res.base64) throw { motivo: 'SEM_CONTEUDO' };
           var bytes = dataURLToBytes('data:;base64,' + res.base64);
           var url = URL.createObjectURL(new Blob([bytes], { type: a.type || res.tipo || 'application/octet-stream' }));
           arquivosAbertos[a.driveId] = url;
@@ -1793,12 +1795,27 @@
         });
     }
 
+    /* O aviso diz POR QUE não abriu, com o código entre parênteses para quem
+       for procurar na aba LOG da planilha (ação MAT_BAIXAR). */
+    var MOTIVO_ANEXO = {
+      NAO_ENCONTRADO:    'o arquivo não existe mais no Drive (foi apagado ou está na lixeira)',
+      FORA_DO_QUADRO:    'o servidor não reconheceu este arquivo como anexo de nenhum card',
+      LEITURA:           'o Drive não deixou ler o arquivo',
+      SEM_CONTEUDO:      'o servidor respondeu sem o conteúdo do arquivo',
+      SEM_RESPOSTA:      'o servidor não respondeu',
+      REDE:              'sem conexão com o servidor',
+      OCUPADO:           'o servidor está ocupado; tente de novo em alguns segundos',
+      ERRO_INTERNO:      'erro no servidor (detalhe na aba LOG da planilha)',
+      ACAO_DESCONHECIDA: 'o servidor publicado não tem a função de baixar anexo',
+      SEM_CONFIG:        'API_URL não está configurada em config/config.js',
+      RESPOSTA_INVALIDA: 'a resposta do servidor veio cortada ou inválida (arquivo grande demais?)'
+    };
     function erroAnexo(err){
       var motivo = err && err.motivo;
       if(motivo === 'SESSAO') return;
-      showToast(motivo === 'DEMO'
-        ? 'Modo demonstração: anexos precisam do servidor configurado.'
-        : 'Não foi possível abrir o arquivo.', 'error');
+      if(motivo === 'DEMO'){ showToast('Modo demonstração: anexos precisam do servidor configurado.', 'error'); return; }
+      if(!motivo) motivo = (err && err.name === 'SyntaxError') ? 'RESPOSTA_INVALIDA' : 'REDE';
+      showToast('Não foi possível abrir o arquivo: ' + (MOTIVO_ANEXO[motivo] || 'motivo desconhecido') + ' (' + motivo + ').', 'error');
     }
 
     /* ================= visualizador =================

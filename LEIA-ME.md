@@ -643,6 +643,16 @@ dia.
 
 ## Histórico de versões
 
+### v1.2.1 — 04/12/2026
+- **Solicitação de Materiais — baixar anexo**: o aviso de erro agora diz o motivo real (ex.: "o arquivo não
+  existe mais no Drive (NAO_ENCONTRADO)") em vez de só "Não foi possível abrir o arquivo".
+- `Materiais.gs` (precisa colar no editor e publicar Nova versão): o download passa a aceitar qualquer arquivo
+  que algum card usa, além dos que estão na pasta de anexos — a mesma regra das miniaturas. Antes, se a
+  propriedade `PASTA_ANEXOS` apontasse para outra pasta, todo download era recusado enquanto as fotos
+  continuavam aparecendo. Recusas e falhas vão para a aba LOG (MAT_BAIXAR) com o motivo.
+- `diagnosticarPastaAnexos()` (Materiais.gs): mostra no registro a pasta em uso e quantos anexos estão dentro/fora dela.
+- `sw.js` v11.
+
 ### v1.2.0 — 03/12/2026
 - **Assinaturas de Requisições**: a janela de conferência ficou grande (até ~1.280 px, quase a altura da tela)
   e mostra o **PDF assinado já aberto**, sem baixar nada. No computador: dados, itens e Validar/Recusar à

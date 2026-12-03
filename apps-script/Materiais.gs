@@ -34,6 +34,7 @@ const COLUNAS_PADRAO_QUADRO = [
   { id: 'nova',       name: 'Nova Solicitação' },
   { id: 'separacao',  name: 'Separação (Almoxarifado)' },
   { id: 'envio',      name: 'Envio (Logística)' },
+  { id: 'deslocamento', name: 'Em deslocamento' },
   { id: 'concluido',  name: 'Concluído' },
   { id: 'cancelado',  name: 'Cancelado' }
 ];
@@ -155,6 +156,9 @@ function acaoMateriaisSalvar_(p) {
 
       const atual = mapa[id];
 
+      // Comprovantes, validação e "Concluído" são travados (MateriaisComprovantes.gs).
+      if (!protegerCardMateriais_(card, atual, matricula, conflitos)) return;
+
       // Card novo: só entra se o cliente também acha que é novo.
       if (!atual) {
         novasLinhas.push([id, card.code || '', card.columnId || '', 1,
@@ -197,7 +201,7 @@ function acaoMateriaisSalvar_(p) {
 
     const rev = bumparMeta_({
       nextSeq: p.nextSeq,
-      columns: p.columns
+      columns: garantirColunaDeslocamento_(p.columns)   // MateriaisComprovantes.gs
     });
 
     // Só registra o que foge do normal. Cada linha de MAT_CARDS já guarda
@@ -317,6 +321,11 @@ function idsDeAnexosConhecidos_(forcar) {
         if (a.thumbId) ids[String(a.thumbId)] = 't';
         if (a.driveId) ids[String(a.driveId)] = /^image\//.test(a.type || '') ? 'o' : 'a';
       });
+      // fotos de comprovante de entrega (MateriaisComprovantes.gs)
+      (card.comprovantes || []).forEach(function (a) {
+        if (a.thumbId) ids[String(a.thumbId)] = 't';
+        if (a.driveId) ids[String(a.driveId)] = 'o';
+      });
     } catch (e) { /* linha corrompida: ignora */ }
   }
 
@@ -387,6 +396,38 @@ function acaoMateriaisMiniaturas_(p) {
   return { ok: true, mapa: mapa, tipos: tipos, pendentes: pendentes };
 }
 
+/** Diagnóstico à mão: a pasta de anexos que o script está usando e se os
+ *  anexos dos cards estão nela. Rode no editor e olhe o registro. */
+function diagnosticarPastaAnexos() {
+  const id = PropertiesService.getScriptProperties().getProperty('PASTA_ANEXOS');
+  Logger.log('PASTA_ANEXOS = ' + (id || '(vazia)'));
+  let pasta = null;
+  try { pasta = DriveApp.getFolderById(id); Logger.log('Pasta: "' + pasta.getName() + '"'); }
+  catch (e) { Logger.log('A pasta guardada não abre: ' + e.message); }
+  let dentro = 0, fora = 0, sumidos = 0;
+  const exemplos = [];
+  SpreadsheetApp.getActiveSpreadsheet().getSheetByName(ABA_MAT_CARDS).getDataRange().getValues().slice(1)
+    .forEach(function (l) {
+      if (!l[0]) return;
+      try {
+        (JSON.parse(l[4]).attachments || []).forEach(function (a) {
+          if (!a.driveId) return;
+          try {
+            const f = DriveApp.getFileById(String(a.driveId));
+            if (pasta && estaNaPasta_(f)) { dentro++; return; }
+            fora++;
+            if (exemplos.length < 5) {
+              const pais = f.getParents();
+              exemplos.push(a.name + ' → está em "' + (pais.hasNext() ? pais.next().getName() : '?') + '"');
+            }
+          } catch (e) { sumidos++; }
+        });
+      } catch (e) { /* linha corrompida */ }
+    });
+  Logger.log('Anexos na pasta: ' + dentro + ' | fora da pasta: ' + fora + ' | não existem mais: ' + sumidos);
+  exemplos.forEach(function (t) { Logger.log('  ' + t); });
+}
+
 /** Menu/manutenção: esquece a lista de ids de anexo (use se um card sumir do quadro). */
 function limparCacheAnexos() {
   CacheService.getScriptCache().remove(CHAVE_IDS_ANEXOS + '_n');
@@ -423,18 +464,31 @@ function acaoMateriaisBaixarAnexo_(p) {
   let arquivo;
   try {
     arquivo = DriveApp.getFileById(String(p.driveId));
+    if (arquivo.isTrashed()) throw new Error('na lixeira');
   } catch (e) {
+    registrar_(matricula, 'MAT_BAIXAR', 'FALHA', String(p.driveId) + ' — arquivo não existe mais no Drive (' + e.message + ')');
     return { ok: false, motivo: 'NAO_ENCONTRADO' };
   }
 
-  // Confere que o arquivo é mesmo da pasta de anexos: sem isso, um driveId
-  // qualquer transformaria o Web App em leitor do seu Drive inteiro.
-  if (!estaNaPasta_(arquivo)) {
-    registrar_(matricula, 'MAT_BAIXAR', 'NEGADO', String(p.driveId));
-    return { ok: false, motivo: 'NAO_ENCONTRADO' };
+  // Só entrega arquivo que é do quadro: sem isso, um driveId qualquer
+  // transformaria o Web App em leitor do seu Drive inteiro.
+  // 04/12/2026: além de "estar na pasta de anexos", vale também "algum card
+  // usa este arquivo" (a mesma regra das miniaturas). Antes, se a propriedade
+  // PASTA_ANEXOS se perdia ou apontava para outra pasta, TODO download era
+  // recusado — as fotos continuavam aparecendo e só baixar falhava.
+  if (!estaNaPasta_(arquivo) && !idsDeAnexosConhecidos_(true)[String(p.driveId)]) {
+    registrar_(matricula, 'MAT_BAIXAR', 'NEGADO',
+      String(p.driveId) + ' — nenhum card usa este arquivo e ele não está na pasta de anexos');
+    return { ok: false, motivo: 'FORA_DO_QUADRO' };
   }
 
-  const blob = arquivo.getBlob();
+  let blob;
+  try {
+    blob = arquivo.getBlob();
+  } catch (e) {
+    registrar_(matricula, 'MAT_BAIXAR', 'FALHA', arquivo.getName() + ' — não deu para ler: ' + e.message);
+    return { ok: false, motivo: 'LEITURA' };
+  }
   registrar_(matricula, 'MAT_BAIXAR', 'OK', arquivo.getName());
 
   return {
