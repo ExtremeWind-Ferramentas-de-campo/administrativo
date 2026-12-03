@@ -246,6 +246,13 @@
     transition: border-color .12s ease, transform .05s ease;
   }
   .card:hover{ border-color: var(--brand-2); }
+  /* Cards das etapas finais na cor da bolinha da coluna: roxo, verde e vermelho. */
+  .column[data-column-id="deslocamento"] .card{ background: rgba(164,118,217,0.16); border-color: rgba(164,118,217,0.55); }
+  .column[data-column-id="deslocamento"] .card:hover{ border-color: var(--stage-deslocamento); }
+  .column[data-column-id="concluido"] .card{ background: rgba(63,174,124,0.16); border-color: rgba(63,174,124,0.55); }
+  .column[data-column-id="concluido"] .card:hover{ border-color: var(--stage-concluido); }
+  .column[data-column-id="cancelado"] .card{ background: rgba(224,100,90,0.16); border-color: rgba(224,100,90,0.55); }
+  .column[data-column-id="cancelado"] .card:hover{ border-color: var(--stage-cancelado); }
   .card.dragging{ opacity:0.35; }
   .card.hidden-by-filter{ display:none; }
 
@@ -742,13 +749,19 @@
     function ehItemAssinatura(item){
       return !!item && item.section === 'logistica' && /assinatura/i.test(String(item.text || ''));
     }
-    var COLUNA_DESLOCAMENTO = { id:'deslocamento', name:'Em deslocamento' };
+    var COLUNA_DESLOCAMENTO = { id:'deslocamento', name:'Em deslocamento (Logística)' };
     // Quem pode validar comprovante e concluir entrega. Vem do servidor (materiaisValidadores);
     // a trava de verdade também está no servidor — isto aqui só esconde o que não vai funcionar.
     var PERMISSAO = { souValidador:false, podeGerenciar:false, lista:[] };
     function garantirColunaDeslocamento(colunas){
       if(!Array.isArray(colunas)) return colunas;
-      if(colunas.some(function(c){ return c && c.id === COLUNA_DESLOCAMENTO.id; })) return colunas;
+      if(colunas.some(function(c){ return c && c.id === COLUNA_DESLOCAMENTO.id; })){
+        // Coluna já gravada no servidor com o nome antigo: passa a mostrar "(Logística)".
+        return colunas.map(function(c){
+          return (c && c.id === COLUNA_DESLOCAMENTO.id && c.name === 'Em deslocamento')
+            ? { id: c.id, name: COLUNA_DESLOCAMENTO.name } : c;
+        });
+      }
       var nova = colunas.slice();
       var i = nova.findIndex(function(c){ return c && c.id === 'concluido'; });
       if(i < 0) i = nova.length;
@@ -848,7 +861,7 @@
           { id:'nova', name:'Nova Solicitação' },
           { id:'separacao', name:'Separação (Almoxarifado)' },
           { id:'envio', name:'Envio (Logística)' },
-          { id:'deslocamento', name:'Em deslocamento' },
+          { id:'deslocamento', name:'Em deslocamento (Logística)' },
           { id:'concluido', name:'Concluído' },
           { id:'cancelado', name:'Cancelado' }
         ],
