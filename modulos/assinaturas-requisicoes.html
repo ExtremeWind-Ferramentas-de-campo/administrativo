@@ -40,6 +40,43 @@
     .det-fotos{grid-template-columns:1fr}
     .det-selfie{width:100%;height:260px}
   }
+
+  /* ---------- janela de conferência: grande, com o PDF já aberto ----------
+     Esquerda: dados, itens e decisão. Direita: o PDF assinado desenhado como
+     folhas de papel (PDF.js), para quem valida ler sem baixar nada. */
+  #veu .janela{max-width:1280px;padding:20px 22px}
+  .conf{display:grid;grid-template-columns:minmax(320px,420px) minmax(0,1fr);gap:20px;align-items:start}
+  .conf-dados{min-width:0}
+  .conf-dados .itens-rolagem{overflow-x:auto}
+  .conf-pdf{min-width:0;display:flex;flex-direction:column;border:1px solid var(--linha);
+    border-radius:12px;overflow:hidden;background:var(--card-2)}
+  .pdf-barra{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;
+    border-bottom:1px solid var(--linha);background:var(--card)}
+  .pdf-tit{font-weight:700;font-size:.9rem}
+  .pdf-barra .ass-meta{margin-right:auto}
+  .pdf-zoom{display:inline-flex;align-items:center;border:1px solid var(--linha);border-radius:10px;overflow:hidden}
+  .pdf-zoom button{border:0;background:var(--card);color:var(--ink);font:inherit;font-size:1rem;
+    width:34px;height:32px;cursor:pointer}
+  .pdf-zoom button:hover{background:var(--azul-fraco)}
+  .pdf-zoom button:disabled{opacity:.4;cursor:default}
+  .pdf-zoom span{min-width:52px;text-align:center;font-size:.8rem;font-variant-numeric:tabular-nums;color:var(--muted)}
+  /* bloco (não flex centralizado): com zoom maior que a área, a folha passa da
+     borda e a rolagem lateral alcança os dois lados; centralizado, o lado
+     esquerdo ficaria cortado sem como rolar até ele */
+  .pdf-palco{height:calc(100vh - 190px);min-height:440px;overflow:auto;background:#525659;
+    padding:16px;display:flex;flex-direction:column}
+  .pdf-folha{background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.45);line-height:0;
+    width:max-content;margin:0 auto 16px}
+  .pdf-folha:last-child{margin-bottom:0}
+  .pdf-folha canvas{display:block}
+  .pdf-msg{margin:auto;color:#e8eef5;font-size:.9rem;text-align:center;line-height:1.5;max-width:320px}
+  .pdf-msg .btn{margin-top:12px}
+  @media (max-width:900px){
+    .conf{grid-template-columns:1fr}
+    .pdf-palco{height:78vh;min-height:360px;padding:10px}
+    .pdf-folha{margin-bottom:10px}
+    #veu .janela{padding:16px 14px}
+  }
 </style>
 </head>
 <body>
@@ -92,14 +129,32 @@
       </div>
       <button class="fechar" id="janFechar" type="button" aria-label="Fechar">&times;</button>
     </div>
-    <div id="janCorpo"><div class="vazio">Carregando…</div></div>
-    <div id="recusaBox" hidden>
-      <div class="campo">
-        <label for="recMotivo">Motivo da recusa (o técnico vê e assina de novo)</label>
-        <textarea id="recMotivo" maxlength="300" placeholder="Ex.: a selfie não mostra o rosto; item errado na requisição"></textarea>
+    <div class="conf">
+      <div class="conf-dados">
+        <div id="janCorpo"><div class="vazio">Carregando…</div></div>
+        <div id="recusaBox" hidden>
+          <div class="campo">
+            <label for="recMotivo">Motivo da recusa (o técnico vê e assina de novo)</label>
+            <textarea id="recMotivo" maxlength="300" placeholder="Ex.: a selfie não mostra o rosto; item errado na requisição"></textarea>
+          </div>
+        </div>
+        <div class="janela-rodape" id="janRodape"></div>
       </div>
+      <section class="conf-pdf" aria-label="PDF assinado">
+        <div class="pdf-barra">
+          <span class="pdf-tit">PDF assinado</span>
+          <span class="ass-meta" id="pdfInfo"></span>
+          <div class="pdf-zoom" role="group" aria-label="Tamanho do PDF">
+            <button type="button" id="pdfMenos" aria-label="Diminuir" title="Diminuir">&minus;</button>
+            <span id="pdfZoomTxt">100%</span>
+            <button type="button" id="pdfMais" aria-label="Aumentar" title="Aumentar">+</button>
+          </div>
+          <button class="btn btn--vazado btn--pequeno" type="button" id="pdfImprimir" disabled>Imprimir</button>
+          <button class="btn btn--vazado btn--pequeno" type="button" id="pdfNovaAba" disabled>Abrir em nova aba</button>
+        </div>
+        <div class="pdf-palco" id="pdfPalco"><div class="pdf-msg">Carregando o PDF…</div></div>
+      </section>
     </div>
-    <div class="janela-rodape" id="janRodape"></div>
   </div>
 </div>
 
@@ -215,6 +270,7 @@ function abrir(id){
   document.getElementById('recMotivo').value = '';
   document.getElementById('janRodape').innerHTML = '';
   document.getElementById('veu').hidden = false;
+  abrirPdfNaJanela(id);   // em paralelo com os dados: o PDF não espera a selfie
 
   Promise.all([
     chamar('assinaturaDetalhe', { id: id }),
@@ -248,11 +304,10 @@ function desenharDetalhe(x, d, urlFoto){
         '<div><b>Assinou</b> ' + esc(d.nome || x.nome || '') + ' · mat. ' + esc(x.mat) + '</div>' +
         '<div><b>Quando</b> ' + esc(dataHora(x.em)) + '</div>' +
         (x.card ? '<div><b>Solicitação</b> ' + esc(x.card) + '</div>' : '') +
-        '<div style="margin-top:10px"><button class="btn btn--vazado btn--pequeno" type="button" id="btPdf">Abrir PDF assinado</button></div>' +
       '</div>' +
     '</div>' +
-    (linhas ? '<table class="itens"><thead><tr><th>Classificação</th><th>Descrição</th><th>Nº de série</th><th>Qtd</th></tr></thead><tbody>' + linhas + '</tbody></table>'
-            : '<div class="ass-meta">Assinatura antiga: os itens estão no PDF assinado.</div>');
+    (linhas ? '<div class="itens-rolagem"><table class="itens"><thead><tr><th>Classificação</th><th>Descrição</th><th>Nº de série</th><th>Qtd</th></tr></thead><tbody>' + linhas + '</tbody></table></div>'
+            : '<div class="ass-meta">Assinatura antiga: os itens estão no PDF assinado, ao lado.</div>');
 
   if(d.marca && d.marca.por){
     html += '<div class="decisao ' + (d.status === 'recusado' ? 'no' : 'ok') + '">' +
@@ -263,7 +318,6 @@ function desenharDetalhe(x, d, urlFoto){
     html += '<div class="decisao no">Assinatura cancelada pelo almoxarifado.</div>';
   }
   document.getElementById('janCorpo').innerHTML = html;
-  document.getElementById('btPdf').addEventListener('click', function(){ abrirPdf(x.id, this); });
 
   var rod = document.getElementById('janRodape');
   if(x.status === 'pendente'){
@@ -282,23 +336,184 @@ function desenharDetalhe(x, d, urlFoto){
   }
 }
 
-/* abre a aba já no clique (senão o celular bloqueia) e aponta para o PDF depois */
-function abrirPdf(id, botao){
-  var jan = null;
-  try{ jan = window.open('', '_blank'); }catch(e){ jan = null; }
-  botao.disabled = true;
+/* ---------- PDF assinado aberto dentro da janela ----------
+   O link do Dropbox vem marcado como "baixar arquivo", então um <iframe> com
+   ele baixaria em vez de mostrar; e o leitor de PDF do navegador não abre
+   dentro de página no celular Android. Por isso as páginas são desenhadas com
+   o PDF.js (o leitor do Firefox), uma folha branca por página, igual a uma
+   prévia de impressão. O Dropbox libera a leitura do link pela página (CORS),
+   então não precisa de nada novo no Apps Script.
+   Os bytes ficam só na memória desta aba: nada é salvo no aparelho. */
+var PDFJS_BASE = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+var pdfjsPromessa = null;
+var PDF = { gen: 0, doc: null, blobUrl: '', link: '', zoom: 1, larguraDesenhada: 0 };
+var ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];   // 1 = folha na largura da área
+
+function carregarPdfJs(){
+  if(window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+  if(pdfjsPromessa) return pdfjsPromessa;
+  pdfjsPromessa = new Promise(function(ok, falha){
+    var s = document.createElement('script');
+    s.src = PDFJS_BASE + 'pdf.min.js';
+    s.onload = function(){
+      if(!window.pdfjsLib){ pdfjsPromessa = null; falha(new Error('pdfjs')); return; }
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_BASE + 'pdf.worker.min.js';
+      ok(window.pdfjsLib);
+    };
+    s.onerror = function(){ pdfjsPromessa = null; falha(new Error('pdfjs')); };
+    document.head.appendChild(s);
+  });
+  return pdfjsPromessa;
+}
+
+function pdfMsg(html){ document.getElementById('pdfPalco').innerHTML = '<div class="pdf-msg">' + html + '</div>'; }
+
+function pdfBotoes(){
+  var tem = !!PDF.doc;
+  document.getElementById('pdfImprimir').disabled = !tem;
+  document.getElementById('pdfNovaAba').disabled = !tem;
+  var i = ZOOMS.indexOf(PDF.zoom);
+  document.getElementById('pdfMenos').disabled = !tem || i <= 0;
+  document.getElementById('pdfMais').disabled = !tem || i >= ZOOMS.length - 1;
+  document.getElementById('pdfZoomTxt').textContent = Math.round(PDF.zoom * 100) + '%';
+}
+
+/* Esquece o PDF anterior (troca de assinatura ou janela fechada). */
+function limparPdf(){
+  PDF.gen++;
+  if(PDF.doc){ try{ PDF.doc.destroy(); }catch(e){} }
+  if(PDF.blobUrl){ try{ URL.revokeObjectURL(PDF.blobUrl); }catch(e){} }
+  PDF.doc = null; PDF.blobUrl = ''; PDF.link = ''; PDF.zoom = 1; PDF.larguraDesenhada = 0;
+  document.getElementById('pdfInfo').textContent = '';
+  pdfBotoes();
+}
+
+function abrirPdfNaJanela(id){
+  limparPdf();
+  var gen = PDF.gen;
+  pdfMsg('Carregando o PDF…');
   chamar('assinaturaArquivo', { id: id, tipo: 'pdf' })
     .then(function(r){
-      botao.disabled = false;
       if(!r || !r.ok || !r.url) throw { motivo: (r && r.motivo) || 'SEM_ARQUIVO' };
-      if(jan && !jan.closed) jan.location.href = r.url; else location.href = r.url;
+      if(gen !== PDF.gen) return null;
+      PDF.link = r.url;
+      return Promise.all([
+        carregarPdfJs(),
+        fetch(r.url).then(function(resp){
+          if(!resp.ok) throw new Error('http ' + resp.status);
+          return resp.arrayBuffer();
+        })
+      ]);
+    })
+    .then(function(par){
+      if(!par || gen !== PDF.gen) return null;
+      var bytes = par[1];
+      PDF.blobUrl = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+      // o PDF.js fica com o buffer que recebe: passa uma cópia
+      return par[0].getDocument({ data: new Uint8Array(bytes.slice(0)) }).promise;
+    })
+    .then(function(doc){
+      if(!doc) return;
+      if(gen !== PDF.gen){ try{ doc.destroy(); }catch(e){} return; }
+      PDF.doc = doc;
+      document.getElementById('pdfInfo').textContent = doc.numPages + (doc.numPages > 1 ? ' páginas' : ' página');
+      pdfBotoes();
+      desenharPdf();
     })
     .catch(function(err){
-      botao.disabled = false;
-      if(jan) try{ jan.close(); }catch(e){}
-      recado(traduzirErro(err), 'erro');
+      if(gen !== PDF.gen) return;
+      if(err && err.motivo === 'SESSAO') return;
+      var semArquivo = err && (err.motivo === 'SEM_ARQUIVO' || err.motivo === 'NAO_ENCONTRADO');
+      pdfMsg(semArquivo
+        ? 'O PDF assinado não foi encontrado no Dropbox.'
+        : 'Não consegui mostrar o PDF aqui.' +
+          (PDF.link ? '<br><button class="btn btn--pequeno" type="button" id="pdfBaixarReserva">Baixar o PDF</button>' : '<br>Verifique a conexão e abra a assinatura de novo.'));
+      var b = document.getElementById('pdfBaixarReserva');
+      if(b) b.addEventListener('click', function(){ window.open(PDF.link, '_blank'); });
     });
 }
+
+/* Desenha todas as páginas na largura da área (× zoom), uma de cada vez. */
+function desenharPdf(){
+  var doc = PDF.doc;
+  if(!doc) return;
+  var gen = PDF.gen;
+  var vez = (PDF.vez = (PDF.vez || 0) + 1);   // um zoom novo cancela o desenho em andamento
+  var palco = document.getElementById('pdfPalco');
+  var largura = Math.max(240, palco.clientWidth - (window.innerWidth <= 900 ? 20 : 32));
+  PDF.larguraDesenhada = palco.clientWidth;
+  var dpr = Math.min(window.devicePixelRatio || 1, 2);
+  var rolagem = palco.scrollHeight ? palco.scrollTop / palco.scrollHeight : 0;
+  palco.innerHTML = '';
+
+  var cadeia = Promise.resolve();
+  for(var n = 1; n <= doc.numPages; n++){
+    (function(num){
+      cadeia = cadeia.then(function(){
+        if(gen !== PDF.gen || vez !== PDF.vez) return;
+        return doc.getPage(num).then(function(pagina){
+          if(gen !== PDF.gen || vez !== PDF.vez) return;
+          var base = pagina.getViewport({ scale: 1 });
+          var escala = (largura / base.width) * PDF.zoom;
+          var vp = pagina.getViewport({ scale: escala * dpr });
+          var folha = document.createElement('div');
+          folha.className = 'pdf-folha';
+          var cv = document.createElement('canvas');
+          cv.width = Math.floor(vp.width);
+          cv.height = Math.floor(vp.height);
+          cv.style.width = Math.floor(vp.width / dpr) + 'px';
+          cv.style.height = Math.floor(vp.height / dpr) + 'px';
+          cv.setAttribute('aria-label', 'Página ' + num + ' do PDF assinado');
+          folha.appendChild(cv);
+          palco.appendChild(folha);
+          if(num === 1 && rolagem) palco.scrollTop = rolagem * palco.scrollHeight;
+          return pagina.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+        });
+      });
+    })(n);
+  }
+  cadeia.catch(function(){
+    if(gen === PDF.gen && vez === PDF.vez && !palco.querySelector('canvas')) pdfMsg('Não consegui desenhar o PDF.');
+  });
+}
+
+function mudarZoom(passo){
+  var i = ZOOMS.indexOf(PDF.zoom) + passo;
+  if(!PDF.doc || i < 0 || i >= ZOOMS.length) return;
+  PDF.zoom = ZOOMS[i];
+  pdfBotoes();
+  desenharPdf();
+}
+
+function imprimirPdf(){
+  if(!PDF.blobUrl) return;
+  var antigo = document.getElementById('pdfImpressao');
+  if(antigo) antigo.remove();
+  var f = document.createElement('iframe');
+  f.id = 'pdfImpressao';
+  f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+  f.onload = function(){
+    try{ f.contentWindow.focus(); f.contentWindow.print(); }
+    catch(e){ window.open(PDF.blobUrl, '_blank'); }   // navegador que não imprime por aqui
+  };
+  f.src = PDF.blobUrl;
+  document.body.appendChild(f);
+}
+
+document.getElementById('pdfMenos').addEventListener('click', function(){ mudarZoom(-1); });
+document.getElementById('pdfMais').addEventListener('click', function(){ mudarZoom(1); });
+document.getElementById('pdfNovaAba').addEventListener('click', function(){ if(PDF.blobUrl) window.open(PDF.blobUrl, '_blank'); });
+document.getElementById('pdfImprimir').addEventListener('click', imprimirPdf);
+
+/* virar o celular ou redimensionar a janela: redesenha na largura nova */
+var pdfTimerResize = null;
+window.addEventListener('resize', function(){
+  if(!PDF.doc || document.getElementById('veu').hidden) return;
+  clearTimeout(pdfTimerResize);
+  pdfTimerResize = setTimeout(function(){
+    if(PDF.doc && Math.abs(document.getElementById('pdfPalco').clientWidth - PDF.larguraDesenhada) > 24) desenharPdf();
+  }, 250);
+});
 
 function decidir(decisao, botao){
   var x = ABERTO;
@@ -325,7 +540,14 @@ function decidir(decisao, botao){
     });
 }
 
-function fechar(){ document.getElementById('veu').hidden = true; ABERTO = null; }
+function fechar(){
+  document.getElementById('veu').hidden = true;
+  ABERTO = null;
+  limparPdf();
+  pdfMsg('Carregando o PDF…');
+  var imp = document.getElementById('pdfImpressao');
+  if(imp) imp.remove();
+}
 
 document.getElementById('lista').addEventListener('click', function(e){
   var b = e.target.closest('[data-abrir]');
@@ -338,7 +560,10 @@ document.getElementById('f-status').addEventListener('change', desenhar);
 document.getElementById('f-busca').addEventListener('input', desenhar);
 document.getElementById('btAtualizar').addEventListener('click', function(){ carregar(true); });
 
-if(iniciarModulo()) carregar(false);
+if(iniciarModulo()){
+  carregar(false);
+  carregarPdfJs().catch(function(){ /* tenta de novo ao abrir uma assinatura */ });
+}
 </script>
 </body>
 </html>

@@ -21,7 +21,7 @@
    Ao publicar mudanças, incremente o número abaixo.
    ───────────────────────────────────────────────────────────── */
 const PREFIXO = 'ew-portal-';
-const CACHE = PREFIXO + 'v9';
+const CACHE = PREFIXO + 'v10';
 
 /* Melhor esforço, arquivo por arquivo: um 404 aqui não pode impedir a
    instalação do app inteiro (addAll é tudo-ou-nada). */
@@ -56,6 +56,9 @@ const NUNCA_CACHE = [
   'https://script.google.com',
   'https://script.googleusercontent.com'
 ];
+/* Links temporários do Dropbox (PDF assinado e selfie nas Assinaturas de
+   Requisições): dado pessoal, nunca guardado no aparelho. */
+const NUNCA_CACHE_HOST = /\.dropboxusercontent\.com$/i;
 
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
@@ -88,6 +91,7 @@ self.addEventListener('fetch', e => {
   if (NUNCA_CACHE.some(o => req.url.indexOf(o) === 0)) return;
 
   const url = new URL(req.url);
+  if (NUNCA_CACHE_HOST.test(url.hostname)) return;
   const mesmoSite = url.origin === self.location.origin;
   const codigo = req.mode === 'navigate' || /\.(html|js|css|json)$/i.test(url.pathname) ||
                  (req.headers.get('accept') || '').includes('text/html');

@@ -643,6 +643,17 @@ dia.
 
 ## Histórico de versões
 
+### v1.2.0 — 03/12/2026
+- **Assinaturas de Requisições**: a janela de conferência ficou grande (até ~1.280 px, quase a altura da tela)
+  e mostra o **PDF assinado já aberto**, sem baixar nada. No computador: dados, itens e Validar/Recusar à
+  esquerda; o PDF à direita, página por página como folhas de impressão. No celular: uma coluna, PDF abaixo dos dados.
+- Barra do PDF: nº de páginas, zoom (50% a 300%), **Imprimir** e **Abrir em nova aba**. O botão antigo
+  "Abrir PDF assinado" saiu.
+- As páginas são desenhadas com o PDF.js 3.11.174 (cdnjs), porque o link do Dropbox vem como "baixar arquivo"
+  e o leitor do navegador não abre PDF dentro da página no Android. O Dropbox libera a leitura do link pela
+  página (CORS): **nenhuma mudança no Apps Script**.
+- `sw.js` v10: links do Dropbox (`*.dropboxusercontent.com`, PDF assinado e selfie) nunca vão para o cache do aparelho.
+
 ### v1.1.0 — 03/12/2026
 - Novo módulo **Assinaturas de Requisições** (`modulos/assinaturas-requisicoes.html`, card roxo "ASS" no menu):
   a Logística confere as requisições que os técnicos assinam na Ferramenta de Campo (Meus Equipamentos >
