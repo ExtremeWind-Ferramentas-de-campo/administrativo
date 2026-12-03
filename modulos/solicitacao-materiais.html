@@ -29,6 +29,7 @@
     --stage-nova:#8b9bb4;
     --stage-separacao:#e0a83e;
     --stage-envio:#4fa3da;
+    --stage-deslocamento:#a476d9;
     --stage-concluido:#3fae7c;
     --stage-cancelado:#e0645a;
 
@@ -261,6 +262,30 @@
   .pill-warn{ background: rgba(224,100,90,0.14); border-color: rgba(224,100,90,0.4); color:#f2a099; }
   .pill-final-entregue{ background: rgba(63,174,124,0.16); border-color: rgba(63,174,124,0.45); color:#8fe0bb; }
   .pill-final-pendente{ background: rgba(224,168,62,0.16); border-color: rgba(224,168,62,0.45); color:#f0c675; }
+  /* comprovante de entrega (Em deslocamento) */
+  .pill-cmp-aguardando{ background: rgba(164,118,217,0.14); border-color: rgba(164,118,217,0.45); color:#cdb3ef; }
+  .pill-cmp-validacao{ background: rgba(224,168,62,0.16); border-color: rgba(224,168,62,0.5); color:#f0c675; }
+  .pill-cmp-recusado{ background: rgba(224,100,90,0.14); border-color: rgba(224,100,90,0.5); color:#f2a099; }
+  .cmp-box{ border:1px solid var(--border); border-radius: var(--radius); padding:10px 12px; margin-bottom:14px; background: var(--surface-2); }
+  .cmp-status{ font-size:0.84rem; margin-bottom:8px; }
+  .cmp-item{ display:flex; gap:10px; align-items:flex-start; padding:8px 0; border-top:1px solid var(--border-soft); }
+  .cmp-item:first-of-type{ border-top:none; }
+  .cmp-foto{ width:72px; height:72px; flex:none; border-radius:8px; overflow:hidden; border:1px solid var(--border); background: var(--surface); padding:0; cursor:pointer; color:var(--ink-faint); font-size:0.7rem; }
+  .cmp-foto img{ width:100%; height:100%; object-fit:cover; display:block; }
+  .cmp-info{ font-size:0.8rem; color:var(--ink-soft); }
+  .cmp-info b{ color:var(--ink); font-weight:600; }
+  .cmp-tag{ display:inline-block; font-size:0.7rem; padding:1px 7px; border-radius:999px; border:1px solid var(--border); margin-left:4px; }
+  .cmp-tag.pendente{ color:#f0c675; border-color: rgba(224,168,62,0.5); }
+  .cmp-tag.aprovado{ color:#8fe0bb; border-color: rgba(63,174,124,0.5); }
+  .cmp-tag.recusado{ color:#f2a099; border-color: rgba(224,100,90,0.5); }
+  .cmp-acoes{ display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  .btn-ok{ background: rgba(63,174,124,0.18); border-color: rgba(63,174,124,0.6); color:#bdf0d6; }
+  .btn-ok:hover{ background: rgba(63,174,124,0.28); }
+  .check-hint{ font-size:0.72rem; color: var(--ink-faint); margin-top:2px; }
+  .val-lista{ display:flex; flex-direction:column; gap:6px; margin:10px 0 14px; }
+  .val-item{ display:flex; align-items:center; justify-content:space-between; gap:10px; padding:7px 10px; border:1px solid var(--border); border-radius:8px; background: var(--surface-2); font-size:0.86rem; }
+  .val-add{ display:flex; gap:8px; }
+  .val-add input{ flex:1; }
 
   .card-bottom{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:10px; }
   .card-people{ display:flex; align-items:center; gap:6px; min-width:0; }
@@ -504,6 +529,7 @@
       </div>
       <button class="btn btn-primary" id="newCardBtn" type="button">+ Nova solicitação</button>
       <button class="btn" id="exportCsvBtn" type="button" title="Baixa uma planilha CSV com todas as solicitações, para uso em painéis externos">Exportar CSV</button>
+      <button class="btn" id="validadoresBtn" type="button" hidden title="Escolher quem pode validar o comprovante e concluir a entrega">Validadores</button>
       <div class="myname-wrap">
         <button class="btn btn-ghost myname-btn" id="myNameBtn" type="button">
           <span class="avatar" id="myNameAvatar" style="background:#4fa3da;">–</span>
@@ -572,6 +598,11 @@
         </form>
 
         <div id="existingCardSections" hidden>
+          <div id="cmpSection" hidden>
+            <div class="section-title">Comprovante de entrega <span class="count mono" id="cmpCount"></span></div>
+            <div class="cmp-box" id="cmpContainer"></div>
+          </div>
+
           <div class="section-title">Checklist <span class="count mono" id="checklistCount"></span></div>
           <div id="checklistContainer"></div>
 
@@ -594,6 +625,31 @@
       </div>
       <div class="modal-foot">
         <span style="color:var(--ink-faint); font-size:0.76rem;" id="modalTimestamps"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Validadores de entrega: só o coordenador (matrícula 166) abre -->
+  <div class="modal-overlay" id="valModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="valTitle" style="max-width:520px;">
+      <div class="modal-head">
+        <div>
+          <h2 id="valTitle">Validadores de entrega</h2>
+          <div style="color:var(--ink-soft); font-size:0.8rem;">Quem pode validar a foto do comprovante e concluir a entrega.</div>
+        </div>
+        <button class="modal-close" id="valFechar" type="button" aria-label="Fechar">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="val-lista" id="valLista"></div>
+        <div class="field">
+          <label for="valMat">Liberar mais uma pessoa</label>
+          <div class="val-add">
+            <input type="text" id="valMat" inputmode="numeric" autocomplete="off" placeholder="Matrícula (precisa ter cadastro no portal)" />
+            <button class="btn btn-sm btn-primary" id="valAdd" type="button">Liberar</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -656,6 +712,7 @@
       nova:       { color: 'var(--stage-nova)' },
       separacao:  { color: 'var(--stage-separacao)' },
       envio:      { color: 'var(--stage-envio)' },
+      deslocamento: { color: 'var(--stage-deslocamento)' },
       concluido:  { color: 'var(--stage-concluido)' },
       cancelado:  { color: 'var(--stage-cancelado)' }
     };
@@ -674,11 +731,30 @@
     var SECTION_LABEL = { solicitante:'Solicitante', almoxarifado:'Almoxarifado', logistica:'Logística' };
     // Completing every item of a section auto-advances the card to the next stage —
     // only fires while the card is still sitting in that section's home column.
+    // Logística: transporte + ponto de entrega marcados -> "Em deslocamento".
+    // O item de assinatura NÃO conta: ele só é marcado quando um validador aprova a
+    // foto do comprovante mandada pelo técnico (e aí o card vai para Concluído).
     var SECTION_AUTO_ADVANCE = {
       solicitante:  { from:'nova',      to:'separacao' },
       almoxarifado: { from:'separacao', to:'envio' },
-      logistica:    { from:'envio',     to:'concluido' }
+      logistica:    { from:'envio',     to:'deslocamento', ignorar: ehItemAssinatura }
     };
+    function ehItemAssinatura(item){
+      return !!item && item.section === 'logistica' && /assinatura/i.test(String(item.text || ''));
+    }
+    var COLUNA_DESLOCAMENTO = { id:'deslocamento', name:'Em deslocamento' };
+    // Quem pode validar comprovante e concluir entrega. Vem do servidor (materiaisValidadores);
+    // a trava de verdade também está no servidor — isto aqui só esconde o que não vai funcionar.
+    var PERMISSAO = { souValidador:false, podeGerenciar:false, lista:[] };
+    function garantirColunaDeslocamento(colunas){
+      if(!Array.isArray(colunas)) return colunas;
+      if(colunas.some(function(c){ return c && c.id === COLUNA_DESLOCAMENTO.id; })) return colunas;
+      var nova = colunas.slice();
+      var i = nova.findIndex(function(c){ return c && c.id === 'concluido'; });
+      if(i < 0) i = nova.length;
+      nova.splice(i, 0, { id: COLUNA_DESLOCAMENTO.id, name: COLUNA_DESLOCAMENTO.name });
+      return nova;
+    }
     var AVATAR_COLORS = ['#4fa3da','#e0a83e','#3fae7c','#e0645a','#8b9bb4','#a476d9','#4ac0c0'];
     // 4 MB por arquivo. O limite não é da planilha (o arquivo vai para o Drive), e sim do
     // tempo de execução do Apps Script: acima disso o upload começa a estourar o timeout.
@@ -772,6 +848,7 @@
           { id:'nova', name:'Nova Solicitação' },
           { id:'separacao', name:'Separação (Almoxarifado)' },
           { id:'envio', name:'Envio (Logística)' },
+          { id:'deslocamento', name:'Em deslocamento' },
           { id:'concluido', name:'Concluído' },
           { id:'cancelado', name:'Cancelado' }
         ],
@@ -902,7 +979,10 @@
         if(!Array.isArray(c.attachments)) c.attachments = [];
         if(!Array.isArray(c.comments)) c.comments = [];
         if(!Array.isArray(c.checklist)) c.checklist = [];
+        // c.comprovantes NÃO é preenchido aqui: mudar o card muda o snapshot e o
+        // quadro reenviaria todos os cards antigos. Use comprovantesDo(card).
       });
+      estado.columns = garantirColunaDeslocamento(estado.columns);
       boardState = estado;
       render();
       carregarMiniaturas();
@@ -1024,6 +1104,9 @@
               if(i > -1) boardState.cards[i] = servidor; else boardState.cards.push(servidor);
             });
             render();
+            if(res.conflitos.some(function(c){ return c.motivo === 'SO_VALIDADOR'; })){
+              showToast('Só quem foi liberado pelo coordenador pode concluir uma entrega. A solicitação voltou para onde estava.', 'error');
+            } else
             showToast(res.conflitos.length === 1
               ? 'Outra pessoa alterou esta solicitação antes de você. A versão dela foi mantida — confira e refaça sua alteração.'
               : res.conflitos.length + ' solicitações foram alteradas por outra pessoa. As versões dela foram mantidas.', 'error');
@@ -1211,6 +1294,14 @@
       if(card.dataNecessidade){
         pillsHtml += '<span class="pill' + (overdue ? ' pill-warn' : '') + '">' + (overdue ? 'Atrasado · ' : '') + formatDateBR(card.dataNecessidade) + '</span>';
       }
+      if(card.columnId === COLUNA_DESLOCAMENTO.id){
+        var sit = situacaoComprovante(card);
+        pillsHtml += sit === 'em_validacao'
+          ? '<span class="pill pill-cmp-validacao">Foto recebida · aguardando validação</span>'
+          : sit === 'recusado'
+            ? '<span class="pill pill-cmp-recusado">Foto recusada · aguardando nova</span>'
+            : '<span class="pill pill-cmp-aguardando">Aguardando foto do campo</span>';
+      }
       if(card.columnId === 'concluido' && card.finalStatus){
         pillsHtml += '<span class="pill ' + (card.finalStatus === 'entregue' ? 'pill-final-entregue' : 'pill-final-pendente') + '">' +
           (card.finalStatus === 'entregue' ? 'Entregue' : 'Pendente de assinatura') + '</span>';
@@ -1298,6 +1389,12 @@
     /* ================= mutations ================= */
     function moveCard(cardId, targetColumnId, insertBeforeCardId){
       if(readOnly) return;
+      var atualCard = findCard(boardState, cardId);
+      if(targetColumnId === 'concluido' && !PERMISSAO.souValidador && atualCard && atualCard.columnId !== 'concluido'){
+        showToast('Só quem foi liberado pelo coordenador pode concluir uma entrega. O técnico manda a foto do comprovante pela Ferramenta de Campo e um validador confirma.', 'error');
+        render();
+        return;
+      }
       var newState = cloneState(boardState);
       var idx = -1;
       for(var i=0;i<newState.cards.length;i++){ if(newState.cards[i].id === cardId){ idx = i; break; } }
@@ -1391,7 +1488,7 @@
       if(item.done){
         var rule = SECTION_AUTO_ADVANCE[item.section];
         if(rule && card.columnId === rule.from){
-          var sectionDone = card.checklist.filter(function(c){ return c.section === item.section; }).every(function(c){ return c.done; });
+          var sectionDone = card.checklist.filter(function(c){ return c.section === item.section && !(rule.ignorar && rule.ignorar(c)); }).every(function(c){ return c.done; });
           if(sectionDone){
             card.columnId = rule.to;
             if(rule.to !== 'concluido'){ card.finalStatus = null; }
@@ -1553,6 +1650,22 @@
     function imagensDo(card){
       return (card.attachments || []).filter(function(a){ return ehImagem(a.type) && chaveMini(a); });
     }
+    /* Fotos de comprovante de entrega mandadas pelo técnico (Ferramenta de Campo).
+       Têm o mesmo formato de um anexo (name, type, driveId, thumbId), então o
+       visualizador e as miniaturas funcionam igual. Quem grava é só o servidor. */
+    function comprovantesDo(card){
+      return Array.isArray(card.comprovantes) ? card.comprovantes : [];
+    }
+    function situacaoComprovante(card){
+      if(card.entregaValidada) return 'validado';
+      var comps = comprovantesDo(card);
+      if(comps.some(function(c){ return c.status === 'pendente'; })) return 'em_validacao';
+      if(comps.length && comps[comps.length - 1].status === 'recusado') return 'recusado';
+      return 'aguardando_foto';
+    }
+    function fotosComMiniatura(card){
+      return imagensDo(card).concat(comprovantesDo(card).filter(function(a){ return chaveMini(a); }));
+    }
 
     // Reduz a imagem no navegador antes de subir. Sem isso a miniatura teria o
     // tamanho do original e o card ficaria pesado do mesmo jeito.
@@ -1594,7 +1707,7 @@
     function carregarMiniaturas(){
       var faltando = [];
       boardState.cards.forEach(function(card){
-        imagensDo(card).forEach(function(a){
+        fotosComMiniatura(card).forEach(function(a){
           var id = chaveMini(a);
           if(!miniaturas[id] && !miniaturasPedidas[id] && !miniFalhou[id] && faltando.indexOf(id) === -1) faltando.push(id);
         });
@@ -1624,7 +1737,14 @@
                 miniTentativas[id] = (miniTentativas[id] || 0) + 1;
                 if(miniTentativas[id] >= MINI_TENTATIVAS) { miniFalhou[id] = true; achou = true; }
               });
-              if(achou) render();
+              if(achou){
+                render();
+                // fotos do comprovante no card aberto
+                if(activeCardId && !document.getElementById('cardModal').hidden){
+                  var aberto = findCard(boardState, activeCardId);
+                  if(aberto) renderComprovantes(aberto);
+                }
+              }
             })
             .catch(function(){
               // rede/sessão: libera para tentar de novo
@@ -1639,7 +1759,7 @@
     function agendarNovaTentativa(){
       if(timerMini) return;
       var sobra = boardState.cards.some(function(card){
-        return imagensDo(card).some(function(a){ var id = chaveMini(a); return !miniaturas[id] && !miniFalhou[id]; });
+        return fotosComMiniatura(card).some(function(a){ var id = chaveMini(a); return !miniaturas[id] && !miniFalhou[id]; });
       });
       if(!sobra) return;
       timerMini = setTimeout(function(){ timerMini = null; carregarMiniaturas(); }, 15000);
@@ -1907,6 +2027,7 @@
 
       existingSections.hidden = false;
       renderAttachments(card.attachments, function(attId){ removeAttachment(card.id, attId); });
+      renderComprovantes(card);
       renderChecklist(card);
       renderComments(card);
       renderMoveControls(card);
@@ -2035,9 +2156,13 @@
           var row = document.createElement('label');
           row.className = 'check-item' + (item.done ? ' done' : '');
           var metaHtml = item.done && item.doneBy ? '<div class="check-meta">✓ ' + escapeHtml(item.doneBy) + ' · ' + formatDateTimeBR(item.doneAt) + '</div>' : '';
+          // A assinatura é marcada pela validação do comprovante; só validador mexe à mão.
+          var travadoAssinatura = ehItemAssinatura(item) && !PERMISSAO.souValidador;
+          var hintHtml = ehItemAssinatura(item) && !item.done
+            ? '<div class="check-hint">Marcado quando um validador aprova a foto do comprovante mandada pelo técnico.</div>' : '';
           row.innerHTML =
-            '<input type="checkbox" ' + (item.done ? 'checked' : '') + ' ' + ((readOnly || saveInFlight) ? 'disabled' : '') + ' />' +
-            '<span><span class="txt">' + escapeHtml(item.text) + '</span>' + metaHtml + '</span>';
+            '<input type="checkbox" ' + (item.done ? 'checked' : '') + ' ' + ((readOnly || saveInFlight || travadoAssinatura) ? 'disabled' : '') + ' />' +
+            '<span><span class="txt">' + escapeHtml(item.text) + '</span>' + metaHtml + hintHtml + '</span>';
           row.querySelector('input').addEventListener('change', function(){ toggleChecklistItem(card.id, item.id); });
           container.appendChild(row);
         });
@@ -2071,6 +2196,7 @@
       select.innerHTML = '';
       boardState.columns.forEach(function(col){
         if(col.id === card.columnId) return;
+        if(col.id === 'concluido' && !PERMISSAO.souValidador) return;   // só validador conclui
         var opt = document.createElement('option');
         opt.value = col.id;
         opt.textContent = col.name;
@@ -2086,6 +2212,199 @@
       });
       select.disabled = saveInFlight;
     }
+
+    /* ================= comprovante de entrega =================
+       O técnico manda a foto pela Ferramenta de Campo; aqui ela aparece no card.
+       Validar = Concluído / Entregue. Recusar = volta para o técnico com o motivo.
+       As duas ações vão direto ao servidor (materiaisValidarEntrega), que confere
+       se quem clicou é validador. */
+    var validandoCard = null;
+
+    function renderComprovantes(card){
+      var secao = document.getElementById('cmpSection');
+      var box = document.getElementById('cmpContainer');
+      var comps = comprovantesDo(card);
+      var mostra = card.columnId === COLUNA_DESLOCAMENTO.id || comps.length > 0 || !!card.entregaValidada;
+      secao.hidden = !mostra;
+      if(!mostra){ box.innerHTML = ''; return; }
+      document.getElementById('cmpCount').textContent = comps.length ? String(comps.length) : '';
+
+      var sit = situacaoComprovante(card);
+      var status = {
+        validado: card.entregaValidada
+          ? '✅ Entrega validada por <b>' + escapeHtml(card.entregaValidada.nome || card.entregaValidada.matricula) + '</b> em ' + formatDateTimeBR(card.entregaValidada.em) + '.'
+          : '✅ Entrega validada.',
+        em_validacao: '📷 O técnico mandou a foto do comprovante. Falta um validador conferir.',
+        recusado: '↩️ A última foto foi recusada. Aguardando o técnico mandar outra pela Ferramenta de Campo.',
+        aguardando_foto: '🚚 Em deslocamento. Aguardando o técnico mandar a foto do comprovante assinado pela Ferramenta de Campo.'
+      }[sit];
+
+      var html = '<div class="cmp-status">' + status + '</div>';
+      comps.slice().reverse().forEach(function(c){
+        var mini = miniaturas[chaveMini(c)];
+        var tag = { pendente:'aguardando validação', aprovado:'validada', recusado:'recusada' }[c.status] || c.status;
+        html += '<div class="cmp-item">' +
+          '<button type="button" class="cmp-foto" data-cmp="' + escapeHtml(c.id) + '" title="Abrir foto">' +
+            (mini ? '<img src="' + mini + '" alt="Comprovante">' : (miniFalhou[chaveMini(c)] ? 'indisponível' : 'carregando…')) +
+          '</button>' +
+          '<div class="cmp-info">' +
+            '<div><b>' + escapeHtml((c.enviadoPor && c.enviadoPor.nome) || 'Técnico') + '</b>' +
+              (c.enviadoPor && c.enviadoPor.matricula ? ' · mat. ' + escapeHtml(c.enviadoPor.matricula) : '') +
+              '<span class="cmp-tag ' + escapeHtml(c.status) + '">' + escapeHtml(tag) + '</span></div>' +
+            '<div>Enviada em ' + formatDateTimeBR(c.enviadoEm) + '</div>' +
+            (c.obs ? '<div>Obs.: ' + escapeHtml(c.obs) + '</div>' : '') +
+            (c.validadoPor ? '<div>' + (c.status === 'recusado' ? 'Recusada' : 'Validada') + ' por ' + escapeHtml(c.validadoPor.nome || c.validadoPor.matricula) + ' em ' + formatDateTimeBR(c.validadoEm) + '</div>' : '') +
+            (c.status === 'recusado' && c.motivoRecusa ? '<div>Motivo: ' + escapeHtml(c.motivoRecusa) + '</div>' : '') +
+          '</div>' +
+        '</div>';
+      });
+
+      var podeDecidir = sit === 'em_validacao' && card.columnId === COLUNA_DESLOCAMENTO.id && PERMISSAO.souValidador && !readOnly;
+      if(podeDecidir){
+        var ocupado = saveInFlight || validandoCard === card.id;
+        html += '<div class="cmp-acoes">' +
+          '<button type="button" class="btn btn-sm btn-ok" id="cmpValidar"' + (ocupado ? ' disabled' : '') + '>Validar e confirmar envio</button>' +
+          '<button type="button" class="btn btn-sm btn-danger" id="cmpRecusar"' + (ocupado ? ' disabled' : '') + '>Recusar foto</button>' +
+        '</div>';
+      } else if(sit === 'em_validacao' && !PERMISSAO.souValidador){
+        html += '<div class="check-hint" style="margin-top:8px;">Só quem foi liberado pelo coordenador pode validar.</div>';
+      }
+      box.innerHTML = html;
+
+      Array.prototype.forEach.call(box.querySelectorAll('.cmp-foto'), function(b){
+        b.addEventListener('click', function(){
+          var lista = comps.filter(function(c){ return c.driveId; });
+          var i = lista.findIndex(function(c){ return c.id === b.getAttribute('data-cmp'); });
+          if(i > -1) abrirVisor(lista, i);
+        });
+      });
+      var bv = document.getElementById('cmpValidar');
+      if(bv) bv.addEventListener('click', function(){
+        if(!confirm('Confirmar que a foto mostra o comprovante assinado e concluir a entrega de ' + card.code + '?')) return;
+        decidirEntrega(card.id, 'aprovar', '');
+      });
+      var br = document.getElementById('cmpRecusar');
+      if(br) br.addEventListener('click', function(){
+        var motivo = prompt('Por que a foto foi recusada? O técnico vai ver este motivo.');
+        if(motivo === null) return;
+        motivo = motivo.trim();
+        if(!motivo){ showToast('Escreva o motivo da recusa.', 'error'); return; }
+        decidirEntrega(card.id, 'recusar', motivo);
+      });
+    }
+
+    // Troca a cópia local do card pela do servidor (mesmo caminho dos conflitos).
+    function aplicarCardDoServidor(servidor, rev){
+      var id = servidor.id;
+      revCard[id] = servidor._rev;
+      var limpo = cloneState(servidor); delete limpo._rev;
+      snapshot[id] = JSON.stringify(limpo);
+      delete servidor._rev;
+      var i = boardState.cards.findIndex(function(x){ return x.id === id; });
+      if(i > -1) boardState.cards[i] = servidor; else boardState.cards.push(servidor);
+      if(rev) revServidor = rev;
+      render();
+      carregarMiniaturas();
+      if(!document.getElementById('cardModal').hidden) refreshOpenModal();
+    }
+
+    function decidirEntrega(cardId, decisao, motivo){
+      if(readOnly || validandoCard) return;
+      if(saveInFlight){ showToast('Aguarde o salvamento terminar e tente de novo.', 'error'); return; }
+      validandoCard = cardId;
+      refreshOpenModal();
+      chamar('materiaisValidarEntrega', { cardId: cardId, decisao: decisao, motivo: motivo })
+        .then(function(res){
+          if(!res || !res.ok){
+            var msg = {
+              SEM_PERMISSAO: 'Você não está liberado para validar entregas.',
+              SEM_PENDENTE: 'Não há foto aguardando validação neste card (outra pessoa já pode ter decidido).',
+              FORA_DE_DESLOCAMENTO: 'O card não está mais em "Em deslocamento".',
+              OCUPADO: 'O servidor está ocupado. Tente de novo em alguns segundos.'
+            }[res && res.motivo] || 'Não foi possível registrar a decisão.';
+            showToast(msg, 'error');
+            return carregar(false);
+          }
+          aplicarCardDoServidor(res.card, res.rev);
+          showToast(decisao === 'aprovar' ? 'Entrega validada. A solicitação foi para "Concluído".' : 'Foto recusada. O técnico vai ver o motivo na Ferramenta de Campo.');
+        })
+        .catch(function(err){
+          if(err && err.motivo === 'SESSAO') return;
+          showToast('Sem conexão com o servidor. A decisão não foi registrada.', 'error');
+        })
+        .then(function(){ validandoCard = null; refreshOpenModal(); });
+    }
+
+    /* ================= validadores (coordenador) ================= */
+    function carregarPermissao(){
+      return chamar('materiaisValidadores', {})
+        .then(function(res){
+          if(!res || !res.ok) return;
+          PERMISSAO = { souValidador: !!res.souValidador, podeGerenciar: !!res.podeGerenciar, lista: res.lista || [] };
+          document.getElementById('validadoresBtn').hidden = !PERMISSAO.podeGerenciar;
+          render();
+          if(!document.getElementById('cardModal').hidden) refreshOpenModal();
+        })
+        .catch(function(){ /* sem permissão carregada = trata como não validador; o servidor decide de qualquer jeito */ });
+    }
+
+    function renderValidadores(){
+      var el = document.getElementById('valLista');
+      el.innerHTML = '';
+      PERMISSAO.lista.forEach(function(v){
+        var coord = v.matricula === '166';
+        var row = document.createElement('div');
+        row.className = 'val-item';
+        row.innerHTML = '<span><b>' + escapeHtml(v.nome || 'Sem nome no cadastro') + '</b> · mat. ' + escapeHtml(v.matricula) +
+          (coord ? ' <span class="cmp-tag aprovado">coordenador</span>' : '') + '</span>' +
+          (coord ? '' : '<button type="button" class="btn btn-sm btn-danger" data-tirar="' + escapeHtml(v.matricula) + '">Tirar</button>');
+        el.appendChild(row);
+      });
+      Array.prototype.forEach.call(el.querySelectorAll('[data-tirar]'), function(b){
+        b.addEventListener('click', function(){
+          var m = b.getAttribute('data-tirar');
+          if(!confirm('Tirar a matrícula ' + m + ' dos validadores?')) return;
+          salvarValidadores(PERMISSAO.lista.map(function(v){ return v.matricula; }).filter(function(x){ return x !== m; }));
+        });
+      });
+    }
+
+    function salvarValidadores(matriculas){
+      var botoes = document.querySelectorAll('#valModal button');
+      Array.prototype.forEach.call(botoes, function(b){ b.disabled = true; });
+      return chamar('materiaisValidadoresSalvar', { matriculas: matriculas })
+        .then(function(res){
+          if(!res || !res.ok){
+            showToast(res && res.motivo === 'MATRICULA_DESCONHECIDA'
+              ? 'Matrícula sem cadastro no portal: ' + (res.matriculas || []).join(', ') + '. A pessoa precisa entrar no portal uma vez antes.'
+              : 'Não foi possível salvar os validadores.', 'error');
+            return;
+          }
+          PERMISSAO = { souValidador: !!res.souValidador, podeGerenciar: !!res.podeGerenciar, lista: res.lista || [] };
+          renderValidadores();
+          showToast('Validadores atualizados.');
+        })
+        .catch(function(err){
+          if(err && err.motivo === 'SESSAO') return;
+          showToast('Sem conexão com o servidor. Nada foi alterado.', 'error');
+        })
+        .then(function(){ Array.prototype.forEach.call(botoes, function(b){ b.disabled = false; }); });
+    }
+
+    document.getElementById('validadoresBtn').addEventListener('click', function(){
+      renderValidadores();
+      document.getElementById('valModal').hidden = false;
+    });
+    document.getElementById('valFechar').addEventListener('click', function(){ document.getElementById('valModal').hidden = true; });
+    document.getElementById('valModal').addEventListener('click', function(e){ if(e.target.id === 'valModal') e.currentTarget.hidden = true; });
+    document.getElementById('valAdd').addEventListener('click', function(){
+      var input = document.getElementById('valMat');
+      var m = input.value.replace(/\D/g, '').replace(/^0+/, '');
+      if(!m){ showToast('Digite a matrícula.', 'error'); return; }
+      var atuais = PERMISSAO.lista.map(function(v){ return v.matricula; });
+      if(atuais.indexOf(m) > -1){ showToast('Essa matrícula já é validadora.'); return; }
+      salvarValidadores(atuais.concat([m])).then(function(){ input.value = ''; });
+    });
 
     function closeModal(){
       document.getElementById('cardModal').hidden = true;
@@ -2249,6 +2568,7 @@
           readOnly = false;
           render();
           iniciarPolling();
+          carregarPermissao();   // validador / coordenador (comprovante de entrega)
         })
         .catch(function(err){
           var motivo = err && err.motivo;
