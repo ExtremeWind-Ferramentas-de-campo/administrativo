@@ -21,7 +21,7 @@
    Ao publicar mudanças, incremente o número abaixo.
    ───────────────────────────────────────────────────────────── */
 const PREFIXO = 'ew-portal-';
-const CACHE = PREFIXO + 'v7';
+const CACHE = PREFIXO + 'v8';
 
 /* Melhor esforço, arquivo por arquivo: um 404 aqui não pode impedir a
    instalação do app inteiro (addAll é tudo-ou-nada). */
@@ -92,10 +92,16 @@ self.addEventListener('fetch', e => {
                  (req.headers.get('accept') || '').includes('text/html');
 
   if (mesmoSite && codigo) {
-    // rede primeiro; sem rede, a cópia guardada
+    // rede primeiro; sem rede, a cópia guardada.
+    // cache:'no-cache' = sempre confere com o GitHub se mudou (o Pages manda guardar
+    // por 10 min, e sem isso uma tela nova demorava a aparecer dentro do portal).
     e.respondWith((async () => {
       try {
-        return await guardar(req, await fetch(req));
+        // pedido de navegação (página ou iframe) não aceita opções: refaz pela URL
+        const rede = req.mode === 'navigate'
+          ? fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' })
+          : fetch(req, { cache: 'no-cache' });
+        return await guardar(req, await rede);
       } catch (_) {
         return (await caches.match(req, { ignoreSearch: true })) ||
                (req.mode === 'navigate' ? await caches.match('index.html') : null) ||
