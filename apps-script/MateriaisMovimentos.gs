@@ -1,14 +1,20 @@
 /**
  * MOVIMENTO AUTOMÁTICO DE CARDS (Solicitação de Materiais)
  * Lê o movimentos_portal.json (link em Propriedades do script: URL_MOVIMENTOS)
- * e move cards de "envio" para "concluido" ou "cancelado".
- * Nunca cria nem apaga cards. Só move card que está hoje em "envio".
+ * e move cards de "envio" ou "deslocamento" para "concluido" ou "cancelado".
+ * Nunca cria nem apaga cards. Só move card que está hoje em "envio" ou "deslocamento".
  * testarMovimentos() = só simula. aplicarMovimentos() = grava.
+ *
+ * 04/12/2026 (Robson): a coluna "Em deslocamento" (MateriaisComprovantes.gs) também
+ * é origem. Ao concluir, o card fica como "Entregue" e o item de assinatura do
+ * checklist é marcado — a planilha da Logística só gera "concluido" quando todas as
+ * linhas estão ENTREGUE e com data de assinatura. Fotos de comprovante e
+ * entregaValidada não são tocadas.
  */
 
 const MAX_MOVIMENTOS = 30;
 const MAX_IDADE_ARQUIVO_H = 36;
-const COLUNA_ORIGEM = 'envio';
+const COLUNAS_ORIGEM = ['envio', 'deslocamento'];
 const DESTINOS_VALIDOS = ['concluido', 'cancelado'];
 const USUARIO_AUTOMACAO = 'AUTOMACAO';
 
@@ -82,16 +88,28 @@ function processarMovimentos_(simular) {
 
       const c = candidatos[0];
       const colunaAtual = String(c.card.columnId || dados[c.linha][2]);
-      if (colunaAtual !== COLUNA_ORIGEM) {
+      if (COLUNAS_ORIGEM.indexOf(colunaAtual) === -1) {
         relatorio.push(rotulo + ': PULADO (já em ' + colunaAtual + ')');
         return;
       }
 
-      relatorio.push(rotulo + ': ' + COLUNA_ORIGEM + ' -> ' + m.destino + (simular ? ' (simulado)' : ''));
+      relatorio.push(rotulo + ': ' + colunaAtual + ' -> ' + m.destino + (simular ? ' (simulado)' : ''));
       if (simular) return;
 
       const novaRev = (Number(dados[c.linha][3]) || 0) + 1;
       c.card.columnId = m.destino;
+      if (m.destino === 'concluido') {
+        c.card.finalStatus = 'entregue';
+        if (Array.isArray(c.card.checklist) && typeof ehItemAssinatura_ === 'function') {
+          c.card.checklist.forEach(function (it) {
+            if (ehItemAssinatura_(it) && !it.done) {
+              it.done = true; it.doneBy = 'Planilha da Logística'; it.doneAt = agora.toISOString();
+            }
+          });
+        }
+      } else {
+        c.card.finalStatus = null;
+      }
       if (Array.isArray(c.card.history)) {
         c.card.history.push({ at: agora.toISOString(), by: USUARIO_AUTOMACAO,
                               note: 'movido automaticamente: ' + (m.motivo || m.destino) });
