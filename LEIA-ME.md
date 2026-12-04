@@ -643,6 +643,15 @@ dia.
 
 ## Histórico de versões
 
+### v1.4.0 — 04/12/2026
+- **Envios do portal (`apps-script/EnviosPortal.gs`, novo)**: grava na planilha do portal a situação de cada card da Solicitação de Materiais e de cada requisição do almoxarifado ligada a ele (pelo código do card, pelos anexos e pela pasta REQUISICOES PARA CARDS/ENVIADAS).
+  - Aba **ENVIOS_PORTAL**: uma linha por requisição, com coluna do quadro, status, foto do comprovante, assinatura e as datas em que o card entrou em Envio, Em deslocamento, Concluído ou Cancelado.
+  - Aba **ENVIOS_PORTAL_HIST**: uma linha por mudança de status, foto ou assinatura (quando, de → para).
+  - Acionador `atualizarEnviosPortal` a cada 10 minutos; só grava quando algo mudou. Na primeira carga as datas de etapa ficam em branco (o portal não guardava esse histórico); a partir daí são preenchidas quando o card muda de coluna.
+  - Não altera cards, a planilha da Logística nem o Dropbox.
+- **Leitura pública `GET ?acao=enviosPortal`** (encaixe no `doGet` do Codigo.gs, ao lado de `gantt` e `avaliacoes`): devolve só códigos, projeto, situação e datas, sem nomes. Usada pelo dashboard **Envios Logísticos** do Painel Geral.
+- **Instalação (feita em 04/12/2026):** arquivo EnviosPortal no editor, encaixe no doGet, `configurarEnviosPortal()` rodado uma vez (259 linhas na primeira carga) e **Nova versão** da implantação (versão 72, mesma URL /exec).
+
 ### v1.3.0 — 04/12/2026
 - **Solicitação de Materiais — movimento automático (`MateriaisMovimentos.gs`)**: o acionador diário `aplicarMovimentos` passa a concluir ou cancelar cards em **"Em deslocamento"**, e não só em "Envio (Logística)". A regra continua a mesma: o card só vai para Concluído quando todas as linhas dele na planilha da Logística estão ENTREGUE e com data de assinatura.
 - Ao concluir pelo robô, o card fica marcado como **"Entregue"** e o item de assinatura do checklist é marcado ("Planilha da Logística"). Ao cancelar, o status final fica vazio. Antes o robô só mudava a coluna.
