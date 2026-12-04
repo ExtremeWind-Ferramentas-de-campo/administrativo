@@ -643,6 +643,13 @@ dia.
 
 ## Histórico de versões
 
+### v1.3.0 — 04/12/2026
+- **Solicitação de Materiais — movimento automático (`MateriaisMovimentos.gs`)**: o acionador diário `aplicarMovimentos` passa a concluir ou cancelar cards em **"Em deslocamento"**, e não só em "Envio (Logística)". A regra continua a mesma: o card só vai para Concluído quando todas as linhas dele na planilha da Logística estão ENTREGUE e com data de assinatura.
+- Ao concluir pelo robô, o card fica marcado como **"Entregue"** e o item de assinatura do checklist é marcado ("Planilha da Logística"). Ao cancelar, o status final fica vazio. Antes o robô só mudava a coluna.
+- Não mexe em fotos de comprovante nem em "entrega validada".
+- O gerador do arquivo (`_scripts/gerar_movimentos_portal.py`, no Dropbox) também passou a considerar "Em deslocamento". Cópia anterior: `gerar_movimentos_portal.py.bak_2026-12-04_deslocamento`.
+- **Instalação:** colar o `apps-script/MateriaisMovimentos.gs` no editor do Apps Script do portal e salvar. Não precisa de nova implantação: o acionador roda a versão salva.
+
 ### v1.2.1 — 04/12/2026
 - **Solicitação de Materiais — baixar anexo**: o aviso de erro agora diz o motivo real (ex.: "o arquivo não
   existe mais no Drive (NAO_ENCONTRADO)") em vez de só "Não foi possível abrir o arquivo".
