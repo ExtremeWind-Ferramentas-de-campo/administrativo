@@ -643,6 +643,16 @@ dia.
 
 ## Histórico de versões
 
+### v1.5.0 — 04/12/2026
+- **Projetos em Andamento — equipe vinda da Reunião Diária fica só para leitura** (`modulos/projetos-andamento.html`). A Reunião Diária passa a ser o lugar único da composição das equipes.
+  - Projeto com `equipeFonte = 'reuniao'` abre a equipe travada, sem botões de troca nem de técnico. Mostra o aviso "a equipe vem da Reunião Diária (parque)" e o botão **Abrir Reunião Diária**. Ao salvar, a equipe gravada é a que já estava.
+  - Projeto sem essa marca (fora da Reunião) continua editável como antes.
+- **Sincronismo (`apps-script/SyncReuniaoDiaria.gs`, instalar no editor pelo diff de `_scripts/equipes_fonte_unica/`)**:
+  - Marca `equipeFonte`/`equipeFonteParque` nos projetos casados com a Reunião e tira a marca quando o projeto deixa de casar.
+  - Desfaz edições feitas no portal ou na aba SUPERVISORES quando todos os técnicos têm matrícula certa.
+  - Enquanto não for instalado, nenhum projeto tem a marca e a tela fica igual à v1.4.0.
+- `sw.js` cache v12.
+
 ### v1.4.0 — 04/12/2026
 - **Envios do portal (`apps-script/EnviosPortal.gs`, novo)**: grava na planilha do portal a situação de cada card da Solicitação de Materiais e de cada requisição do almoxarifado ligada a ele (pelo código do card, pelos anexos e pela pasta REQUISICOES PARA CARDS/ENVIADAS).
   - Aba **ENVIOS_PORTAL**: uma linha por requisição, com coluna do quadro, status, foto do comprovante, assinatura e as datas em que o card entrou em Envio, Em deslocamento, Concluído ou Cancelado.
