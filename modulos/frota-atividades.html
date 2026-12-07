@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Gestão de Atividades — Frota — Extreme Wind</title>
+<link rel="manifest" href="../manifest.json">
+<meta name="theme-color" content="#2b7fd0">
+<link rel="stylesheet" href="../assets/base.css">
+<!--
+  FROTA — GESTÃO DE ATIVIDADES (v1.6.0, 07/12/2026)
+  Veio do Painel-de-ATIVIDADES.html (Dropbox, Checklist Sr. Fernando), que
+  guardava tudo só no navegador. Aqui tudo entra pelo portal e é gravado na
+  planilha do portal pelo Apps Script (apps-script/FrotaAtividades.gs):
+  abas FROTA_ATIVIDADES, FROTA_ROTINA e FROTA_ROTINA_MARCAS.
+-->
+<style>
+:root{
+  --bg:var(--fundo); --surface:var(--card); --line:var(--linha);
+  --accent:var(--azul); --accent-ink:#fff; --accent-soft:var(--azul-fraco);
+  --good-bg:#dcf3e4; --good-ink:#14683a;
+  --warn-bg:#fdf0cc; --warn-ink:#7a5600;
+  --bad-bg:#fde1e1; --bad-ink:#9b1c1c;
+  --info-bg:#dbe8fb; --info-ink:#1d4f9c;
+  --neutral-bg:#e6e9ed; --neutral-ink:#4a5764;
+  --violet-bg:#e9e2f8; --violet-ink:#5b3a9e;
+  --teal-bg:#d5f0ee; --teal-ink:#11625c;
+  --c-gray:#8d99a5; --c-blue:#3b7de0; --c-green:#2e9e5b; --c-violet:#7a56c9;
+  --c-red:#d8453d; --c-amber:#e0a21b; --c-teal:#1f9d94;
+}
+:root[data-theme="dark"]{
+  --good-bg:#17382a; --good-ink:#7fdba5; --warn-bg:#3d3216; --warn-ink:#f0cf7b;
+  --bad-bg:#432024; --bad-ink:#f5a3a3; --info-bg:#1b2f4d; --info-ink:#9cc2f5;
+  --neutral-bg:#26323b; --neutral-ink:#b4c2cd; --violet-bg:#2c2349; --violet-ink:#c3adf3;
+  --teal-bg:#153836; --teal-ink:#7fd8d0;
+  --c-gray:#75828e; --c-blue:#5b95ea; --c-green:#3fb06c; --c-violet:#8f72dc;
+  --c-red:#e4625a; --c-amber:#e8b23b; --c-teal:#35b3a9;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --good-bg:#17382a; --good-ink:#7fdba5; --warn-bg:#3d3216; --warn-ink:#f0cf7b;
+    --bad-bg:#432024; --bad-ink:#f5a3a3; --info-bg:#1b2f4d; --info-ink:#9cc2f5;
+    --neutral-bg:#26323b; --neutral-ink:#b4c2cd; --violet-bg:#2c2349; --violet-ink:#c3adf3;
+    --teal-bg:#153836; --teal-ink:#7fd8d0;
+    --c-gray:#75828e; --c-blue:#5b95ea; --c-green:#3fb06c; --c-violet:#8f72dc;
+    --c-red:#e4625a; --c-amber:#e8b23b; --c-teal:#35b3a9;
+  }
+}
+body{font-size:14px;font-variant-numeric:tabular-nums}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* abas */
+.abas{position:sticky;top:0;z-index:10;background:var(--bg);border-bottom:1px solid var(--line)}
+.abas-in{max-width:1520px;margin:0 auto;padding:0 20px;display:flex;align-items:center;gap:16px}
+.tabs{display:flex;gap:2px;overflow-x:auto;flex:1}
+.tab{appearance:none;background:none;border:0;border-bottom:3px solid transparent;padding:10px 14px;font-weight:700;font-size:15px;color:var(--muted);cursor:pointer;white-space:nowrap}
+.tab:hover{color:var(--ink)}
+.tab[aria-selected="true"]{color:var(--accent);border-bottom-color:var(--accent)}
+.save{font-size:12px;color:var(--muted);display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.save::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--c-green)}
+.save[data-s="busy"]::before{background:var(--c-amber)}
+.save[data-s="erro"]::before{background:var(--c-red)}
+.save[data-s="ro"]::before{background:var(--c-gray)}
+main.painel{max-width:1520px;margin:0 auto;padding:14px 20px 40px;display:flex;flex-direction:column;gap:12px}
+
+/* botões e campos */
+.pbtn{appearance:none;border:1px solid var(--accent);background:var(--accent);color:var(--accent-ink);border-radius:8px;padding:6px 12px;font-weight:600;cursor:pointer}
+.pbtn:hover{filter:brightness(1.08)}
+.pbtn:disabled{opacity:.5;cursor:default}
+.pbtn.ghost{background:transparent;color:var(--accent)}
+.pbtn.ghost:hover{background:var(--accent-soft);filter:none}
+.pbtn.danger{background:transparent;border-color:var(--bad-ink);color:var(--bad-ink)}
+.pbtn.danger.armed{background:var(--bad-ink);color:var(--surface)}
+.pbtn.small{padding:2px 8px;font-size:12px;margin-right:2px}
+.field{display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.field select,.field input,.field textarea,.modal input,.modal select,.modal textarea{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:5px 8px;color:var(--ink);text-transform:none;letter-spacing:0;font-weight:400;font-size:14px;width:100%}
+.modal input,.modal select,.modal textarea{padding:8px 10px;font-size:15px}
+
+/* painel */
+.filters{display:grid;grid-template-columns:repeat(4,minmax(150px,1fr)) auto;gap:10px;align-items:end;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:8px 12px;box-shadow:var(--sombra)}
+.filters .pbtn{justify-self:start}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:8px 12px;box-shadow:var(--sombra);display:flex;flex-direction:column;gap:2px}
+.kpi .lbl{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.kpi .num{font-weight:800;font-size:32px;line-height:1.05}
+.kpi .num.money-kpi{font-size:24px;line-height:1.3}
+.kpi .sub{font-size:12px;color:var(--muted)}
+.kpi.alert{border-color:var(--bad-ink)}
+.kpi.alert .num{color:var(--bad-ink)}
+.kpi.ok .num{color:var(--good-ink)}
+.meter{height:8px;border-radius:4px;background:var(--neutral-bg);overflow:hidden;margin-top:6px}
+.meter>span{display:block;height:100%;background:var(--c-green);border-radius:4px}
+.charts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;box-shadow:var(--sombra);min-width:0}
+.card h2{font-weight:700;font-size:16px}
+.card .hint{font-size:12px;color:var(--muted);margin:0 0 6px}
+.bars{display:flex;flex-direction:column;gap:4px}
+.bar-row{appearance:none;background:none;border:0;padding:3px 4px;border-radius:8px;display:grid;grid-template-columns:124px 1fr 34px;align-items:center;gap:8px;text-align:left;cursor:pointer;width:100%}
+.bar-row:hover{background:var(--accent-soft)}
+.bar-row[aria-pressed="true"]{background:var(--accent-soft);box-shadow:inset 3px 0 0 var(--accent)}
+.bars.has-sel .bar-row[aria-pressed="false"]{opacity:.55}
+.bar-label{font-size:13px;overflow-wrap:anywhere}
+.bar-track{height:14px;background:var(--neutral-bg);border-radius:6px;overflow:hidden;display:flex}
+.bar-fill{display:block;height:100%;border-radius:6px;transition:width .25s ease}
+.seg{display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;color:#fff;height:100%;transition:width .25s ease}
+.bar-val{font-weight:800;font-size:16px;text-align:right}
+.bars.wk .bar-row{grid-template-columns:124px 1fr 52px}
+.legend{display:flex;gap:12px;flex-wrap:wrap;margin-top:6px;font-size:12px;color:var(--muted)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.empty{color:var(--muted);font-size:13px;padding:6px 2px}
+.sect-title{font-weight:700;font-size:16px;margin:4px 0 2px}
+.hint.tight{margin:0;font-size:12.5px;color:var(--muted)}
+
+/* tabelas */
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--surface);box-shadow:var(--sombra)}
+.tablewrap.scroll{max-height:calc(100vh - 190px);overflow:auto}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th{text-align:left;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);background:var(--card-2);padding:6px 10px;white-space:nowrap;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:2}
+td{padding:5px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+tbody tr.clickable{cursor:pointer}
+tbody tr.clickable:hover td{background:var(--accent-soft)}
+table.dense td{padding:3px 6px;vertical-align:middle}
+table.dense tbody tr:hover td{background:var(--accent-soft)}
+.num-col{text-align:right}
+.thb{appearance:none;background:none;border:0;padding:0;font:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit;cursor:pointer;white-space:nowrap}
+.thb:hover{color:var(--ink)}
+th[aria-sort="ascending"],th[aria-sort="descending"]{color:var(--accent)}
+.idc{color:var(--muted);width:36px}
+.pill{display:inline-block;padding:1px 9px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+[data-tone="good"]{background:var(--good-bg);color:var(--good-ink)}
+[data-tone="warn"]{background:var(--warn-bg);color:var(--warn-ink)}
+[data-tone="bad"]{background:var(--bad-bg);color:var(--bad-ink)}
+[data-tone="info"]{background:var(--info-bg);color:var(--info-ink)}
+[data-tone="neutral"]{background:var(--neutral-bg);color:var(--neutral-ink)}
+[data-tone="teal"]{background:var(--teal-bg);color:var(--teal-ink)}
+[data-tone="violet"]{background:var(--violet-bg);color:var(--violet-ink)}
+.late-flag{display:inline-block;margin-left:6px;font-size:12px;font-weight:600;color:var(--bad-ink)}
+.soon-flag{display:inline-block;margin-left:6px;font-size:12px;color:var(--muted)}
+.date-late{color:var(--bad-ink);font-weight:600}
+
+/* quadro editável */
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+.toolbar .field{flex:0 1 280px}
+.toolbar .spacer{flex:1}
+.toolbar .count{font-size:12.5px;color:var(--muted);padding-bottom:8px}
+.check{display:inline-flex;gap:8px;align-items:center;font-size:13px;cursor:pointer;padding-bottom:6px}
+.check input{width:16px;height:16px}
+.cell{background:transparent;border:1px solid transparent;border-radius:8px;padding:4px 6px;font-size:13px;color:var(--ink);min-width:0;width:100%}
+.cell:hover,.cell:focus{background:var(--surface);border-color:var(--line)}
+.cell:disabled{color:var(--ink);opacity:1;cursor:default}
+.cell.wide{min-width:330px}
+.cell.mid{min-width:130px}
+.cell.date{min-width:120px}
+.cell.date.is-late{color:var(--bad-ink);font-weight:600}
+.cell.where{min-width:250px}
+.cell.money{width:100px;text-align:right}
+textarea.cell{min-height:38px;min-width:200px;border-color:var(--line);resize:vertical}
+select.pillsel{border:0;font-weight:600;border-radius:999px;padding:3px 8px;min-width:118px;cursor:pointer;font-size:12.5px}
+select.pillsel:disabled{cursor:default;opacity:1;appearance:none}
+select.pillsel option{background:var(--surface);color:var(--ink)}
+.actc{white-space:nowrap;text-align:right}
+.row-del{appearance:none;background:none;border:0;color:var(--muted);cursor:pointer;padding:2px 6px;border-radius:6px;font-size:12px}
+.row-del:hover{color:var(--bad-ink);background:var(--bad-bg)}
+.row-del.armed{color:var(--surface);background:var(--bad-ink)}
+
+/* kanban */
+.board{display:grid;grid-template-columns:repeat(4,minmax(240px,1fr));gap:8px;align-items:stretch;overflow-x:auto;padding-bottom:8px}
+.col{background:var(--neutral-bg);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px;max-height:calc(100vh - 190px);border-top:4px solid var(--c-gray)}
+.col[data-status="Em andamento"]{border-top-color:var(--c-blue)}
+.col[data-status="Acompanhamento"]{border-top-color:var(--c-violet)}
+.col[data-status="Concluído"]{border-top-color:var(--c-green)}
+.col.over{outline:2px dashed var(--accent);outline-offset:-4px}
+.col h2{font-weight:700;font-size:15px;display:flex;justify-content:space-between;padding:0 2px}
+.col h2 span{color:var(--muted)}
+.colbody{display:flex;flex-direction:column;gap:6px;overflow-y:auto;min-height:120px;padding:1px}
+.kcard{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:7px 9px;box-shadow:var(--sombra);display:flex;flex-direction:column;gap:4px}
+.kcard[draggable="true"]{cursor:grab}
+.kcard.dragging{opacity:.4}
+.khead{display:flex;gap:6px;align-items:flex-start;justify-content:space-between}
+.kcard .t{font-weight:600;font-size:13.5px;text-align:left;background:none;border:0;padding:0;cursor:pointer;line-height:1.25;color:var(--ink)}
+.kcard .t:hover{color:var(--accent);text-decoration:underline}
+.kcard.done .t{text-decoration:line-through;color:var(--muted)}
+.kmv{display:flex;gap:2px;flex:none}
+.kmv button{appearance:none;border:1px solid var(--line);background:var(--surface);color:var(--accent);border-radius:6px;width:22px;height:22px;line-height:1;font-size:15px;cursor:pointer;padding:0}
+.kmv button:hover{background:var(--accent-soft)}
+.kwhere{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kcard .meta{display:flex;flex-wrap:wrap;gap:3px 8px;align-items:center;font-size:12px;color:var(--muted)}
+.kcard .cost{font-weight:600;color:var(--ink)}
+
+/* janela de edição */
+.overlay{position:fixed;inset:0;background:rgba(8,15,20,.55);display:flex;align-items:flex-start;justify-content:center;padding:24px 16px;overflow-y:auto;z-index:20}
+.modal{background:var(--surface);border:1px solid var(--line);border-radius:14px;width:100%;max-width:640px;padding:20px;display:flex;flex-direction:column;gap:14px;box-shadow:var(--sombra-alta)}
+.modal h2{font-weight:800;font-size:22px}
+.modal .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.modal textarea{min-height:64px;resize:vertical}
+.modal .actions{display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap}
+.modal .actions .right{display:flex;gap:10px}
+.modal .sect{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:600;border-top:1px solid var(--line);padding-top:12px}
+.modal .quem{font-size:12px;color:var(--muted)}
+
+/* atividades semanais */
+.week{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;align-items:start}
+.day{background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--c-gray);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:5px;box-shadow:var(--sombra);min-height:120px}
+.day.today{border-top-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft),var(--sombra)}
+.day h2{font-weight:700;font-size:15px;display:flex;justify-content:space-between;align-items:baseline;padding:0 2px}
+.day h2 span{font-size:12px;font-weight:500;color:var(--muted)}
+.wi{background:var(--bg);border-radius:8px;padding:6px 8px;display:flex;flex-direction:column;gap:3px}
+.wi.done{opacity:.65}
+.wi.done .wt{text-decoration:line-through}
+.wl{display:flex;gap:6px;align-items:flex-start;cursor:pointer;line-height:1.3;font-size:13px}
+.wl input{width:16px;height:16px;margin-top:1px;flex:none;accent-color:var(--accent);cursor:pointer}
+.wi .meta{display:flex;flex-wrap:wrap;gap:3px 6px;align-items:center;font-size:12px;min-height:20px}
+.wi .meta .acts{margin-left:auto;display:flex;gap:2px;opacity:0;transition:opacity .15s}
+.wi:hover .acts,.wi:focus-within .acts{opacity:1}
+.wi .who{color:var(--muted)}
+.wi .por{color:var(--good-ink);font-size:11.5px}
+.wlabel{display:flex;flex-direction:column;min-width:130px;text-align:center;padding-bottom:4px}
+.wlabel .kicker{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.wlabel strong{font-size:17px;line-height:1.1}
+.carregando{text-align:center;padding:40px;color:var(--muted);font-size:.9rem}
+
+@media (max-width:1100px){
+  .charts{grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+  .week{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
+  .filters{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+}
+@media (max-width:600px){
+  .abas-in,main.painel{padding-left:12px;padding-right:12px}
+  .bar-row{grid-template-columns:100px 1fr 30px}
+  .board{grid-template-columns:repeat(4,82vw)}
+  .save{display:none}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none !important}}
+</style>
+<script>
+  (function(){ try{ var t = localStorage.getItem('ew_theme'); if(t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t); }catch(e){} })();
+</script>
+</head>
+<body>
+
+<header class="topo">
+  <div class="topo-marca">
+    <span class="topo-titulo">Gestão de Atividades</span>
+    <span class="topo-sub">Frota</span>
+  </div>
+  <div class="topo-espaco"></div>
+  <span class="topo-sub" id="quemSou"></span>
+  <a class="topo-btn" href="frota.html">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+    <span class="rotulo">Voltar</span>
+  </a>
+</header>
+
+<div class="abas"><div class="abas-in">
+  <nav class="tabs" role="tablist" aria-label="Seções">
+    <button class="tab" role="tab" data-tab="painel" id="tab-painel">Painel</button>
+    <button class="tab" role="tab" data-tab="quadro" id="tab-quadro">Quadro</button>
+    <button class="tab" role="tab" data-tab="kanban" id="tab-kanban">Kanban</button>
+    <button class="tab" role="tab" data-tab="semana" id="tab-semana">Atividades semanais</button>
+  </nav>
+  <span class="save" id="save" role="status"></span>
+</div></div>
+
+<main class="painel" id="view" role="tabpanel"><p class="carregando">Carregando atividades…</p></main>
+<div id="modal"></div>
+
+<div class="bloqueio" id="bloqueio" hidden>
+  <div class="bloqueio-cx">
+    <p class="bloqueio-msg" id="bloqueioMsg"></p>
+    <button class="btn" id="bloqueioAcao" type="button">Ir para o portal</button>
+  </div>
+</div>
+<div class="recado" id="recado" hidden></div>
+
+<script src="../config/config.js"></script>
+<script src="../assets/base.js"></script>
+<script>
+(function () {
+  'use strict';
+  if (!iniciarModulo()) return;
+
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+
+  var STATUS = ['Não iniciado', 'Em andamento', 'Acompanhamento', 'Concluído'];
+  var PRIO = ['Alta', 'Média', 'Baixa'];
+  var PERIODS = ['Todos', 'Atrasadas', 'Próximos 7 dias', 'Próximos 30 dias'];
+  var STONE = { 'Não iniciado': 'neutral', 'Em andamento': 'info', 'Acompanhamento': 'violet', 'Concluído': 'good' };
+  var PTONE = { 'Alta': 'bad', 'Média': 'warn', 'Baixa': 'teal' };
+  var SCOL = { 'Não iniciado': 'var(--c-gray)', 'Em andamento': 'var(--c-blue)', 'Acompanhamento': 'var(--c-violet)', 'Concluído': 'var(--c-green)' };
+  var PCOL = { 'Alta': 'var(--c-red)', 'Média': 'var(--c-amber)', 'Baixa': 'var(--c-teal)' };
+  var DAYS = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta'];
+
+  MENSAGENS_MODULO.NAO_ENCONTRADA = 'Esta atividade foi excluída por outra pessoa. A lista foi atualizada.';
+  MENSAGENS_MODULO.DADOS_INVALIDOS = 'Preencha o nome da atividade.';
+
+  /* ---------- Estado (vem do servidor) ---------- */
+  var S = { rows: [], weekly: [], marcas: {}, pessoas: [] };
+  var PODE = false, CARREGADO = false, PENDENTES = 0;
+
+  var F = { resp: 'Todos', prio: 'Todos', status: 'Todos', per: 'Todos' };
+  var VIEW = 'painel', SHOW5W = false, WF = 'Todos', QUERY = '';
+
+  /* ---------- Datas e formatos ---------- */
+  var pad = function (n) { return String(n).padStart(2, '0'); };
+  var iso = function (d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+  var TODAY = iso(new Date());
+  var addDays = function (n) { var d = new Date(); d.setDate(d.getDate() + n); return iso(d); };
+  var fmtDate = function (s) { return s ? s.split('-').reverse().join('/') : 'sem prazo'; };
+  var money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+  var daysTo = function (s) { return Math.round((new Date(s + 'T00:00:00') - new Date(TODAY + 'T00:00:00')) / 864e5); };
+  var late = function (r) { return !!r.prazo && r.prazo < TODAY && r.status !== 'Concluído'; };
+  var addIso = function (s, n) { var d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + n); return iso(d); };
+  var mondayOf = function (s) { var d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return iso(d); };
+  var shortDate = function (s) { var p = s.split('-'); return p[2] + '/' + p[1]; };
+  var WK = mondayOf(TODAY);
+
+  /* servidor <-> tela */
+  function doServidor(a) {
+    return { id: a.id, atividade: a.atividade, resp: a.responsavel, prazo: a.prazo, prio: a.prioridade, status: a.status,
+             porque: a.porque, onde: a.onde, como: a.como, custo: a.custo, obs: a.observacoes,
+             por: a.atualizadoPor, em: a.atualizadoEm };
+  }
+  function paraServidor(r) {
+    return { id: r.id || 0, atividade: r.atividade, responsavel: r.resp, prazo: r.prazo, prioridade: r.prio, status: r.status,
+             porque: r.porque, onde: r.onde, como: r.como, custo: r.custo, observacoes: r.obs };
+  }
+  function rotDoServidor(w) { return { id: w.id, atividade: w.atividade, resp: w.responsavel, freq: w.frequencia, dia: w.dia, obs: w.observacoes }; }
+
+  function matches(r, skip) {
+    if (skip !== 'resp' && F.resp !== 'Todos' && r.resp !== F.resp) return false;
+    if (skip !== 'prio' && F.prio !== 'Todos' && r.prio !== F.prio) return false;
+    if (skip !== 'status' && F.status !== 'Todos' && r.status !== F.status) return false;
+    if (F.per === 'Atrasadas') return late(r);
+    if (F.per === 'Próximos 7 dias') return !!r.prazo && r.prazo >= TODAY && r.prazo <= addDays(7);
+    if (F.per === 'Próximos 30 dias') return !!r.prazo && r.prazo >= TODAY && r.prazo <= addDays(30);
+    return true;
+  }
+  var pill = function (txt, tone) { return '<span class="pill" data-tone="' + tone + '">' + esc(txt) + '</span>'; };
+  var resps = function () {
+    var seen = {}; S.pessoas.forEach(function (n) { seen[n] = 1; });
+    S.rows.concat(S.weekly).forEach(function (r) { if (r.resp) seen[r.resp] = 1; });
+    return Object.keys(seen).sort(function (a, b) { return a.localeCompare(b, 'pt-BR'); });
+  };
+  var respOpts = function (cur, blank) {
+    return (blank ? '<option value=""' + (cur ? '' : ' selected') + '>Sem responsável</option>' : '') +
+      resps().map(function (n) { return '<option' + (n === cur ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('');
+  };
+  var byId = function (id) { return S.rows.filter(function (r) { return r.id === id; })[0]; };
+  var DIS = function () { return PODE ? '' : ' disabled'; };
+
+  /* ---------- Servidor ---------- */
+  function setSave(msg, s) {
+    var el = $('#save'); if (!el) return;
+    if (msg) { el.textContent = msg; el.setAttribute('data-s', s || 'ok'); return; }
+    if (!PODE) { el.textContent = 'Somente leitura'; el.setAttribute('data-s', 'ro'); }
+    else { el.textContent = 'Salvo na planilha do portal'; el.setAttribute('data-s', 'ok'); }
+  }
+  function enviar(acao, dados) {
+    PENDENTES++; setSave('Salvando…', 'busy');
+    return chamar(acao, dados).then(function (res) {
+      PENDENTES--;
+      if (!res || res.ok === false) throw res || {};
+      var h = new Date(); setSave('Salvo às ' + pad(h.getHours()) + ':' + pad(h.getMinutes()), 'ok');
+      return res;
+    }).catch(function (err) {
+      PENDENTES = Math.max(0, PENDENTES - 1);
+      setSave('Não salvou', 'erro');
+      if (err && err.motivo !== 'SESSAO') recado(traduzirErro(err), 'erro');
+      carregar(true);   // volta ao que está gravado
+      throw err;
+    });
+  }
+  function carregar(silencioso) {
+    if (!silencioso && !CARREGADO) $('#view').innerHTML = '<p class="carregando">Carregando atividades…</p>';
+    return chamar('frotaAtvCarregar', { semana: WK }).then(function (res) {
+      if (!res || res.ok === false) throw res || {};
+      PODE = !!res.podeEditar;
+      S.rows = res.atividades.map(doServidor);
+      S.weekly = res.rotina.map(rotDoServidor);
+      S.marcas = res.marcas || {};
+      S.pessoas = res.pessoas || [];
+      CARREGADO = true;
+      if (!PENDENTES) setSave();
+      if (!$('#mform') && !$('#wform')) go(VIEW);
+    }).catch(function (err) {
+      if (err && err.motivo === 'SESSAO') return;
+      if (!CARREGADO) $('#view').innerHTML = '<p class="carregando">' + esc(traduzirErro(err)) + ' <button class="pbtn ghost" data-act="reload">Tentar de novo</button></p>';
+      else recado(traduzirErro(err), 'erro');
+    });
+  }
+  function salvarAtv(r) {
+    return enviar('frotaAtvSalvar', { atividade: paraServidor(r) }).then(function (res) {
+      var novo = doServidor(res.atividade);
+      var i = S.rows.map(function (x) { return x.id; }).indexOf(novo.id);
+      if (i > -1) S.rows[i] = novo; else S.rows.push(novo);
+      return novo;
+    });
+  }
+
+  /* ---------- Interface geral ---------- */
+  function go(v) {
+    VIEW = v;
+    document.querySelectorAll('.tab').forEach(function (b) { b.setAttribute('aria-selected', b.getAttribute('data-tab') === v ? 'true' : 'false'); });
+    if (!CARREGADO) return;
+    $('#view').setAttribute('aria-labelledby', 'tab-' + v);
+    if (v === 'painel') viewPainel(); else if (v === 'quadro') viewQuadro(); else if (v === 'kanban') viewKanban(); else viewSemana();
+  }
+
+  /* ---------- Painel ---------- */
+  function sel(k, label, opts) {
+    return '<label class="field">' + label + '<select data-f="' + k + '">' + opts.map(function (o) {
+      return '<option' + (F[k] === o ? ' selected' : '') + '>' + esc(o) + '</option>';
+    }).join('') + '</select></label>';
+  }
+  function viewPainel() {
+    $('#view').innerHTML =
+      '<section class="filters" aria-label="Filtros">' +
+      sel('resp', 'Responsável', ['Todos'].concat(resps())) + sel('prio', 'Prioridade', ['Todos'].concat(PRIO)) +
+      sel('status', 'Status', ['Todos'].concat(STATUS)) + sel('per', 'Período do prazo', PERIODS) +
+      '<button class="pbtn ghost" data-act="clear">Limpar filtros</button></section><div id="res"></div>';
+    renderRes();
+  }
+  function count(rows, key, val) { return rows.filter(function (r) { return r[key] === val; }).length; }
+  function barRows(title, hint, key, values, colors) {
+    var rows = S.rows.filter(function (r) { return matches(r, key); });
+    var counts = values.map(function (v) { return count(rows, key, v); });
+    var max = Math.max.apply(null, counts.concat([1]));
+    return '<section class="card"><h2>' + title + '</h2><p class="hint">' + hint + '</p><div class="bars' + (F[key] !== 'Todos' ? ' has-sel' : '') + '">' +
+      values.map(function (v, i) {
+        return '<button class="bar-row" data-pick="' + key + '" data-v="' + esc(v) + '" aria-pressed="' + (F[key] === v) + '">' +
+          '<span class="bar-label">' + esc(v) + '</span><span class="bar-track"><span class="bar-fill" style="width:' + (counts[i] / max * 100) + '%;background:' + colors[v] + '"></span></span>' +
+          '<span class="bar-val">' + counts[i] + '</span></button>';
+      }).join('') + '</div></section>';
+  }
+  function respChart() {
+    var rows = S.rows.filter(function (r) { return matches(r, 'resp'); });
+    var names = resps().filter(function (n) { return rows.some(function (r) { return r.resp === n; }); });
+    var totals = names.map(function (n) { return rows.filter(function (r) { return r.resp === n; }).length; });
+    var max = Math.max.apply(null, totals.concat([1]));
+    var html = '<section class="card"><h2>Por responsável e status</h2><p class="hint">Clique em uma linha para filtrar o painel por esse responsável.</p><div class="bars' + (F.resp !== 'Todos' ? ' has-sel' : '') + '">';
+    names.forEach(function (n, i) {
+      var segs = STATUS.map(function (s) {
+        var c = rows.filter(function (r) { return r.resp === n && r.status === s; }).length;
+        if (!c) return '';
+        var w = c / max * 100;
+        return '<span class="seg" style="width:' + w + '%;background:' + SCOL[s] + '" title="' + esc(s) + ': ' + c + '">' + (w >= 7 ? c : '') + '</span>';
+      }).join('');
+      html += '<button class="bar-row" data-pick="resp" data-v="' + esc(n) + '" aria-pressed="' + (F.resp === n) + '"><span class="bar-label">' + esc(n) + '</span><span class="bar-track">' + segs + '</span><span class="bar-val">' + totals[i] + '</span></button>';
+    });
+    if (!names.length) html += '<p class="empty">Nenhuma atividade cadastrada.</p>';
+    html += '</div><div class="legend">' + STATUS.map(function (s) { return '<span><i style="background:' + SCOL[s] + '"></i>' + s + '</span>'; }).join('') + '</div></section>';
+    return html;
+  }
+  function renderRes() {
+    var rows = S.rows.filter(function (r) { return matches(r); });
+    var total = rows.length, done = count(rows, 'status', 'Concluído');
+    var pct = total ? Math.round(done / total * 100) : 0;
+    var lateN = rows.filter(late).length;
+    var cost = rows.reduce(function (a, r) { return a + (Number(r.custo) || 0); }, 0);
+    var kpis =
+      '<div class="kpi"><span class="lbl">Atividades</span><span class="num">' + total + '</span><span class="sub">no filtro atual</span></div>' +
+      '<div class="kpi"><span class="lbl">Concluídas</span><span class="num">' + done + '</span><span class="sub">de ' + total + '</span></div>' +
+      '<div class="kpi"><span class="lbl">% concluído</span><span class="num">' + pct + '%</span><div class="meter" role="img" aria-label="' + pct + '% concluído"><span style="width:' + pct + '%"></span></div></div>' +
+      '<div class="kpi ' + (lateN ? 'alert' : 'ok') + '"><span class="lbl">Atrasadas</span><span class="num">' + lateN + '</span><span class="sub">' + (lateN ? 'prazo vencido e não concluídas' : 'nenhuma com prazo vencido') + '</span></div>' +
+      '<div class="kpi"><span class="lbl">Custo previsto</span><span class="num money-kpi">' + money.format(cost) + '</span><span class="sub">soma de "Quanto custa"</span></div>';
+    var list = rows.filter(function (r) { return F.status !== 'Todos' || r.status !== 'Concluído'; })
+      .sort(function (a, b) { return (a.prazo || '9999') < (b.prazo || '9999') ? -1 : (a.prazo || '9999') > (b.prazo || '9999') ? 1 : 0; }).slice(0, 10);
+    var table = list.length ? '<div class="tablewrap"><table><thead><tr><th>Atividade</th><th>Responsável</th><th>Prazo</th><th>Prioridade</th><th>Status</th></tr></thead><tbody>' +
+      list.map(function (r) {
+        var flag = '';
+        if (late(r)) flag = '<span class="late-flag">atrasada ' + Math.abs(daysTo(r.prazo)) + ' d</span>';
+        else if (r.prazo && r.status !== 'Concluído') { var d = daysTo(r.prazo); flag = '<span class="soon-flag">' + (d === 0 ? 'vence hoje' : 'em ' + d + ' d') + '</span>'; }
+        return '<tr class="clickable" data-open="' + r.id + '" tabindex="0"><td>' + esc(r.atividade) + '</td><td>' + esc(r.resp || '—') + '</td><td class="' + (late(r) ? 'date-late' : '') + '">' + fmtDate(r.prazo) + flag + '</td><td>' + pill(r.prio, PTONE[r.prio]) + '</td><td>' + pill(r.status, STONE[r.status]) + '</td></tr>';
+      }).join('') + '</tbody></table></div>' : '<p class="empty">Nenhuma atividade para mostrar com esses filtros.</p>';
+    $('#res').innerHTML =
+      '<div class="kpis" style="margin-bottom:8px">' + kpis + '</div>' +
+      '<div class="charts">' + barRows('Atividades por status', 'Clique em uma barra para filtrar.', 'status', STATUS, SCOL) +
+      barRows('Atividades por prioridade', 'Clique em uma barra para filtrar.', 'prio', PRIO, PCOL) + respChart() + '</div>' +
+      '<h2 class="sect-title">Próximos vencimentos</h2>' + table +
+      '<p class="hint tight">' + (F.status === 'Todos' ? 'Atividades concluídas ficam de fora da lista. Escolha o status Concluído para vê-las.' : '') + ' Clique em uma linha para abrir os detalhes.</p>';
+  }
+
+  /* ---------- Quadro ---------- */
+  function selPill(id, k, value, opts, tones) {
+    return '<select class="pillsel" data-id="' + id + '" data-k="' + k + '" data-tone="' + tones[value] + '" aria-label="' + (k === 'status' ? 'Status' : 'Prioridade') + '"' + DIS() + '>' +
+      opts.map(function (o) { return '<option' + (o === value ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select>';
+  }
+  var SORT = { k: 'id', dir: 1 };
+  var shortName = function (n) { var p = String(n || '').trim().split(/\s+/); return p.length > 1 ? p[0] + ' ' + p[p.length - 1].charAt(0) + '.' : (p[0] || 'Sem responsável'); };
+  function sortRows(rows) {
+    var k = SORT.k, d = SORT.dir;
+    var val = function (r) {
+      if (k === 'prio') return PRIO.indexOf(r.prio);
+      if (k === 'status') return STATUS.indexOf(r.status);
+      if (k === 'prazo') return r.prazo || '9999-99-99';
+      if (k === 'custo') return Number(r.custo) || 0;
+      if (k === 'id') return r.id;
+      return String(r[k] || '').toLowerCase();
+    };
+    return rows.sort(function (x, y) {
+      var a1 = val(x), b1 = val(y);
+      var c = typeof a1 === 'string' ? a1.localeCompare(b1, 'pt-BR') : a1 - b1;
+      return (c || x.id - y.id) * d;
+    });
+  }
+  function th(k, label, cls) {
+    var on = SORT.k === k;
+    return '<th' + (cls ? ' class="' + cls + '"' : '') + ' aria-sort="' + (on ? (SORT.dir > 0 ? 'ascending' : 'descending') : 'none') + '"><button class="thb" data-sort="' + k + '">' + label + '<span aria-hidden="true">' + (on ? (SORT.dir > 0 ? ' ▲' : ' ▼') : '') + '</span></button></th>';
+  }
+  function viewQuadro() {
+    var q = QUERY.trim().toLowerCase();
+    var rows = sortRows(S.rows.filter(function (r) {
+      return !q || [r.atividade, r.resp, r.obs, r.porque, r.onde, r.como].join(' ').toLowerCase().indexOf(q) > -1;
+    }));
+    var head = '<tr>' + th('id', 'Nº') + th('atividade', 'Atividade (O quê)') + th('resp', 'Responsável (Quem)') + th('prazo', 'Prazo (Quando)') + th('prio', 'Prioridade') + th('status', 'Status') + th('onde', 'Onde (Where)') +
+      (SHOW5W ? '<th>Por quê (Why)</th><th>Como (How)</th>' : '') + th('custo', 'Quanto custa', 'num-col') + (SHOW5W ? '<th>Observações</th>' : '') + '<th></th></tr>';
+    var body = rows.map(function (r) {
+      return '<tr><td class="idc">' + r.id + '</td>' +
+        '<td><input class="cell wide" data-id="' + r.id + '" data-k="atividade" value="' + esc(r.atividade) + '" title="' + esc(r.atividade) + '" aria-label="Atividade"' + DIS() + '></td>' +
+        '<td><select class="cell mid" data-id="' + r.id + '" data-k="resp" aria-label="Responsável"' + DIS() + '>' + respOpts(r.resp, true) + '</select></td>' +
+        '<td><input class="cell date' + (late(r) ? ' is-late' : '') + '" type="date" data-id="' + r.id + '" data-k="prazo" value="' + esc(r.prazo) + '" aria-label="Prazo"' + DIS() + '></td>' +
+        '<td>' + selPill(r.id, 'prio', r.prio, PRIO, PTONE) + '</td><td>' + selPill(r.id, 'status', r.status, STATUS, STONE) + '</td>' +
+        '<td><input class="cell where" data-id="' + r.id + '" data-k="onde" value="' + esc(r.onde) + '" title="' + esc(r.onde) + '" aria-label="Onde"' + DIS() + '></td>' +
+        (SHOW5W ? '<td><textarea class="cell" data-id="' + r.id + '" data-k="porque" aria-label="Por quê"' + DIS() + '>' + esc(r.porque) + '</textarea></td><td><textarea class="cell" data-id="' + r.id + '" data-k="como" aria-label="Como"' + DIS() + '>' + esc(r.como) + '</textarea></td>' : '') +
+        '<td class="num-col"><input class="cell money" type="number" min="0" step="0.01" data-id="' + r.id + '" data-k="custo" value="' + esc(r.custo) + '" aria-label="Quanto custa em reais"' + DIS() + '></td>' +
+        (SHOW5W ? '<td><textarea class="cell" data-id="' + r.id + '" data-k="obs" aria-label="Observações"' + DIS() + '>' + esc(r.obs) + '</textarea></td>' : '') +
+        '<td class="actc"><button class="pbtn ghost small" data-open="' + r.id + '">Detalhes</button>' + (PODE ? '<button class="row-del" data-del="' + r.id + '" title="Excluir atividade">Excluir</button>' : '') + '</td></tr>';
+    }).join('');
+    $('#view').innerHTML =
+      '<div class="toolbar"><label class="field">Buscar<input id="q" type="search" placeholder="Atividade, placa, parque ou responsável" value="' + esc(QUERY) + '"></label>' +
+      '<label class="check"><input type="checkbox" id="w5"' + (SHOW5W ? ' checked' : '') + '>Mostrar Por quê, Como e Observações</label><span class="count">' + rows.length + ' de ' + S.rows.length + ' atividades</span><span class="spacer"></span>' +
+      '<button class="pbtn ghost" data-act="copy">Copiar para Excel</button>' + (PODE ? '<button class="pbtn" data-act="new">Nova atividade</button>' : '') + '</div>' +
+      (rows.length ? '<div class="tablewrap scroll"><table class="dense"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>' : '<p class="empty">Nenhuma atividade encontrada.</p>');
+    var qi = $('#q'); if (qi && QUERY) { qi.focus(); qi.setSelectionRange(QUERY.length, QUERY.length); }
+  }
+  function tsv() {
+    var clean = function (v) { return String(v == null ? '' : v).replace(/[\t\r\n]+/g, ' '); };
+    var lines = [['Nº', 'Atividade (O quê)', 'Responsável (Quem)', 'Prazo (Quando)', 'Prioridade', 'Status', 'Por quê (Why)', 'Onde (Where)', 'Como (How)', 'Quanto custa', 'Observações']];
+    S.rows.slice().sort(function (a, b) { return a.id - b.id; }).forEach(function (r) {
+      lines.push([r.id, r.atividade, r.resp, r.prazo ? fmtDate(r.prazo) : '', r.prio, r.status, r.porque, r.onde, r.como, String(r.custo).replace('.', ','), r.obs]);
+    });
+    return lines.map(function (l) { return l.map(clean).join('\t'); }).join('\n');
+  }
+  function copyTable() {
+    var done = function () { recado('Tabela copiada. Cole no Excel ou no Google Planilhas.', 'ok'); };
+    var fail = function () { recado('Não foi possível copiar daqui. Selecione a tabela e copie manualmente.', 'erro'); };
+    try { navigator.clipboard.writeText(tsv()).then(done, fail); } catch (e) { fail(); }
+  }
+
+  /* ---------- Kanban ---------- */
+  function viewKanban() {
+    var rows = S.rows.slice().sort(function (a, b) { return (a.prazo || '9999') < (b.prazo || '9999') ? -1 : 1; });
+    $('#view').innerHTML = '<p class="hint tight">' + (PODE ? 'Arraste um cartão para outra coluna ou use as setas. Clique no título para editar.' : 'Clique no título para ver os detalhes.') + '</p><div class="board">' +
+      STATUS.map(function (st, si) {
+        var cards = rows.filter(function (r) { return r.status === st; });
+        return '<section class="col" data-status="' + st + '" aria-label="' + st + '"><h2>' + st + '<span>' + cards.length + '</span></h2><div class="colbody">' +
+          cards.map(function (r) {
+            var isLate = late(r);
+            return '<article class="kcard' + (r.status === 'Concluído' ? ' done' : '') + '" draggable="' + PODE + '" data-card="' + r.id + '">' +
+              '<div class="khead"><button class="t" data-open="' + r.id + '">' + esc(r.atividade) + '</button>' + (PODE ? '<span class="kmv">' +
+              '<button data-move="' + r.id + '" data-dir="-1"' + (si === 0 ? ' disabled style="visibility:hidden"' : '') + ' aria-label="Mover para ' + (STATUS[si - 1] || '') + '" title="Mover para ' + (STATUS[si - 1] || '') + '">‹</button>' +
+              '<button data-move="' + r.id + '" data-dir="1"' + (si === STATUS.length - 1 ? ' disabled style="visibility:hidden"' : '') + ' aria-label="Mover para ' + (STATUS[si + 1] || '') + '" title="Mover para ' + (STATUS[si + 1] || '') + '">›</button></span>' : '') + '</div>' +
+              (r.onde ? '<div class="kwhere" title="' + esc(r.onde) + '">' + esc(r.onde) + '</div>' : '') +
+              '<div class="meta">' + pill(r.prio, PTONE[r.prio]) + '<span class="who" title="' + esc(r.resp) + '">' + esc(shortName(r.resp)) + '</span><span class="' + (isLate ? 'date-late' : '') + '">' + fmtDate(r.prazo) + (isLate ? ' · atrasada' : '') + '</span>' +
+              (Number(r.custo) > 0 ? '<span class="cost">' + money.format(Number(r.custo)) + '</span>' : '') + '</div></article>';
+          }).join('') + (cards.length ? '' : '<p class="empty">Nenhuma atividade</p>') + '</div></section>';
+      }).join('') + '</div>';
+  }
+
+  /* ---------- Janela de edição ---------- */
+  function openModal(id) {
+    var r = id ? byId(id) : { id: 0, atividade: '', resp: '', prazo: '', prio: 'Média', status: 'Não iniciado', porque: '', onde: '', como: '', custo: 0, obs: '' };
+    if (!r) return;
+    var opt = function (list, v) { return list.map(function (o) { return '<option' + (o === v ? ' selected' : '') + '>' + o + '</option>'; }).join(''); };
+    var d = DIS();
+    $('#modal').innerHTML =
+      '<div class="overlay" data-close="1"><form class="modal" id="mform" role="dialog" aria-modal="true" aria-labelledby="mt" data-id="' + r.id + '">' +
+      '<h2 id="mt">' + (!PODE ? 'Atividade' : id ? 'Editar atividade' : 'Nova atividade') + '</h2>' +
+      '<label class="field">Atividade (O quê)<input name="atividade" required maxlength="300" value="' + esc(r.atividade) + '"' + d + '></label>' +
+      '<div class="grid2"><label class="field">Responsável (Quem)<select name="resp"' + d + '>' + respOpts(r.resp, true) + '</select></label>' +
+      '<label class="field">Prazo (Quando)<input name="prazo" type="date" value="' + esc(r.prazo) + '"' + d + '></label>' +
+      '<label class="field">Prioridade<select name="prio"' + d + '>' + opt(PRIO, r.prio) + '</select></label>' +
+      '<label class="field">Status<select name="status"' + d + '>' + opt(STATUS, r.status) + '</select></label></div>' +
+      '<div class="sect">Plano de ação 5W2H</div>' +
+      '<label class="field">Por quê (Why)<textarea name="porque"' + d + '>' + esc(r.porque) + '</textarea></label>' +
+      '<div class="grid2"><label class="field">Onde (Where)<input name="onde" value="' + esc(r.onde) + '"' + d + '></label>' +
+      '<label class="field">Quanto custa (How much), em R$<input name="custo" type="number" min="0" step="0.01" value="' + esc(r.custo) + '"' + d + '></label></div>' +
+      '<label class="field">Como (How)<textarea name="como"' + d + '>' + esc(r.como) + '</textarea></label>' +
+      '<label class="field">Observações<textarea name="obs"' + d + '>' + esc(r.obs) + '</textarea></label>' +
+      (r.por ? '<p class="quem">Última alteração: ' + esc(r.por) + (r.em ? ' em ' + esc(r.em) : '') + '</p>' : '') +
+      '<div class="actions"><div>' + (id && PODE ? '<button type="button" class="pbtn danger" data-mdel="' + r.id + '">Excluir</button>' : '') + '</div><div class="right"><button type="button" class="pbtn ghost" data-close="1">' + (PODE ? 'Cancelar' : 'Fechar') + '</button>' + (PODE ? '<button class="pbtn" type="submit">Salvar</button>' : '') + '</div></div></form></div>';
+    var f = $('#mform input[name=atividade]'); if (f && PODE) f.focus();
+  }
+  function closeModal() { $('#modal').innerHTML = ''; armed = null; }
+  function saveModal(form) {
+    var d = new FormData(form), id = Number(form.getAttribute('data-id'));
+    var row = { id: id };
+    ['atividade', 'resp', 'prazo', 'prio', 'status', 'porque', 'onde', 'como', 'obs'].forEach(function (k) { row[k] = String(d.get(k) || '').trim(); });
+    row.custo = Number(d.get('custo')) || 0;
+    var btn = form.querySelector('[type=submit]'); if (btn) btn.disabled = true;
+    salvarAtv(row).then(function () { closeModal(); go(VIEW); recado(id ? 'Atividade atualizada.' : 'Atividade criada.', 'ok'); },
+      function () { if (btn) btn.disabled = false; });
+  }
+  function deleteRow(id) {
+    enviar('frotaAtvExcluir', { id: id }).then(function () {
+      S.rows = S.rows.filter(function (r) { return r.id !== id; });
+      closeModal(); go(VIEW); recado('Atividade excluída.', 'ok');
+    }, function () {});
+  }
+  function moveTo(id, status) {
+    var r = byId(id); if (!r || r.status === status || !PODE) return;
+    var antes = r.status; r.status = status; go(VIEW);
+    salvarAtv(r).then(function () { go(VIEW); }, function () { r.status = antes; go(VIEW); });
+  }
+
+  /* ---------- Atividades semanais ---------- */
+  var wFreq = function (w) { return w.freq === 'Diária' ? 'Diária' : 'Semanal'; };
+  var wById = function (id) { return S.weekly.filter(function (w) { return w.id === id; })[0]; };
+  function occs(list) {
+    var out = [];
+    list.forEach(function (w) {
+      if (wFreq(w) === 'Diária') { for (var d = 0; d < 5; d++) out.push({ w: w, d: d, key: w.id + '|' + d }); }
+      else { out.push({ w: w, d: w.dia, key: w.id + '|' + w.dia }); }
+    });
+    return out;
+  }
+  var oDone = function (o) { return !!S.marcas[o.key]; };
+
+  function viewSemana() {
+    var items = S.weekly.filter(function (w) { return WF === 'Todos' || w.resp === WF; });
+    var all = occs(items);
+    var total = all.length, done = all.filter(oDone).length;
+    var pct = total ? Math.round(done / total * 100) : 0;
+    var pend = all.filter(function (o) { return !oDone(o) && addIso(WK, o.d) < TODAY; }).length;
+    var isNow = WK === mondayOf(TODAY);
+    var kpis =
+      '<div class="kpi"><span class="lbl">Concluídas na semana</span><span class="num">' + done + '<span style="font-size:20px;color:var(--muted)"> / ' + total + '</span></span><span class="sub">atividades marcadas</span></div>' +
+      '<div class="kpi"><span class="lbl">% da rotina</span><span class="num">' + pct + '%</span><div class="meter" role="img" aria-label="' + pct + '% da rotina concluída"><span style="width:' + pct + '%"></span></div></div>' +
+      '<div class="kpi ' + (pend ? 'alert' : 'ok') + '"><span class="lbl">Pendentes de dias anteriores</span><span class="num">' + pend + '</span><span class="sub">' + (pend ? 'dia já passou e não foi marcada' : 'nada pendente até agora') + '</span></div>';
+    var people = resps().filter(function (n) { return S.weekly.some(function (w) { return w.resp === n; }); });
+    var bars = people.map(function (n) {
+      var mine = occs(S.weekly.filter(function (w) { return w.resp === n; }));
+      var d = mine.filter(oDone).length, t = mine.length;
+      return '<button class="bar-row" data-wpick="' + esc(n) + '" aria-pressed="' + (WF === n) + '"><span class="bar-label">' + esc(n) + '</span><span class="bar-track"><span class="seg" style="width:' + (t ? d / t * 100 : 0) + '%;background:var(--c-green)"></span></span><span class="bar-val">' + d + '/' + t + '</span></button>';
+    }).join('');
+    var cols = DAYS.map(function (dn, i) {
+      var date = addIso(WK, i);
+      var list = all.filter(function (o) { return o.d === i; });
+      return '<section class="day' + (date === TODAY ? ' today' : '') + '" aria-label="' + dn + '"><h2>' + dn + '<span>' + shortDate(date) + (date === TODAY ? ' · hoje' : '') + '</span></h2>' +
+        (list.length ? list.map(function (o) {
+          var w = o.w, ck = oDone(o), lateW = !ck && date < TODAY, m = S.marcas[o.key];
+          return '<div class="wi' + (ck ? ' done' : '') + '"><label class="wl"><input type="checkbox" data-wcheck="' + w.id + '" data-wd="' + o.d + '"' + (ck ? ' checked' : '') + DIS() + '><span class="wt">' + esc(w.atividade) + '</span></label>' +
+            '<div class="meta"><span class="who" title="' + esc(w.resp) + '">' + esc(shortName(w.resp)) + '</span>' + (wFreq(w) === 'Diária' ? '<span class="pill" data-tone="info">Diária</span>' : '') + (lateW ? '<span class="late-flag" style="margin-left:0">pendente</span>' : '') +
+            (m ? '<span class="por" title="' + esc(m.em) + '">✓ ' + esc(shortName(m.por)) + '</span>' : '') +
+            (PODE ? '<span class="acts"><button class="row-del" data-wdup="' + w.id + '" aria-label="Duplicar atividade">Duplicar</button><button class="row-del" data-wopen="' + w.id + '" aria-label="Editar atividade">Editar</button></span>' : '') + '</div></div>';
+        }).join('') : '<p class="empty">Sem atividades</p>') + '</section>';
+    }).join('');
+    $('#view').innerHTML =
+      '<div class="toolbar"><button class="pbtn ghost" data-act="wprev" aria-label="Semana anterior">‹ Anterior</button>' +
+      '<div class="wlabel"><div class="kicker">Semana</div><strong>' + shortDate(WK) + ' a ' + shortDate(addIso(WK, 4)) + '/' + addIso(WK, 4).slice(0, 4) + '</strong></div>' +
+      '<button class="pbtn ghost" data-act="wnext" aria-label="Próxima semana">Próxima ›</button>' +
+      (isNow ? '' : '<button class="pbtn ghost" data-act="wnow">Voltar para esta semana</button>') +
+      '<label class="field" style="max-width:220px">Responsável<select data-wf="1"><option>Todos</option>' + people.map(function (n) { return '<option' + (WF === n ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select></label>' +
+      '<span class="spacer"></span>' + (PODE ? '<button class="pbtn" data-act="wnew">Nova atividade semanal</button>' : '') + '</div>' +
+      '<div class="kpis">' + kpis + '</div><div class="week">' + cols + '</div>' +
+      '<section class="card"><h2>Andamento por responsável</h2><p class="hint">Marcadas / total de atividades da rotina nesta semana. Clique para filtrar.</p><div class="bars wk' + (WF !== 'Todos' ? ' has-sel' : '') + '">' + bars + '</div></section>' +
+      '<p class="hint tight">Atividades semanais aparecem em um dia; as diárias aparecem de segunda a sexta e são marcadas dia a dia. As marcações ficam guardadas por semana, com quem marcou. Dá para voltar às semanas anteriores para conferir.</p>';
+  }
+  function trocarSemana(novo) {
+    WK = novo; S.marcas = {};
+    viewSemana();
+    carregar(true);
+  }
+  function openWModal(id, draft) {
+    var w = draft || (id ? wById(id) : { id: 0, atividade: '', resp: '', dia: Math.min(4, (new Date().getDay() + 6) % 7), freq: 'Semanal', obs: '' });
+    if (!w) return;
+    var diaria = wFreq(w) === 'Diária';
+    $('#modal').innerHTML =
+      '<div class="overlay" data-close="1"><form class="modal" id="wform" role="dialog" aria-modal="true" aria-labelledby="wt" data-id="' + (draft ? 0 : w.id) + '">' +
+      '<h2 id="wt">' + (draft ? 'Duplicar atividade' : id ? 'Editar atividade' : 'Nova atividade semanal') + '</h2>' +
+      '<label class="field">Atividade<input name="atividade" required maxlength="300" value="' + esc(w.atividade) + '"></label>' +
+      '<div class="grid2"><label class="field">Responsável<select name="resp">' + respOpts(w.resp, true) + '</select></label>' +
+      '<label class="field">Frequência<select name="freq" data-wfreq="1"><option' + (diaria ? '' : ' selected') + '>Semanal</option><option' + (diaria ? ' selected' : '') + '>Diária</option></select></label>' +
+      '<label class="field">Dia da semana<select name="dia"' + (diaria ? ' disabled' : '') + '>' + DAYS.map(function (d, i) { return '<option value="' + i + '"' + (i === w.dia ? ' selected' : '') + '>' + d + '</option>'; }).join('') + '</select></label></div>' +
+      '<p class="hint tight">Semanal: uma vez por semana, no dia escolhido. Diária: aparece de segunda a sexta.</p>' +
+      '<label class="field">Observações<textarea name="obs">' + esc(w.obs) + '</textarea></label>' +
+      '<div class="actions"><div style="display:flex;gap:10px">' + (id && !draft ? '<button type="button" class="pbtn danger" data-wdel="' + w.id + '">Excluir</button><button type="button" class="pbtn ghost" data-wdup="' + w.id + '">Duplicar</button>' : '') + '</div><div class="right"><button type="button" class="pbtn ghost" data-close="1">Cancelar</button><button class="pbtn" type="submit">Salvar</button></div></div></form></div>';
+    var f = $('#wform input[name=atividade]'); if (f) { f.focus(); if (draft) f.select(); }
+  }
+  function dupW(id) {
+    var w = wById(id); if (!w) return;
+    openWModal(0, { id: 0, atividade: w.atividade + ' (cópia)', resp: w.resp, dia: w.dia, freq: wFreq(w), obs: w.obs });
+  }
+  function saveW(form) {
+    var d = new FormData(form), id = Number(form.getAttribute('data-id'));
+    var antigo = id ? wById(id) : null;
+    var dia = d.get('dia') != null ? Number(d.get('dia')) : (antigo ? antigo.dia : 0);
+    var w = { id: id, atividade: String(d.get('atividade') || '').trim(), responsavel: String(d.get('resp') || ''),
+              frequencia: d.get('freq') === 'Diária' ? 'Diária' : 'Semanal', dia: dia || 0, observacoes: String(d.get('obs') || '').trim() };
+    var btn = form.querySelector('[type=submit]'); if (btn) btn.disabled = true;
+    enviar('frotaRotinaSalvar', { rotina: w }).then(function (res) {
+      var novo = rotDoServidor(res.rotina);
+      var i = S.weekly.map(function (x) { return x.id; }).indexOf(novo.id);
+      if (i > -1) S.weekly[i] = novo; else S.weekly.push(novo);
+      closeModal(); go('semana'); recado('Atividade semanal salva.', 'ok');
+    }, function () { if (btn) btn.disabled = false; });
+  }
+  function delW(id) {
+    enviar('frotaRotinaExcluir', { id: id }).then(function () {
+      S.weekly = S.weekly.filter(function (w) { return w.id !== id; });
+      Object.keys(S.marcas).forEach(function (k) { if (k.split('|')[0] === String(id)) delete S.marcas[k]; });
+      closeModal(); go('semana'); recado('Atividade semanal excluída.', 'ok');
+    }, function () {});
+  }
+  function marcar(rid, dia, marcado) {
+    var key = rid + '|' + dia;
+    if (marcado) S.marcas[key] = { por: SESSAO.nome || '', em: '' }; else delete S.marcas[key];
+    viewSemana();
+    var semana = WK;
+    enviar('frotaRotinaMarcar', { semana: semana, rotinaId: rid, dia: dia, marcado: marcado }).then(function (res) {
+      if (semana !== WK) return;
+      if (res.marca) S.marcas[key] = res.marca; else delete S.marcas[key];
+      if (VIEW === 'semana' && !$('#wform')) viewSemana();
+    }, function () {});
+  }
+
+  /* ---------- Eventos ---------- */
+  var armed = null;
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-tab],[data-act],[data-pick],[data-open],[data-del],[data-move],[data-close],[data-mdel],[data-wopen],[data-wdel],[data-wpick],[data-wdup],[data-sort]');
+    if (!t) return;
+    if (t.hasAttribute('data-close')) { if (t === e.target) closeModal(); return; }
+    if (t.hasAttribute('data-tab')) { location.hash = t.getAttribute('data-tab'); return; }
+    var act = t.getAttribute('data-act');
+    if (act === 'reload') { carregar(); return; }
+    if (act === 'clear') { F = { resp: 'Todos', prio: 'Todos', status: 'Todos', per: 'Todos' }; viewPainel(); return; }
+    if (act === 'new') { openModal(0); return; }
+    if (act === 'copy') { copyTable(); return; }
+    if (t.hasAttribute('data-sort')) { var sk = t.getAttribute('data-sort'); SORT = { k: sk, dir: SORT.k === sk ? -SORT.dir : 1 }; viewQuadro(); return; }
+    if (act === 'wnew') { openWModal(0); return; }
+    if (act === 'wprev') { trocarSemana(addIso(WK, -7)); return; }
+    if (act === 'wnext') { trocarSemana(addIso(WK, 7)); return; }
+    if (act === 'wnow') { trocarSemana(mondayOf(TODAY)); return; }
+    if (t.hasAttribute('data-wdup')) { dupW(Number(t.getAttribute('data-wdup'))); return; }
+    if (t.hasAttribute('data-wopen')) { openWModal(Number(t.getAttribute('data-wopen'))); return; }
+    if (t.hasAttribute('data-wpick')) { var pn = t.getAttribute('data-wpick'); WF = WF === pn ? 'Todos' : pn; viewSemana(); return; }
+    if (t.hasAttribute('data-wdel')) {
+      if (armed === 'w') { armed = null; delW(Number(t.getAttribute('data-wdel'))); }
+      else { armed = 'w'; t.textContent = 'Confirmar exclusão'; t.classList.add('armed'); }
+      return;
+    }
+    if (t.hasAttribute('data-pick')) {
+      var k = t.getAttribute('data-pick'), v = t.getAttribute('data-v');
+      F[k] = F[k] === v ? 'Todos' : v;
+      var s = $('[data-f="' + k + '"]'); if (s) s.value = F[k];
+      renderRes(); return;
+    }
+    if (t.hasAttribute('data-open')) { openModal(Number(t.getAttribute('data-open'))); return; }
+    if (t.hasAttribute('data-move')) { var r = byId(Number(t.getAttribute('data-move'))); if (r) moveTo(r.id, STATUS[STATUS.indexOf(r.status) + Number(t.getAttribute('data-dir'))]); return; }
+    if (t.hasAttribute('data-del')) {
+      var did = t.getAttribute('data-del');
+      if (armed === did) { armed = null; deleteRow(Number(did)); }
+      else { armed = did; t.textContent = 'Confirmar'; t.classList.add('armed'); recado('Clique em Confirmar para excluir a atividade.', 'info'); }
+      return;
+    }
+    if (t.hasAttribute('data-mdel')) {
+      if (armed === 'm') { armed = null; deleteRow(Number(t.getAttribute('data-mdel'))); }
+      else { armed = 'm'; t.textContent = 'Confirmar exclusão'; t.classList.add('armed'); }
+    }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && ($('#mform') || $('#wform'))) closeModal();
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('tr[data-open]')) { e.preventDefault(); openModal(Number(e.target.getAttribute('data-open'))); }
+  });
+  document.addEventListener('change', function (e) {
+    var t = e.target;
+    if (t.matches('[data-wcheck]')) { marcar(Number(t.getAttribute('data-wcheck')), Number(t.getAttribute('data-wd')), t.checked); return; }
+    if (t.matches('[data-wfreq]')) { var dsel = $('#wform select[name=dia]'); if (dsel) dsel.disabled = t.value === 'Diária'; return; }
+    if (t.matches('[data-wf]')) { WF = t.value; viewSemana(); return; }
+    if (t.matches('[data-f]')) { F[t.getAttribute('data-f')] = t.value; renderRes(); return; }
+    if (t.id === 'w5') { SHOW5W = t.checked; viewQuadro(); return; }
+    if (t.matches('[data-id][data-k]') && PODE) {
+      var r = byId(Number(t.getAttribute('data-id'))), k = t.getAttribute('data-k');
+      if (!r) return;
+      var novo = k === 'custo' ? (Number(t.value) || 0) : t.value.trim();
+      if (k === 'atividade' && !novo) { t.value = r.atividade; recado('A atividade precisa de um nome.', 'erro'); return; }
+      r[k] = novo;
+      if (t.tagName === 'SELECT' && t.classList.contains('pillsel')) t.setAttribute('data-tone', (k === 'status' ? STONE : PTONE)[t.value]);
+      if (k === 'prazo') t.classList.toggle('is-late', late(r));
+      salvarAtv(r).catch(function () {});
+    }
+  });
+  document.addEventListener('input', function (e) { if (e.target.id === 'q') { QUERY = e.target.value; viewQuadro(); } });
+  document.addEventListener('submit', function (e) {
+    if (e.target.id === 'mform') { e.preventDefault(); if (PODE) saveModal(e.target); }
+    else if (e.target.id === 'wform') { e.preventDefault(); saveW(e.target); }
+  });
+
+  /* arrastar e soltar */
+  var dragId = null;
+  document.addEventListener('dragstart', function (e) {
+    var c = e.target.closest && e.target.closest('[data-card]'); if (!c || !PODE) return;
+    dragId = Number(c.getAttribute('data-card')); c.classList.add('dragging');
+    try { e.dataTransfer.setData('text/plain', String(dragId)); e.dataTransfer.effectAllowed = 'move'; } catch (x) { /* ignora */ }
+  });
+  document.addEventListener('dragend', function () { dragId = null; document.querySelectorAll('.dragging,.over').forEach(function (n) { n.classList.remove('dragging', 'over'); }); });
+  document.addEventListener('dragover', function (e) { var c = e.target.closest && e.target.closest('.col'); if (c && dragId) { e.preventDefault(); document.querySelectorAll('.col.over').forEach(function (n) { if (n !== c) n.classList.remove('over'); }); c.classList.add('over'); } });
+  document.addEventListener('drop', function (e) { var c = e.target.closest && e.target.closest('.col'); if (c && dragId) { e.preventDefault(); moveTo(dragId, c.getAttribute('data-status')); dragId = null; } });
+
+  /* Atualiza sozinho a cada 90 s, para ver o que os outros mudaram.
+     Não atualiza com janela aberta, salvamento pendente ou alguém digitando. */
+  setInterval(function () {
+    if (document.visibilityState !== 'visible' || PENDENTES || $('#mform') || $('#wform')) return;
+    var ae = document.activeElement;
+    if (ae && ae.closest && ae.closest('#view') && /INPUT|SELECT|TEXTAREA/.test(ae.tagName)) return;
+    carregar(true);
+  }, 90000);
+
+  function route() {
+    var h = (location.hash || '').replace('#', '');
+    go(['painel', 'quadro', 'kanban', 'semana'].indexOf(h) > -1 ? h : 'painel');
+  }
+  window.addEventListener('hashchange', route);
+  route();
+  carregar();
+})();
+</script>
+</body>
+</html>

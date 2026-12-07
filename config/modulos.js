@@ -72,6 +72,17 @@ const MODULOS = [
     novaAba:  false,
     icone:    'fas fa-helmet-safety',
     cor:      '#0e7c7b'
+  },
+
+  {
+    cod:      'FRT',
+    nome:     'Frota',
+    desc:     'Gestão de atividades: plano de ação e rotina semanal da frota',
+    url:      'modulos/frota.html',
+    perfis:   ['ADMIN','SUPERVISOR','DIRETORIA','USUARIO'],
+    novaAba:  false,
+    icone:    'fas fa-car-side',
+    cor:      '#0b5c7a'
   }
 
   /* ---------------------------------------------------------------------------
