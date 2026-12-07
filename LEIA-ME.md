@@ -643,6 +643,18 @@ dia.
 
 ## Histórico de versões
 
+### v1.6.0 — 07/12/2026
+- **Frota — Gestão de Atividades** (card novo **Frota** no menu → `modulos/frota.html` → `modulos/frota-atividades.html`). Leva o Painel-de-ATIVIDADES.html (Dropbox, Checklist Sr. Fernando) para dentro do portal, com as mesmas 4 abas:
+  - **Painel**: indicadores (atividades, concluídas, % concluído, atrasadas e custo previsto em R$), gráficos por status, prioridade e responsável, e os próximos vencimentos, com filtros.
+  - **Quadro**: plano de ação 5W2H editável na própria linha, com busca, ordenação e "Copiar para Excel".
+  - **Kanban**: Não iniciado → Em andamento → Acompanhamento → Concluído, arrastando ou pelas setas.
+  - **Atividades semanais**: rotina de segunda a sexta por responsável. A marcação fica guardada por semana, com quem marcou.
+- Antes, as alterações ficavam só no navegador de quem mexia. Agora tudo entra pelo portal e é gravado numa planilha própria da Frota, "FROTA - Gestão de Atividades (Portal)", no Drive da extreme.wind04 (`FROTA_PLANILHA_ID` no `.gs`; abas `FROTA_ATIVIDADES`, `FROTA_ROTINA` e `FROTA_ROTINA_MARCAS`), com quem alterou e quando. A tela se atualiza sozinha a cada 90 s.
+- Backend: `apps-script/FrotaAtividades.gs` (novo), mais 6 linhas `case 'frota...'` no `doPost` do Codigo.gs. `configurarFrotaAtividades()` cria as abas e copia as 22 atividades e as 18 rotinas do HTML antigo. Passo a passo: Dropbox `_scripts/frota_atividades/INSTALAR.md`.
+- Quem altera: perfis em `PERFIS_EDITAM_FROTA` (hoje, todos). Quem não está na lista vê a tela em "Somente leitura".
+- Apps Script publicado na versão 73 da implantação do portal (mesmo /exec).
+- `sw.js` cache v13.
+
 ### v1.5.0 — 04/12/2026
 - **Projetos em Andamento — equipe vinda da Reunião Diária fica só para leitura** (`modulos/projetos-andamento.html`). A Reunião Diária passa a ser o lugar único da composição das equipes.
   - Projeto com `equipeFonte = 'reuniao'` abre a equipe travada, sem botões de troca nem de técnico. Mostra o aviso "a equipe vem da Reunião Diária (parque)" e o botão **Abrir Reunião Diária**. Ao salvar, a equipe gravada é a que já estava.
