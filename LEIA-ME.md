@@ -643,6 +643,16 @@ dia.
 
 ## Histórico de versões
 
+### v1.6.1 — 07/12/2026
+- **Solicitação de Materiais — Envio → Em deslocamento automático, pela planilha da Logística** (pedido urgente da Logística). Até aqui o robô diário só fechava cards (Concluído ou Cancelado), e a etapa "Em deslocamento" dependia de alguém mover o card à mão. Por isso o "Recebimento de Materiais" dos técnicos ficava vazio.
+- Regra: um card em **Envio** vai para **Em deslocamento** quando todas as linhas não canceladas dele na `Controle_Logistico_Requisicoes.xlsx` saíram para entrega, ou seja:
+  - **Data da Coleta** (col. H) preenchida, ou
+  - **Status Logística** (col. J) = ENVIADO, EM TRAJETO ou ENTREGUE.
+
+  Entregue sem data de assinatura também entra, e aí o técnico é chamado a mandar a foto do comprovante. Concluído e Cancelado continuam com prioridade.
+- `apps-script/MateriaisMovimentos.gs`: novo destino `deslocamento`, aceito só a partir de "envio" (`ORIGEM_POR_DESTINO`). O card ganha `updatedAt`. O gerador do JSON (`_scripts/gerar_movimentos_portal.py`, no Dropbox) foi alterado junto. A regra está registrada no `REGRAS_AUTOMACAO.md`.
+- **Instalação:** colar o `MateriaisMovimentos.gs` no editor do Apps Script e salvar. Não precisa de nova implantação, porque o arquivo roda pelo acionador, não pelo /exec. Até ele ser colado, o robô ignora o destino novo sem dar erro. **Instalado no Supervisorio em 07/12/2026**, e o `movimentos_portal.json` foi gerado de novo no mesmo dia (0 movimentos, porque a planilha da Logística ainda não marcava saída).
+
 ### v1.6.0 — 07/12/2026
 - **Frota — Gestão de Atividades** (card novo **Frota** no menu → `modulos/frota.html` → `modulos/frota-atividades.html`). Leva o Painel-de-ATIVIDADES.html (Dropbox, Checklist Sr. Fernando) para dentro do portal, com as mesmas 4 abas:
   - **Painel**: indicadores (atividades, concluídas, % concluído, atrasadas e custo previsto em R$), gráficos por status, prioridade e responsável, e os próximos vencimentos, com filtros.

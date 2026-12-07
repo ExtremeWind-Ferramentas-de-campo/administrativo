@@ -1,7 +1,8 @@
 /**
  * MOVIMENTO AUTOMÁTICO DE CARDS (Solicitação de Materiais)
  * Lê o movimentos_portal.json (link em Propriedades do script: URL_MOVIMENTOS)
- * e move cards de "envio" ou "deslocamento" para "concluido" ou "cancelado".
+ * e move cards de "envio" ou "deslocamento" para "concluido" ou "cancelado",
+ * e de "envio" para "deslocamento" (07/12/2026).
  * Nunca cria nem apaga cards. Só move card que está hoje em "envio" ou "deslocamento".
  * testarMovimentos() = só simula. aplicarMovimentos() = grava.
  *
@@ -10,12 +11,20 @@
  * checklist é marcado — a planilha da Logística só gera "concluido" quando todas as
  * linhas estão ENTREGUE e com data de assinatura. Fotos de comprovante e
  * entregaValidada não são tocadas.
+ *
+ * 07/12/2026 (pedido urgente da Logística): novo destino "deslocamento", SÓ a partir
+ * de "envio". O gerador manda quando todas as linhas não canceladas do card saíram
+ * para entrega na planilha da Logística (Data da Coleta preenchida, ou Status
+ * Logística ENVIADO / EM TRAJETO / ENTREGUE). Assim o técnico passa a ver o card no
+ * "Recebimento de Materiais" da Ferramenta de Campo e manda a foto do comprovante.
  */
 
 const MAX_MOVIMENTOS = 30;
 const MAX_IDADE_ARQUIVO_H = 36;
 const COLUNAS_ORIGEM = ['envio', 'deslocamento'];
-const DESTINOS_VALIDOS = ['concluido', 'cancelado'];
+const DESTINOS_VALIDOS = ['concluido', 'cancelado', 'deslocamento'];
+/** Destino que só vale a partir de certas colunas (07/12/2026). */
+const ORIGEM_POR_DESTINO = { deslocamento: ['envio'] };
 const USUARIO_AUTOMACAO = 'AUTOMACAO';
 
 function testarMovimentos() { return processarMovimentos_(true); }
@@ -92,12 +101,18 @@ function processarMovimentos_(simular) {
         relatorio.push(rotulo + ': PULADO (já em ' + colunaAtual + ')');
         return;
       }
+      const origens = ORIGEM_POR_DESTINO[m.destino];
+      if (origens && origens.indexOf(colunaAtual) === -1) {
+        relatorio.push(rotulo + ': PULADO (' + m.destino + ' só a partir de ' + origens.join('/') + '; está em ' + colunaAtual + ')');
+        return;
+      }
 
       relatorio.push(rotulo + ': ' + colunaAtual + ' -> ' + m.destino + (simular ? ' (simulado)' : ''));
       if (simular) return;
 
       const novaRev = (Number(dados[c.linha][3]) || 0) + 1;
       c.card.columnId = m.destino;
+      c.card.updatedAt = agora.toISOString();
       if (m.destino === 'concluido') {
         c.card.finalStatus = 'entregue';
         if (Array.isArray(c.card.checklist) && typeof ehItemAssinatura_ === 'function') {
@@ -131,6 +146,6 @@ function processarMovimentos_(simular) {
 }
 
 function normalizar_(s) {
-  return String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '')
+  return String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .toUpperCase().replace(/\s+/g, ' ').trim();
 }
