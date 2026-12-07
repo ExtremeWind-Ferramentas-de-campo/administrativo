@@ -8,6 +8,7 @@ GitHub não usa nada daqui; quem roda é o editor do Apps Script.
   InputsSync.gs      sincronia com a aba SUPERVISORES (Banco de inputs),
                      incluindo DATA DE FINALIZAÇÃO e SITUAÇÃO
   StatusEHS.gs       Status RD EHS (aba "Reports EHS" da planilha do RDO)
+  BotEHSPortal.gs    Bot EHS no Status RD EHS (lê a aba "Bot EHS - Observações")
   Avaliacao.gs       Avaliação de projetos concluídos (matriz e banco no Dropbox)
   StatusEquipes.gs   Status diário das equipes (aba EQUIPES_STATUS)
   ZapEHS.gs          Envio automático do report de EHS aos grupos do WhatsApp (Z-API)
