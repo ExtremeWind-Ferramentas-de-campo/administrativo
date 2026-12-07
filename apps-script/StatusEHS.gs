@@ -278,6 +278,7 @@ function acaoEhsStatus_(p) {
 
   relatorios.forEach(function (r) {
     r.autorNome = quemFez(r);
+    if (typeof botEhsDoReport_ === 'function') r.bot = botEhsDoReport_(r);   // Bot EHS (BotEHSPortal.gs)
     const z = zapSit[chaveAutoriz_(r.data, r.parque)] || {};
     r.zap = z.status || '';
     r.zapDetalhe = z.detalhe || '';

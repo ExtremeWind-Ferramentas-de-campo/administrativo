@@ -121,6 +121,24 @@
   .rdo-abrir{font-size:.82rem;font-weight:700;color:var(--azul);display:flex;align-items:center;gap:6px;margin-top:2px}
 
   .carregando{text-align:center;padding:40px;color:var(--muted);font-size:.9rem}
+
+  /* Bot EHS: botão no card + caixinha com os pontos (só para quem valida) */
+  .bot-bt{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:.78rem;font-weight:700;
+    padding:5px 10px;border-radius:999px;border:1px solid var(--linha);background:var(--card);color:var(--muted);cursor:pointer}
+  .bot-bt:hover{box-shadow:var(--sombra)}
+  .bot-bt:focus-visible{outline:2px solid var(--azul);outline-offset:2px}
+  .bot-bt.bot-at{border-color:var(--erro);color:var(--erro)}
+  .bot-bt.bot-ob{border-color:var(--alerta);color:var(--alerta)}
+  .bot-bt.bot-ok{border-color:var(--ok);color:var(--ok)}
+  .bot-bt.bot-pend{border-style:dashed;cursor:default;color:var(--faint)}
+  .modal-bot-cx{max-width:560px;max-height:86vh;display:flex;flex-direction:column}
+  .bot-lista{overflow:auto;display:flex;flex-direction:column;gap:7px;margin:4px 0 0;padding:0;list-style:none}
+  .bot-item{border:1px solid var(--linha);border-left:4px solid var(--faint);border-radius:8px;padding:7px 10px;font-size:.86rem;line-height:1.35}
+  .bot-item b{display:block;font-size:.72rem;letter-spacing:.04em;text-transform:uppercase;margin-bottom:2px}
+  .bot-item.n-at{border-left-color:var(--erro)} .bot-item.n-at b{color:var(--erro)}
+  .bot-item.n-ob{border-left-color:var(--alerta)} .bot-item.n-ob b{color:var(--alerta)}
+  .bot-item.n-in{border-left-color:var(--azul)} .bot-item.n-in b{color:var(--azul)}
+  .bot-nota{font-size:.74rem;color:var(--faint);margin-top:10px}
 </style>
 </head>
 <body>
@@ -182,6 +200,19 @@
       <span class="modal-sb-cont" id="sbCont">0/300</span>
       <button class="btn btn--vazado" type="button" id="sbCancelar">Cancelar</button>
       <button class="btn" type="button" id="sbSalvar" disabled>Salvar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-sb" id="modalBot" role="dialog" aria-modal="true" aria-labelledby="botTit">
+  <div class="modal-sb-cx modal-bot-cx">
+    <h3 id="botTit">Pontos encontrados pelo Bot EHS</h3>
+    <p id="botSub"></p>
+    <ul class="bot-lista" id="botLista"></ul>
+    <div class="bot-nota">Leitura automática do report para ajudar na validação. É só aviso: o técnico não é barrado
+      e quem decide é você, no Autorizado Sim/Não.</div>
+    <div class="modal-sb-rodape">
+      <button class="btn" type="button" id="botFechar">Fechar</button>
     </div>
   </div>
 </div>
@@ -548,6 +579,7 @@ function htmlAutorizadoManual(r){
 
 function desenhar(res){
   var painel = document.getElementById('painel');
+  BOT_CARDS = [];
   // autorizado manualmente (modelo do cliente) conta como enviado
   var enviados = res.projetos.filter(function(p){ return p.estado === 'ENVIADO' || p.estado === 'AUTORIZADO'; }).length;
   var faltam   = res.projetos.filter(function(p){ return p.estado === 'FALTA'; }).length;
@@ -679,6 +711,7 @@ function desenhar(res){
           '<span class="etiqueta">' + esc(dataBonita(r.data)) + '</span>' +
           (r.standby ? '<span class="etiqueta etiqueta--azul">Stand by</span>' : '') +
         '</div>' +
+        htmlBot(r) +
         (r.supervisor ? '<div class="rdo-cliente">Supervisor: ' + esc(r.supervisor) + '</div>' : '') +
         ((r.autorNome || r.autor)
           ? '<div class="rdo-cliente">Enviado por ' + esc(r.autorNome || r.autor) + '</div>' : '') +
@@ -702,6 +735,9 @@ function desenhar(res){
 (function(){
   var painel = document.getElementById('painel');
   painel.addEventListener('click', function(e){
+    var bb = e.target.closest('[data-bot]');
+    if(bb){ abrirBot(Number(bb.getAttribute('data-bot'))); return; }
+    if(e.target.closest('.bot-pend')) return;
     var sb = e.target.closest('[data-standby]');
     if(sb){ abrirStandby(sb.getAttribute('data-standby'), 'standby'); return; }
     var au = e.target.closest('[data-autorizar]');
@@ -727,11 +763,57 @@ function desenhar(res){
   });
   painel.addEventListener('keydown', function(e){
     if(e.key !== 'Enter' && e.key !== ' ') return;
-    if(e.target.closest('.autoriz') || e.target.closest('.zap')) return;   // Enter nos botões é dos botões, não do card
+    if(e.target.closest('.autoriz') || e.target.closest('.zap') || e.target.closest('.bot-bt')) return;   // Enter nos botões é dos botões, não do card
     var alvo = e.target.closest('[data-link]');
     if(alvo){ e.preventDefault(); abrirPdf(alvo.getAttribute('data-link')); }
   });
 })();
+
+/* ---------------------------------------------------------------------------
+   BOT EHS — botão no card e caixinha com os pontos (BotEHSPortal.gs manda r.bot)
+   r.bot: null/ausente = bot não instalado (nada aparece) | {pendente:true} |
+          {atencao, obs, padrao, analisado, itens:[{nivel,item,texto}]}
+   --------------------------------------------------------------------------- */
+var BOT_CARDS = [];
+
+function htmlBot(r){
+  var b = r.bot;
+  if(!b) return '';
+  if(b.pendente) return '<span class="bot-bt bot-pend" title="O bot analisa os reports a cada 30 minutos">Bot: aguardando análise</span>';
+  var i = BOT_CARDS.push({ parque: r.parque, data: r.data, cliente: r.cliente, bot: b }) - 1;
+  var pontos = (b.itens || []).filter(function(x){ return !/^INFO/i.test(x.nivel); }).length;
+  var cls = b.atencao ? 'bot-at' : (b.obs ? 'bot-ob' : 'bot-ok');
+  var txt = b.atencao ? 'Bot: ' + b.atencao + ' atenção' + (b.obs ? ' · ' + b.obs + ' obs' : '')
+          : b.obs ? 'Bot: ' + b.obs + ' observaç' + (b.obs > 1 ? 'ões' : 'ão')
+          : 'Bot: nada a apontar';
+  return '<button type="button" class="bot-bt ' + cls + '" data-bot="' + i + '" title="Ver os ' + pontos +
+         ' ponto(s) que o bot encontrou">' + esc(txt) + '</button>';
+}
+
+function abrirBot(i){
+  var c = BOT_CARDS[i];
+  if(!c) return;
+  var b = c.bot;
+  document.getElementById('botSub').textContent = c.parque + ' · ' + dataBonita(c.data) +
+    (b.padrao ? ' · padrão ' + b.padrao : '') + (b.analisado ? ' · analisado em ' + b.analisado : '');
+  var ordem = { 'ATENÇÃO':0, 'ATENCAO':0, 'OBS':1, 'INFO':2 };
+  var itens = (b.itens || []).slice().sort(function(x, y){
+    return (ordem[String(x.nivel).toUpperCase()] || 0) - (ordem[String(y.nivel).toUpperCase()] || 0);
+  });
+  document.getElementById('botLista').innerHTML = itens.length ? itens.map(function(x){
+    var n = String(x.nivel).toUpperCase();
+    var cls = /^ATEN/.test(n) ? 'n-at' : n === 'OBS' ? 'n-ob' : 'n-in';
+    return '<li class="bot-item ' + cls + '"><b>' + esc(x.nivel) + ' · ' + esc(x.item) + '</b>' + esc(x.texto) + '</li>';
+  }).join('') : '<li class="bot-item n-in"><b>OK</b>O bot não encontrou nada a apontar neste report.</li>';
+  document.getElementById('modalBot').classList.add('aberto');
+  document.getElementById('botFechar').focus();
+}
+function fecharBot(){ document.getElementById('modalBot').classList.remove('aberto'); }
+document.getElementById('botFechar').addEventListener('click', fecharBot);
+document.getElementById('modalBot').addEventListener('click', function(e){ if(e.target === this) fecharBot(); });
+document.addEventListener('keydown', function(e){
+  if(e.key === 'Escape' && document.getElementById('modalBot').classList.contains('aberto')) fecharBot();
+});
 
 function abrirPdf(link){
   if(!link) return;

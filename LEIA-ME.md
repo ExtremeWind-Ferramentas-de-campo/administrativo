@@ -643,6 +643,15 @@ dia.
 
 ## Histórico de versões
 
+### v1.7.0 — 07/12/2026
+- **Status RD EHS — botão do Bot EHS no card do report.** Cada card de "Reportes encontrados" ganha um botão **"Bot: …"** que abre uma caixinha com os pontos que o Bot EHS achou naquele report (ATENÇÃO / OBS / INFO, padrão do cliente e hora da análise). É aqui que a equipe valida; o técnico não vê nada e não é barrado. A validação continua sendo o **Autorizado Sim/Não**.
+  - Cores: vermelho = tem ATENÇÃO; laranja = só observação; verde = "nada a apontar"; tracejado = "aguardando análise" (o bot roda a cada 30 min).
+  - Sem o bot instalado o card fica exatamente como antes (o botão não aparece).
+- **De onde vem:** o Bot EHS roda no projeto do **RDO** (`BotEHS.gs`, Site de campo) e grava a aba **"Bot EHS - Observações"** na planilha do RDO. O portal só lê essa aba, casando por **data + parque** (report reenviado = vale o mais novo).
+- Arquivos: `apps-script/BotEHSPortal.gs` (novo), `apps-script/StatusEHS.gs` (1 linha no `acaoEhsStatus_`), `modulos/status-ehs.html` (botão + caixinha), `sw.js` v14.
+- **Instalação (Supervisorio):** colar o `BotEHSPortal.gs`; no `StatusEHS.gs`, logo depois de `r.autorNome = quemFez(r);`, acrescentar
+  `if (typeof botEhsDoReport_ === 'function') r.bot = botEhsDoReport_(r);` — rodar `testarBotEhsPortal()` e fazer **Nova versão** da implantação. Propriedade opcional `ABA_BOT_EHS` (nome da aba).
+
 ### v1.6.1 — 07/12/2026
 - **Solicitação de Materiais — Envio → Em deslocamento automático, pela planilha da Logística** (pedido urgente da Logística). Até aqui o robô diário só fechava cards (Concluído ou Cancelado), e a etapa "Em deslocamento" dependia de alguém mover o card à mão. Por isso o "Recebimento de Materiais" dos técnicos ficava vazio.
 - Regra: um card em **Envio** vai para **Em deslocamento** quando todas as linhas não canceladas dele na `Controle_Logistico_Requisicoes.xlsx` saíram para entrega, ou seja:
