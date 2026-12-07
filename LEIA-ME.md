@@ -643,6 +643,26 @@ dia.
 
 ## Histórico de versões
 
+### v1.8.0 — 07/12/2026
+- **Planilha da Logística preenchida pelo próprio portal, sem depender de PC ligado.** Arquivo novo: `apps-script/PreencherLogistica.gs`. Faz no servidor do portal o que o `preencher_logistica_portal.py` (Dropbox, `_scripts`) fazia num computador:
+  - baixa a `Controle_Logistico_Requisicoes.xlsx` do Dropbox;
+  - preenche só as células **vazias** das colunas H a N da aba Sheet1, a partir da situação dos cards na aba ENVIOS_PORTAL (data da coleta e EM TRAJETO ao entrar em Em deslocamento; ENTREGUE e data da assinatura quando o comprovante é validado; ENTREGUE quando o card é concluído e o Almoxarifado já marcou ENVIADO);
+  - devolve a planilha ao Dropbox.
+- Proteções:
+  - confere célula por célula que nada mais mudou, e que os outros arquivos do .xlsx ficaram iguais;
+  - faz backup em `backups_fila` antes de gravar;
+  - só grava se a planilha não mudou desde o download (rev do Dropbox). Se alguém da Logística salvou no meio, adia para a rodada seguinte;
+  - não grava se houver cópia em conflito na pasta.
+- O relatório continua em `02 - ENTREGA MATERIAIS/preenchimento_logistica_portal.json`, e cada rodada é registrada na aba LOG (ação `MAT_PLANILHA`).
+- Testado fora do Google com uma cópia da planilha real: o resultado ficou byte a byte igual ao do script Python.
+- **Instalação:**
+  1. Colar o arquivo no editor do Apps Script e salvar.
+  2. Rodar `testarPreencherLogistica()`, que só simula.
+  3. Rodar `testarGravacaoEmCopia()`, que grava `backups_fila/TESTE_...xlsx`. Abrir esse arquivo no Excel para conferir.
+  4. Rodar `configurarPreencherLogistica()`, que cria o acionador de 30 em 30 minutos. Ele só age de segunda a sábado, das 07:30 às 20:00.
+
+  Não precisa de nova implantação. Para desligar: `desligarPreencherLogistica()`.
+
 ### v1.7.0 — 07/12/2026
 - **Status RD EHS — botão do Bot EHS no card do report.** Cada card de "Reportes encontrados" ganha um botão **"Bot: …"** que abre uma caixinha com os pontos que o Bot EHS achou naquele report (ATENÇÃO / OBS / INFO, padrão do cliente e hora da análise). É aqui que a equipe valida; o técnico não vê nada e não é barrado. A validação continua sendo o **Autorizado Sim/Não**.
   - Cores: vermelho = tem ATENÇÃO; laranja = só observação; verde = "nada a apontar"; tracejado = "aguardando análise" (o bot roda a cada 30 min).
