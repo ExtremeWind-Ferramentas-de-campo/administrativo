@@ -464,6 +464,12 @@
   .catalog-extra-row .cx-qty{ width:72px; flex:none; text-align:right; }
   .catalog-extra-row .cx-del{ flex:none; width:30px; height:30px; border-radius:6px; border:1px solid var(--border); background: var(--surface); color: var(--ink-soft); cursor:pointer; font-size:1rem; line-height:1; }
   .catalog-extra-row .cx-del:hover{ color:#ff7b7b; border-color:#ff7b7b; }
+  /* classificação do item fora da lista (obrigatória: o almoxarifado usa para lançar no sistema) */
+  .catalog-extra-row{ flex-wrap:wrap; }
+  .catalog-extra-row .cx-desc{ flex:1 1 180px; }
+  .catalog-extra-row select{ flex:0 0 150px; background: var(--surface); border:1px solid var(--border); color: var(--ink); border-radius:6px; padding:6px 8px; font-size:0.82rem; min-width:0; }
+  .catalog-extra-row .invalido{ border-color:#ff7b7b; box-shadow:0 0 0 1px #ff7b7b; }
+  .catalog-extra-help{ font-size:0.74rem; color: var(--ink-faint); margin:0 0 8px; }
   .catalog-extra-empty{ font-size:0.76rem; color: var(--ink-faint); margin-bottom:6px; }
   .form-actions-row{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
 
@@ -733,11 +739,12 @@
                 <div class="catalog-list" id="catalogListContainer"></div>
                 <div class="catalog-extra">
                   <div class="catalog-extra-title">Itens que não estão na lista</div>
+                  <div class="catalog-extra-help">Escolha a classificação de cada item: é ela que o almoxarifado usa para lançar no sistema.</div>
                   <div id="catalogExtraList"></div>
                   <button type="button" class="btn btn-sm" id="catalogAddExtraBtn">+ Adicionar item que não está na lista</button>
                 </div>
               </div>
-              <span class="attach-hint">Escolha o tipo de projeto e clique em "Usar quantidades padrão", ou preencha a quantidade de cada item. Se faltar algum material, use "+ Adicionar item que não está na lista". Depois de salvar, "Baixar PDF" gera a solicitação no formato que o almoxarifado importa no sistema de movimentação.</span>
+              <span class="attach-hint">Escolha o tipo de projeto e clique em "Usar quantidades padrão", ou preencha a quantidade de cada item. Se faltar algum material, use "+ Adicionar item que não está na lista" e escolha a classificação dele (Consumíveis, Químicos, Ferramentas, Kit Turbina ou Alpinismo). Depois de salvar, "Baixar PDF" gera a solicitação no formato que o almoxarifado importa no sistema de movimentação.</span>
             </div>
             <div class="field full">
               <label>Anexar arquivo <span class="count mono" id="attachCount" style="text-transform:none; letter-spacing:0; font-weight:400;"></span></label>
@@ -3068,11 +3075,27 @@
         var d = r.querySelector('.cx-desc').value.trim();
         var u = r.querySelector('.cx-um').value.trim().toUpperCase();
         var q = parseFloat(r.querySelector('.cx-qty').value);
+        var c = r.querySelector('.cx-cat').value;   // classificação: é ela que o almoxarifado usa para lançar no sistema
         if(!d && !(q > 0)) return;              // linha vazia: ignora
-        if(!d || !(q > 0)){ catalogExtraIncomplete = true; return; }
-        itens.push({ catIdx: null, id: '', descricao: d, um: u || 'UN', categoria: 'Fora da lista', quantidade: q, avulso: true });
+        if(!d || !(q > 0) || !c){ catalogExtraIncomplete = true; return; }
+        itens.push({ catIdx: null, id: '', descricao: d, um: u || 'UN', categoria: c, quantidade: q, avulso: true });
       });
       return itens;
+    }
+
+    var MSG_EXTRA_INCOMPLETO = 'Preencha descrição, classificação e quantidade dos itens fora da lista (ou remova a linha).';
+    // Marca em vermelho o que falta nos itens fora da lista e leva o foco ao primeiro campo pendente.
+    function destacarExtrasIncompletos(){
+      var primeiro = null;
+      document.querySelectorAll('#catalogExtraList .catalog-extra-row').forEach(function(r){
+        var d = r.querySelector('.cx-desc'), q = r.querySelector('.cx-qty'), c = r.querySelector('.cx-cat');
+        if(!d.value.trim() && !(parseFloat(q.value) > 0)) return;   // linha vazia: ignora
+        [[d, !d.value.trim()], [c, !c.value], [q, !(parseFloat(q.value) > 0)]].forEach(function(p){
+          p[0].classList.toggle('invalido', p[1]);
+          if(p[1] && !primeiro) primeiro = p[0];
+        });
+      });
+      if(primeiro) primeiro.focus();
     }
 
     var catalogExtraIncomplete = false;
@@ -3094,8 +3117,15 @@
       var dis = (readOnly || saveInFlight) ? ' disabled' : '';
       var r = document.createElement('div');
       r.className = 'catalog-extra-row';
+      // Classificação: as do catálogo da aba aberta (Materiais ou EPIs). Item antigo salvo como "Fora da lista"
+      // continua com essa opção, para não travar o salvamento nem o PDF de solicitações já criadas.
+      var cats = catCats();
+      var catItem = it ? (it.categoria || 'Fora da lista') : '';
+      var optsCat = '<option value="">Classificação…</option>' + cats.map(function(c){ return '<option value="' + escapeHtml(c) + '">' + escapeHtml(c) + '</option>'; }).join('');
+      if(catItem && cats.indexOf(catItem) === -1){ optsCat += '<option value="' + escapeHtml(catItem) + '">' + escapeHtml(catItem) + ' (sem classificação)</option>'; }
       r.innerHTML =
         '<input type="text" class="cx-desc" placeholder="Descrição do material" aria-label="Descrição do material"' + dis + ' />' +
+        '<select class="cx-cat" aria-label="Classificação do item"' + dis + '>' + optsCat + '</select>' +
         '<input type="text" class="cx-um" placeholder="UM" aria-label="Unidade de medida" list="catalogUmList"' + dis + ' />' +
         '<input type="number" min="0" step="any" inputmode="decimal" class="cx-qty" placeholder="Qtd." aria-label="Quantidade"' + dis + ' />' +
         '<button type="button" class="cx-del" title="Remover linha" aria-label="Remover linha"' + dis + '>&times;</button>';
@@ -3103,9 +3133,12 @@
         r.querySelector('.cx-desc').value = it.descricao || '';
         r.querySelector('.cx-um').value = it.um || '';
         r.querySelector('.cx-qty').value = (it.quantidade !== undefined && it.quantidade !== null) ? it.quantidade : '';
+        r.querySelector('.cx-cat').value = catItem;
       }
-      r.querySelectorAll('input').forEach(function(inp){
-        inp.addEventListener('input', function(){ catalogDirty = true; updateCatalogSelectedCount(); });
+      r.querySelectorAll('input, select').forEach(function(inp){
+        var mudou = function(){ inp.classList.remove('invalido'); catalogDirty = true; updateCatalogSelectedCount(); };
+        inp.addEventListener('input', mudou);
+        inp.addEventListener('change', mudou);
       });
       r.querySelector('.cx-del').addEventListener('click', function(){
         r.remove(); catalogDirty = true; updateCatalogSelectedCount(); updateCatalogExtraEmpty();
@@ -3142,7 +3175,7 @@
       var card = findCard(boardState, activeCardId);
       if(!card){ showToast('Solicitação não encontrada.', 'error'); return; }
       var itens = collectCatalogItens();
-      if(catalogExtraIncomplete){ showToast('Preencha descrição e quantidade dos itens fora da lista (ou remova a linha).', 'error'); return; }
+      if(catalogExtraIncomplete){ showToast(MSG_EXTRA_INCOMPLETO, 'error'); destacarExtrasIncompletos(); return; }
       if(!itens.length){ showToast('Nenhum item com quantidade para o PDF.', 'error'); return; }
       if(catalogDirty){ showToast('Há alterações não salvas: o PDF sai com o que está na tela. Lembre de salvar.'); }
       var btn = document.getElementById('catalogPdfBtn');
@@ -3722,7 +3755,8 @@
         return;
       }
       if(catalogExtraIncomplete){
-        showToast('Preencha descrição e quantidade dos itens fora da lista (ou remova a linha).', 'error');
+        showToast(MSG_EXTRA_INCOMPLETO, 'error');
+        destacarExtrasIncompletos();
         return;
       }
       if(!fields.projeto || !fields.solicitante){
