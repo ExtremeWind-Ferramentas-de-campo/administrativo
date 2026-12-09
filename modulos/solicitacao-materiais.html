@@ -476,6 +476,15 @@
   .catalog-wrap.is-epi .catalog-project-row, .catalog-wrap.is-epi .catalog-std, .catalog-wrap.is-epi .catalog-header-std,
   .catalog-wrap.is-epi .catalog-thumb-placeholder, .catalog-wrap.is-epi .catalog-header-spacer{ display:none; }
   .catalog-wrap.is-epi .catalog-row{ padding:6px 4px; }
+
+  .tec-field{ position:relative; }
+  .tec-field .tec-hint{ font-size:0.72rem; color: var(--ink-faint); margin-top:4px; }
+  .tec-list{ position:absolute; left:0; right:0; top:100%; z-index:30; max-height:260px; overflow:auto; margin-top:2px;
+    background: var(--surface); border:1px solid var(--border); border-radius:10px; box-shadow:0 10px 24px rgba(0,0,0,0.35); }
+  .tec-item{ display:flex; gap:10px; width:100%; padding:7px 12px; background:none; border:0; color: var(--ink); text-align:left; cursor:pointer; font-size:0.85rem; }
+  .tec-item:hover, .tec-item.ativo{ background: var(--surface-2); }
+  .tec-item .tec-mat{ font-family: var(--mono, monospace); color: var(--ink-soft); min-width:52px; }
+  .tec-vazio{ padding:9px 12px; font-size:0.8rem; color: var(--ink-faint); }
   .visually-hidden{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
 
   @media (prefers-reduced-motion: reduce){
@@ -636,6 +645,12 @@
             <div class="field">
               <label for="f_data">Data de necessidade</label>
               <input type="date" id="f_data" />
+            </div>
+            <div class="field full tec-field" id="tecField" hidden>
+              <label for="f_tecnico">Técnico (para quem é o EPI)</label>
+              <input type="text" id="f_tecnico" autocomplete="off" placeholder="Digite o nome ou a matrícula do colaborador" />
+              <div class="tec-list" id="tecList" hidden></div>
+              <div class="tec-hint" id="tecHint">Lista de colaboradores da MINI MASTER.</div>
             </div>
             <div class="field full">
               <label><span id="catalogTitle">Itens de material</span> <span class="count mono" id="catalogSelectedCount" style="text-transform:none; letter-spacing:0; font-weight:400;"></span></label>
@@ -1414,6 +1429,7 @@
       }
       if(card.tipoSolicitacao === 'epi'){
         pillsHtml += '<span class="pill">EPI · EHS</span>';
+        if(card.tecnicoNome) pillsHtml += '<span class="pill">Técnico: ' + escapeHtml(card.tecnicoNome) + '</span>';
       }
       if(card.itens && card.itens.length){
         pillsHtml += '<span class="pill">' + card.itens.length + (card.itens.length === 1 ? ' item' : ' itens') + (card.tipoSolicitacao === 'epi' ? ' de EPI' : ' de material') + '</span>';
@@ -1569,6 +1585,8 @@
         itens: fields.itens || [],
         tipoProjeto: fields.tipoProjeto || '',
         tipoSolicitacao: fields.tipoSolicitacao || 'materiais',
+        tecnicoMatricula: fields.tecnicoMatricula || '',
+        tecnicoNome: fields.tecnicoNome || '',
         finalStatus: null,
         checklist: defaultChecklist(),
         comments: [],
@@ -1598,6 +1616,8 @@
       card.itens = fields.itens || [];
       card.tipoProjeto = fields.tipoProjeto || '';
       card.tipoSolicitacao = fields.tipoSolicitacao || 'materiais';
+      card.tecnicoMatricula = fields.tecnicoMatricula || '';
+      card.tecnicoNome = fields.tecnicoNome || '';
       if(card.columnId === 'concluido'){ card.finalStatus = fields.finalStatus || null; }
       card.updatedAt = nowISO();
       saveState(newState);
@@ -2049,7 +2069,7 @@
     // script-generated read-only panel (built outside this board, e.g. in the same style
     // as the calibração panel) can read on its own schedule, without involving Claude.
     function buildBoardCSV(){
-      var headers = ['Código','Projeto/Parque','Solicitante','Coluna','Status Final','Data de Necessidade','Endereço de Entrega','Checklist Concluído','Checklist Total','Comentários','Anexos','Itens de Material','Tipo de Projeto','Tipo de Solicitação','Criado em','Criado por','Atualizado em'];
+      var headers = ['Código','Projeto/Parque','Solicitante','Coluna','Status Final','Data de Necessidade','Endereço de Entrega','Checklist Concluído','Checklist Total','Comentários','Anexos','Itens de Material','Tipo de Projeto','Tipo de Solicitação','Técnico (matrícula)','Técnico','Criado em','Criado por','Atualizado em'];
       var rows = [headers.map(csvField).join(',')];
       var sorted = boardState.cards.slice().sort(function(a,b){ return (a.code || '').localeCompare(b.code || ''); });
       sorted.forEach(function(card){
@@ -2069,6 +2089,8 @@
           csvField((card.itens || []).map(function(it){ return it.descricao + ' (' + it.um + '): ' + it.quantidade; }).join(' | ')),
           csvField(card.tipoProjeto || ''),
           csvField(card.tipoSolicitacao === 'epi' ? 'EPI (EHS)' : 'Materiais (Supervisão)'),
+          csvField(card.tecnicoMatricula || ''),
+          csvField(card.tecnicoNome || ''),
           csvField(formatDateTimeBR(card.createdAt)),
           csvField(card.createdBy),
           csvField(formatDateTimeBR(card.updatedAt))
@@ -2552,7 +2574,99 @@
       document.getElementById('solTabMat').setAttribute('aria-selected', String(!epi));
       document.getElementById('solTabEpi').setAttribute('aria-selected', String(epi));
       document.getElementById('f_solicitante').placeholder = epi ? 'Nome de quem solicita (EHS)' : 'Nome do supervisor';
+      document.getElementById('tecField').hidden = !epi;
+      if(epi) carregarColaboradores();
     }
+
+
+    /* ===== Técnico da solicitação de EPI (lista de colaboradores da MINI MASTER) =====
+       A lista vem do Apps Script (materiaisColaboradores), só matrícula e nome, e só para quem
+       está logado no portal. Não fica gravada nesta página, que é pública. */
+    var COLABS = null, colabsCarregando = false, tecSel = null, tecAtivo = -1;
+    function carregarColaboradores(){
+      if(COLABS || colabsCarregando) return;
+      colabsCarregando = true;
+      document.getElementById('tecHint').textContent = 'Carregando a lista de colaboradores...';
+      chamar('materiaisColaboradores', {}).then(function(res){
+        if(!res || !res.ok || !Array.isArray(res.lista)) throw { motivo: (res && res.motivo) || 'ERRO' };
+        COLABS = res.lista;
+        document.getElementById('tecHint').textContent = COLABS.length + ' colaboradores da MINI MASTER. Digite o nome ou a matrícula, ou clique para ver a lista.';
+        if(document.activeElement && document.activeElement.id === 'f_tecnico') mostrarTecLista();
+      }).catch(function(){
+        document.getElementById('tecHint').textContent = 'A lista de colaboradores não carregou. Digite o nome do técnico (com a matrícula, se souber).';
+      }).then(function(){ colabsCarregando = false; });
+    }
+    function tecNorm(s){ return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().trim(); }
+    function tecTexto(c){ return c.m + ' - ' + c.n; }
+    function mostrarTecLista(){
+      var box = document.getElementById('tecList');
+      var inp = document.getElementById('f_tecnico');
+      if(inp.disabled){ box.hidden = true; return; }
+      if(!COLABS){ box.hidden = true; carregarColaboradores(); return; }
+      var q = tecNorm(inp.value);
+      var palavras = q.split(/\s+/).filter(Boolean);
+      var achados = COLABS.filter(function(c){
+        if(!palavras.length) return true;
+        var alvo = tecNorm(c.m + ' ' + c.n);
+        return palavras.every(function(p){ return alvo.indexOf(p) !== -1; });
+      });
+      box.innerHTML = '';
+      achados.slice(0, 80).forEach(function(c, i){
+        var b = document.createElement('button');
+        b.type = 'button'; b.className = 'tec-item'; b.setAttribute('data-i', String(i));
+        var sm = document.createElement('span'); sm.className = 'tec-mat'; sm.textContent = c.m;
+        var sn = document.createElement('span'); sn.textContent = c.n;
+        b.appendChild(sm); b.appendChild(sn);
+        b.addEventListener('mousedown', function(e){ e.preventDefault(); escolherTec(c); });
+        box.appendChild(b);
+      });
+      if(!achados.length){ var v = document.createElement('div'); v.className = 'tec-vazio'; v.textContent = 'Nenhum colaborador encontrado. Pode deixar o nome digitado.'; box.appendChild(v); }
+      else if(achados.length > 80){ var v2 = document.createElement('div'); v2.className = 'tec-vazio'; v2.textContent = 'Mais ' + (achados.length - 80) + '... continue digitando para filtrar.'; box.appendChild(v2); }
+      tecAtivo = -1;
+      box.hidden = false;
+    }
+    function escolherTec(c){
+      tecSel = c;
+      document.getElementById('f_tecnico').value = tecTexto(c);
+      document.getElementById('tecList').hidden = true;
+      catalogDirty = true;
+    }
+    function lerTecnico(){
+      var v = document.getElementById('f_tecnico').value.trim();
+      if(!v) return { matricula: '', nome: '' };
+      if(tecSel && v === tecTexto(tecSel)) return { matricula: tecSel.m, nome: tecSel.n };
+      var mm = v.match(/^(\d+)\s*-\s*(.+)$/);
+      if(mm) return { matricula: mm[1], nome: mm[2].trim().toUpperCase() };
+      if(COLABS){
+        var q = tecNorm(v);
+        var exato = COLABS.filter(function(c){ return tecNorm(c.n) === q || c.m === v; });
+        if(exato.length === 1) return { matricula: exato[0].m, nome: exato[0].n };
+      }
+      return { matricula: '', nome: v.toUpperCase() };
+    }
+    (function(){
+      var inp = document.getElementById('f_tecnico');
+      inp.addEventListener('focus', mostrarTecLista);
+      inp.addEventListener('click', mostrarTecLista);
+      inp.addEventListener('input', function(){ tecSel = null; mostrarTecLista(); });
+      inp.addEventListener('blur', function(){ setTimeout(function(){ document.getElementById('tecList').hidden = true; }, 120); });
+      inp.addEventListener('keydown', function(e){
+        var box = document.getElementById('tecList');
+        var itens = box.querySelectorAll('.tec-item');
+        if(box.hidden || !itens.length) return;
+        if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){
+          e.preventDefault();
+          tecAtivo = (tecAtivo + (e.key === 'ArrowDown' ? 1 : -1) + itens.length) % itens.length;
+          itens.forEach(function(b, i){ b.classList.toggle('ativo', i === tecAtivo); });
+          itens[tecAtivo].scrollIntoView({ block: 'nearest' });
+        } else if(e.key === 'Enter' && tecAtivo >= 0){
+          e.preventDefault();
+          itens[tecAtivo].dispatchEvent(new MouseEvent('mousedown'));
+        } else if(e.key === 'Escape'){
+          e.stopPropagation(); box.hidden = true;
+        }
+      });
+    })();
 
     function setCatalogTipo(tipo){
       if(tipo === catalogTipo || readOnly || saveInFlight) return;
@@ -2775,8 +2889,9 @@
           ['PROJETO:', projeto],
           ['DATA DE NECESSIDADE:', document.getElementById('f_data').value ? formatDateBR(document.getElementById('f_data').value) : ''],
           catalogTipo === 'epi' ? ['TIPO DE SOLICITAÇÃO:', 'EPI (EHS)'] : ['TIPO DE PROJETO / EQUIPE:', document.getElementById('catalogProjectType').value],
+          catalogTipo === 'epi' ? ['TÉCNICO:', (function(){ var tc = lerTecnico(); return (tc.matricula ? tc.matricula + ' - ' : '') + tc.nome; })()] : null,
           ['ENDEREÇO DE ENTREGA:', document.getElementById('f_endereco').value.trim()]
-        ];
+        ].filter(Boolean);
         doc.setFont('helvetica', 'bold'); doc.setFontSize(15);
         doc.text(pdfTxt(catalogTipo === 'epi' ? 'SOLICITAÇÃO DE EPI' : 'SOLICITAÇÃO DE MATERIAIS'), M, 50);
         doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
@@ -2863,6 +2978,7 @@
         existingSections.hidden = true;
         document.getElementById('f_solicitante').value = getMyName();
         document.getElementById('f_data').value = todayISODate();
+        tecSel = null; document.getElementById('f_tecnico').value = '';
         document.getElementById('modalTimestamps').textContent = '';
         renderAttachments(pendingAttachments, removePendingAttachment);
         document.getElementById('catalogSearchInput').value = '';
@@ -2896,6 +3012,8 @@
       document.getElementById('f_data').value = card.dataNecessidade || '';
       document.getElementById('f_endereco').value = card.endereco || '';
       document.getElementById('f_obs').value = card.observacoes || '';
+      tecSel = card.tecnicoMatricula ? { m: card.tecnicoMatricula, n: card.tecnicoNome || '' } : null;
+      document.getElementById('f_tecnico').value = card.tecnicoMatricula ? card.tecnicoMatricula + ' - ' + (card.tecnicoNome || '') : (card.tecnicoNome || '');
 
       var showFinal = card.columnId === 'concluido';
       finalStatusField.hidden = !showFinal;
@@ -3323,6 +3441,14 @@
         tipoProjeto: catalogTipo === 'epi' ? '' : document.getElementById('catalogProjectType').value,
         tipoSolicitacao: catalogTipo
       };
+      var tec = catalogTipo === 'epi' ? lerTecnico() : { matricula: '', nome: '' };
+      fields.tecnicoMatricula = tec.matricula;
+      fields.tecnicoNome = tec.nome;
+      if(catalogTipo === 'epi' && !tec.nome && !readOnly){
+        showToast('Informe o técnico que vai receber o EPI.', 'error');
+        document.getElementById('f_tecnico').focus();
+        return;
+      }
       if(catalogExtraIncomplete){
         showToast('Preencha descrição e quantidade dos itens fora da lista (ou remova a linha).', 'error');
         return;
