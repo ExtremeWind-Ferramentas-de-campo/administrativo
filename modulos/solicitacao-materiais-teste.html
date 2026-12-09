@@ -476,6 +476,8 @@
   .catalog-wrap.is-epi .catalog-project-row, .catalog-wrap.is-epi .catalog-std, .catalog-wrap.is-epi .catalog-header-std,
   .catalog-wrap.is-epi .catalog-thumb-placeholder, .catalog-wrap.is-epi .catalog-header-spacer{ display:none; }
   .catalog-wrap.is-epi .catalog-row{ padding:6px 4px; }
+  .catalog-id{ display:none; width:40px; flex:none; font-family: var(--mono, monospace); font-size:0.78rem; color: var(--ink-soft); }
+  .catalog-wrap.is-epi .catalog-id{ display:inline-block; }
 
   .tec-box{ position:relative; }
   .tec-box input{ width:100%; box-sizing:border-box; }
@@ -683,7 +685,7 @@
                 <div class="catalog-filters" id="catalogFilters"></div>
                 <div class="catalog-list-header" id="catalogListHeader">
                   <span class="catalog-header-spacer"></span>
-                  <span class="catalog-header-desc">Item</span>
+                  <span class="catalog-header-id catalog-id">ID</span><span class="catalog-header-desc">Item</span>
                   <span class="catalog-header-um">UM</span>
                   <span class="catalog-header-std" id="catalogHeaderStd" title="Quantidade padrão para o tipo de projeto/equipe selecionado acima">Padrão</span>
                   <span class="catalog-header-qty">Qtd.</span>
@@ -2548,6 +2550,7 @@
             : '<span class="catalog-thumb-placeholder" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8"/></svg></span>';
           rowEl.innerHTML =
             thumbHtml +
+            '<span class="catalog-id">' + escapeHtml(row[0]) + '</span>' +
             '<span class="catalog-desc">' + escapeHtml(row[1]) + '</span>' +
             '<span class="catalog-um">' + escapeHtml(row[2]) + '</span>' +
             '<span class="catalog-std">—</span>' +
