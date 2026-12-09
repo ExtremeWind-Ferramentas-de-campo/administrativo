@@ -315,7 +315,7 @@
     border:1px solid var(--border);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow);
-    width: 100%; max-width: 640px;
+    width: 100%; max-width: 880px;
     max-height: 88vh;
     display:flex; flex-direction:column;
     overflow:hidden;
@@ -399,6 +399,7 @@
   .attach-add-row{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
   .attach-hint{ font-size:0.7rem; color: var(--ink-faint); flex:1 1 220px; line-height:1.4; }
   .attach-hint b{ color: var(--ink-soft); font-weight:600; }
+  .field > .attach-hint{ flex:none; }
   .card-clip{ display:inline-flex; align-items:center; gap:3px; font-size:0.72rem; color: var(--ink-soft); }
 
   .move-row{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
@@ -453,7 +454,7 @@
   .catalog-thumb-placeholder{ width:56px; height:56px; border-radius:8px; flex:none; background: var(--surface-3); border:1px solid var(--border-soft); display:flex; align-items:center; justify-content:center; color: var(--ink-faint); }
 
 
-  .catalog-list{ max-height:420px; }
+  .catalog-list{ max-height:max(560px, 68vh); }
   .catalog-extra{ border-top:1px solid var(--border-soft); background: var(--surface-2); padding:8px; }
   .catalog-extra-title{ font-size:0.7rem; color: var(--ink-faint); text-transform:uppercase; letter-spacing:0.4px; margin:2px 0 6px; }
   .catalog-extra-row{ display:flex; align-items:center; gap:6px; margin-bottom:6px; }
