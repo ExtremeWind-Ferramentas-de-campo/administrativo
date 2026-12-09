@@ -477,13 +477,16 @@
   .catalog-wrap.is-epi .catalog-thumb-placeholder, .catalog-wrap.is-epi .catalog-header-spacer{ display:none; }
   .catalog-wrap.is-epi .catalog-row{ padding:6px 4px; }
 
-  .tec-field{ position:relative; }
+  .tec-box{ position:relative; }
+  .tec-box input{ width:100%; box-sizing:border-box; }
   .tec-field .tec-hint{ font-size:0.72rem; color: var(--ink-faint); margin-top:4px; }
   .tec-list{ position:absolute; left:0; right:0; top:100%; z-index:30; max-height:260px; overflow:auto; margin-top:2px;
     background: var(--surface); border:1px solid var(--border); border-radius:10px; box-shadow:0 10px 24px rgba(0,0,0,0.35); }
   .tec-item{ display:flex; gap:10px; width:100%; padding:7px 12px; background:none; border:0; color: var(--ink); text-align:left; cursor:pointer; font-size:0.85rem; }
   .tec-item:hover, .tec-item.ativo{ background: var(--surface-2); }
   .tec-item .tec-mat{ font-family: var(--mono, monospace); color: var(--ink-soft); min-width:52px; }
+  .tec-kit{ margin-top:6px; padding:7px 10px; border-radius:8px; font-size:0.78rem; background: rgba(46,160,67,0.14); color: var(--ink); }
+  .tec-kit.tec-kit-falta{ background: rgba(224,168,62,0.16); }
   .tec-vazio{ padding:9px 12px; font-size:0.8rem; color: var(--ink-faint); }
   .visually-hidden{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
 
@@ -648,9 +651,12 @@
             </div>
             <div class="field full tec-field" id="tecField" hidden>
               <label for="f_tecnico">Técnico (para quem é o EPI)</label>
-              <input type="text" id="f_tecnico" autocomplete="off" placeholder="Digite o nome ou a matrícula do colaborador" />
-              <div class="tec-list" id="tecList" hidden></div>
+              <div class="tec-box">
+                <input type="text" id="f_tecnico" autocomplete="off" placeholder="Digite o nome ou a matrícula do colaborador" />
+                <div class="tec-list" id="tecList" hidden></div>
+              </div>
               <div class="tec-hint" id="tecHint">Lista de colaboradores da MINI MASTER.</div>
+              <div class="tec-kit" id="tecKit" hidden></div>
             </div>
             <div class="field full">
               <label><span id="catalogTitle">Itens de material</span> <span class="count mono" id="catalogSelectedCount" style="text-transform:none; letter-spacing:0; font-weight:400;"></span></label>
@@ -2603,7 +2609,7 @@
       var inp = document.getElementById('f_tecnico');
       if(inp.disabled){ box.hidden = true; return; }
       if(!COLABS){ box.hidden = true; carregarColaboradores(); return; }
-      var q = tecNorm(inp.value);
+      var q = (tecSel && inp.value === tecTexto(tecSel)) ? '' : tecNorm(inp.value);
       var palavras = q.split(/\s+/).filter(Boolean);
       var achados = COLABS.filter(function(c){
         if(!palavras.length) return true;
@@ -2617,6 +2623,7 @@
         var sm = document.createElement('span'); sm.className = 'tec-mat'; sm.textContent = c.m;
         var sn = document.createElement('span'); sn.textContent = c.n;
         b.appendChild(sm); b.appendChild(sn);
+        if(c.f || c.b){ var st = document.createElement('span'); st.className = 'tec-mat'; st.style.marginLeft = 'auto'; st.textContent = [c.f ? 'farda ' + c.f : '', c.b ? 'bota ' + c.b : ''].filter(Boolean).join(' · '); b.appendChild(st); }
         b.addEventListener('mousedown', function(e){ e.preventDefault(); escolherTec(c); });
         box.appendChild(b);
       });
@@ -2625,11 +2632,59 @@
       tecAtivo = -1;
       box.hidden = false;
     }
+
+    /* Kit padrão do técnico: 1 bota + 2 calças + 2 camisas nos tamanhos da MINI MASTER
+       (TAM.BOTA e TAM. FARDA). Trocar de técnico tira o kit anterior se ninguém mexeu nele. */
+    var kitAplicado = [];   // [[idx, qtd], ...]
+    function tamFarda(s){
+      var m = tecNorm(s).match(/\b(XXG|XGG|XG|GG|G|M|PP|P)\b/);
+      if(!m) return '';
+      return m[1] === 'XGG' ? 'XXG' : m[1];
+    }
+    function idxEpi(desc){
+      for(var i = 0; i < EPI_CATALOG.length; i++){ if(tecNorm(EPI_CATALOG[i][1]) === tecNorm(desc)) return i; }
+      return -1;
+    }
+    function rowEpi(idx){ return document.querySelector('#catalogListContainer .catalog-row[data-catalog-idx="' + idx + '"]'); }
+    function aplicarKitTec(c){
+      var aviso = document.getElementById('tecKit');
+      if(catalogTipo !== 'epi' || readOnly){ aviso.hidden = true; return; }
+      kitAplicado.forEach(function(p){
+        var r = rowEpi(p[0]); if(!r) return;
+        var inp = r.querySelector('.catalog-qty');
+        if(parseFloat(inp.value) === p[1]){ inp.value = ''; r.classList.remove('has-qty'); }
+      });
+      kitAplicado = [];
+      var f = tamFarda(c.f), b = String(c.b || '').replace(/\D/g, '');
+      var pedidos = [
+        ['Bota', b, b ? 'BOTA DE SEGURANÇA (' + b + ')' : '', 1],
+        ['Calça', f, f ? 'CALÇA AZUL PRODUÇÃO (' + f + ')' : '', 2],
+        ['Camisa', f, f ? 'CAMISA PRODUÇÃO AZUL (' + f + ')' : '', 2]
+      ];
+      var feitos = [], faltas = [];
+      pedidos.forEach(function(p){
+        if(!p[1]){ faltas.push(p[0] + ': sem tamanho na MINI MASTER'); return; }
+        var idx = idxEpi(p[2]), r = idx > -1 ? rowEpi(idx) : null;
+        if(!r){ faltas.push(p[0] + ' ' + p[1] + ': não tem na lista'); return; }
+        var inp = r.querySelector('.catalog-qty');
+        var atual = parseFloat(inp.value) || 0;
+        if(atual < p[3]){ inp.value = p[3]; r.classList.add('has-qty'); kitAplicado.push([idx, p[3]]); }
+        feitos.push(p[3] + ' ' + p[0].toLowerCase() + (p[3] > 1 ? 's' : '') + ' ' + p[1]);
+      });
+      catalogDirty = true;
+      updateCatalogSelectedCount();
+      aviso.textContent = (feitos.length ? 'Kit preenchido: ' + feitos.join(', ') + '. ' : '') +
+        (faltas.length ? 'Falta escolher à mão (' + faltas.join('; ') + '). ' : '') + 'Confira e ajuste se precisar.';
+      aviso.classList.toggle('tec-kit-falta', faltas.length > 0);
+      aviso.hidden = false;
+    }
+
     function escolherTec(c){
       tecSel = c;
       document.getElementById('f_tecnico').value = tecTexto(c);
       document.getElementById('tecList').hidden = true;
       catalogDirty = true;
+      aplicarKitTec(c);
     }
     function lerTecnico(){
       var v = document.getElementById('f_tecnico').value.trim();
@@ -2979,6 +3034,7 @@
         document.getElementById('f_solicitante').value = getMyName();
         document.getElementById('f_data').value = todayISODate();
         tecSel = null; document.getElementById('f_tecnico').value = '';
+        kitAplicado = []; document.getElementById('tecKit').hidden = true;
         document.getElementById('modalTimestamps').textContent = '';
         renderAttachments(pendingAttachments, removePendingAttachment);
         document.getElementById('catalogSearchInput').value = '';
@@ -3013,6 +3069,7 @@
       document.getElementById('f_endereco').value = card.endereco || '';
       document.getElementById('f_obs').value = card.observacoes || '';
       tecSel = card.tecnicoMatricula ? { m: card.tecnicoMatricula, n: card.tecnicoNome || '' } : null;
+      if(catalogCardRendered !== card.id){ kitAplicado = []; document.getElementById('tecKit').hidden = true; }
       document.getElementById('f_tecnico').value = card.tecnicoMatricula ? card.tecnicoMatricula + ' - ' + (card.tecnicoNome || '') : (card.tecnicoNome || '');
 
       var showFinal = card.columnId === 'concluido';
