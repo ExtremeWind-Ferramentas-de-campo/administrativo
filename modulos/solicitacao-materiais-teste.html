@@ -465,6 +465,17 @@
   .catalog-extra-row .cx-del:hover{ color:#ff7b7b; border-color:#ff7b7b; }
   .catalog-extra-empty{ font-size:0.76rem; color: var(--ink-faint); margin-bottom:6px; }
   .form-actions-row{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+
+  .sol-tabs{ display:flex; gap:0; border:1px solid var(--border); border-radius:10px; overflow:hidden; margin-bottom:14px; }
+  .sol-tab{ flex:1 1 0; padding:10px 12px; background: var(--surface-2); color: var(--ink-soft); border:0; cursor:pointer; font-weight:700; font-size:0.86rem; text-align:center; }
+  .sol-tab + .sol-tab{ border-left:1px solid var(--border); }
+  .sol-tab small{ display:block; font-weight:500; font-size:0.7rem; color: var(--ink-faint); margin-top:2px; }
+  .sol-tab[aria-selected="true"]{ background: var(--brand-deep); color:#fff; }
+  .sol-tab[aria-selected="true"] small{ color: rgba(255,255,255,0.8); }
+  .sol-tab:disabled{ cursor:not-allowed; opacity:0.55; }
+  .catalog-wrap.is-epi .catalog-project-row, .catalog-wrap.is-epi .catalog-std, .catalog-wrap.is-epi .catalog-header-std,
+  .catalog-wrap.is-epi .catalog-thumb-placeholder, .catalog-wrap.is-epi .catalog-header-spacer{ display:none; }
+  .catalog-wrap.is-epi .catalog-row{ padding:6px 4px; }
   .visually-hidden{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
 
   @media (prefers-reduced-motion: reduce){
@@ -609,6 +620,10 @@
       </div>
       <div class="modal-body">
         <form id="cardForm">
+          <div class="sol-tabs" role="tablist" aria-label="Tipo de solicitação">
+            <button type="button" class="sol-tab" role="tab" data-tipo="materiais" id="solTabMat">Materiais<small>Supervisão · ferramentas, alpinismo, kit turbina, químicos e consumíveis</small></button>
+            <button type="button" class="sol-tab" role="tab" data-tipo="epi" id="solTabEpi">EPIs<small>EHS · EPI, fardamento e acessórios</small></button>
+          </div>
           <div class="field-grid">
             <div class="field">
               <label for="f_projeto">Projeto / Parque</label>
@@ -623,8 +638,8 @@
               <input type="date" id="f_data" />
             </div>
             <div class="field full">
-              <label>Itens de material <span class="count mono" id="catalogSelectedCount" style="text-transform:none; letter-spacing:0; font-weight:400;"></span></label>
-              <div class="catalog-wrap">
+              <label><span id="catalogTitle">Itens de material</span> <span class="count mono" id="catalogSelectedCount" style="text-transform:none; letter-spacing:0; font-weight:400;"></span></label>
+              <div class="catalog-wrap" id="catalogWrap">
                 <div class="catalog-project-row">
                   <select id="catalogProjectType" aria-label="Tipo de projeto / equipe">
                     <option value="">Tipo de projeto / equipe...</option>
@@ -1397,8 +1412,11 @@
       if(card.dataNecessidade){
         pillsHtml += '<span class="pill' + (overdue ? ' pill-warn' : '') + '">' + (overdue ? 'Atrasado · ' : '') + formatDateBR(card.dataNecessidade) + '</span>';
       }
+      if(card.tipoSolicitacao === 'epi'){
+        pillsHtml += '<span class="pill">EPI · EHS</span>';
+      }
       if(card.itens && card.itens.length){
-        pillsHtml += '<span class="pill">' + card.itens.length + (card.itens.length === 1 ? ' item' : ' itens') + ' de material</span>';
+        pillsHtml += '<span class="pill">' + card.itens.length + (card.itens.length === 1 ? ' item' : ' itens') + (card.tipoSolicitacao === 'epi' ? ' de EPI' : ' de material') + '</span>';
       }
       if(card.tipoProjeto){
         pillsHtml += '<span class="pill">' + escapeHtml(card.tipoProjeto) + '</span>';
@@ -1550,6 +1568,7 @@
         observacoes: fields.observacoes,
         itens: fields.itens || [],
         tipoProjeto: fields.tipoProjeto || '',
+        tipoSolicitacao: fields.tipoSolicitacao || 'materiais',
         finalStatus: null,
         checklist: defaultChecklist(),
         comments: [],
@@ -1578,6 +1597,7 @@
       card.observacoes = fields.observacoes;
       card.itens = fields.itens || [];
       card.tipoProjeto = fields.tipoProjeto || '';
+      card.tipoSolicitacao = fields.tipoSolicitacao || 'materiais';
       if(card.columnId === 'concluido'){ card.finalStatus = fields.finalStatus || null; }
       card.updatedAt = nowISO();
       saveState(newState);
@@ -2029,7 +2049,7 @@
     // script-generated read-only panel (built outside this board, e.g. in the same style
     // as the calibração panel) can read on its own schedule, without involving Claude.
     function buildBoardCSV(){
-      var headers = ['Código','Projeto/Parque','Solicitante','Coluna','Status Final','Data de Necessidade','Endereço de Entrega','Checklist Concluído','Checklist Total','Comentários','Anexos','Itens de Material','Tipo de Projeto','Criado em','Criado por','Atualizado em'];
+      var headers = ['Código','Projeto/Parque','Solicitante','Coluna','Status Final','Data de Necessidade','Endereço de Entrega','Checklist Concluído','Checklist Total','Comentários','Anexos','Itens de Material','Tipo de Projeto','Tipo de Solicitação','Criado em','Criado por','Atualizado em'];
       var rows = [headers.map(csvField).join(',')];
       var sorted = boardState.cards.slice().sort(function(a,b){ return (a.code || '').localeCompare(b.code || ''); });
       sorted.forEach(function(card){
@@ -2048,6 +2068,7 @@
           csvField(card.attachments.length),
           csvField((card.itens || []).map(function(it){ return it.descricao + ' (' + it.um + '): ' + it.quantidade; }).join(' | ')),
           csvField(card.tipoProjeto || ''),
+          csvField(card.tipoSolicitacao === 'epi' ? 'EPI (EHS)' : 'Materiais (Supervisão)'),
           csvField(formatDateTimeBR(card.createdAt)),
           csvField(card.createdBy),
           csvField(formatDateTimeBR(card.updatedAt))
@@ -2435,10 +2456,22 @@
       return null;
     }
 
+
+    /* Lista de EPIs, fardamento e acessórios (planilha de saldo de químicos e EPIs de 08/12/2026). Solicitação feita pelo EHS.
+       ATENÇÃO: os itens salvos guardam a posição (catIdx) nesta lista — só acrescente itens no fim. */
+    var EPI_CATALOG = [["200", "DUCHA OFTALMOLOGICA (LAVA OLHOS)", "UN", "EPI", null], ["201", "COMPRESSA DE GASES", "UN", "EPI", null], ["600", "BOTA DE SEGURANÇA (35)", "UN", "EPI", null], ["601", "BOTA DE SEGURANÇA (38)", "UN", "EPI", null], ["602", "BOTA DE SEGURANÇA (39)", "UN", "EPI", null], ["603", "BOTA DE SEGURANÇA (40)", "UN", "EPI", null], ["604", "BOTA DE SEGURANÇA (41)", "UN", "EPI", null], ["605", "BOTA DE SEGURANÇA (42)", "UN", "EPI", null], ["606", "BOTA DE SEGURANÇA (43)", "UN", "EPI", null], ["607", "BOTA DE SEGURANÇA (37)", "UN", "EPI", null], ["608", "BOTA DE SEGURANÇA (44)", "UN", "EPI", null], ["609", "BOTA DE SEGURANÇA (45)", "UN", "EPI", null], ["610", "BOTA DE SEGURANÇA (46)", "UN", "EPI", null], ["611", "CALÇA AZUL PRODUÇÃO (G)", "UN", "Fardamento", null], ["612", "CALÇA AZUL PRODUÇÃO (GG)", "UN", "Fardamento", null], ["613", "CALÇA AZUL PRODUÇÃO (M)", "UN", "Fardamento", null], ["614", "CALÇA AZUL PRODUÇÃO (XG)", "UN", "Fardamento", null], ["615", "CALÇA PRODUÇÃO AZUL RF (G)", "UN", "Fardamento", null], ["616", "CAMISA POLO ADM (G)", "UN", "Fardamento", null], ["617", "CAMISA POLO ADM (GG)", "UN", "Fardamento", null], ["618", "CAMISA POLO ADM (M)", "UN", "Fardamento", null], ["619", "CAMISA POLO ADM (P)", "UN", "Fardamento", null], ["620", "CAMISA POLO ADM (XXG)", "UN", "Fardamento", null], ["621", "CAMISA PRODUÇÃO AZUL (G)", "UN", "Fardamento", null], ["622", "CAMISA PRODUÇÃO AZUL (GG)", "UN", "Fardamento", null], ["623", "CAMISA PRODUÇÃO AZUL (M)", "UN", "Fardamento", null], ["624", "CAMISA PRODUÇÃO AZUL (XG)", "UN", "Fardamento", null], ["625", "CAMISA PRODUÇÃO AZUL RF (G)", "UN", "Fardamento", null], ["626", "CAMISA POLO ADM (PP)", "UN", "Fardamento", null], ["627", "CAPACETE DE PROTEÇÃO ULTRASAFE", "UN", "EPI", null], ["628", "CAPACETE DE SEGURANÇA TIPO CASQUETE", "UN", "EPI", null], ["629", "CARTÃO SOLIDES", "UN", "Outros", null], ["630", "CARTUCHO QUIMICO 3M 6003/07047", "PAR", "Acessórios", null], ["631", "CARTUCHO QUIMICO BLS 202 P3", "UN", "Acessórios", null], ["632", "COLETE FEFLETIVO VICSA TAM G", "UN", "Outros", null], ["633", "Filme Protetor 6885 para Respiradores 3M™ Série 6800", "UN", "EPI", null], ["634", "FILTRO QUIMICO P/MAS 3M 5N11", "UN", "Acessórios", null], ["635", "FILTRO QUIMICO P/MAS BLS 301 P2", "PAR", "Acessórios", null], ["636", "KIT CARNEIRA COMPLETO", "UN", "Acessórios", null], ["637", "KIT PARA PRIMEIRO SOCORROS", "UN", "Outros", null], ["638", "LENTES DE VIDRO TRANSPARENTE", "UN", "Acessórios", null], ["639", "LUVA MULTITATO SUPERSAFATY (G)", "PAR", "EPI", null], ["641", "LUVA VAQUETA CANO CURTO", "PAR", "EPI", null], ["642", "LUVA VAQUETA CANO LONGO", "PAR", "EPI", null], ["643", "OCULOS DE PROTEÇÃO INCOLOR COM LATERAL", "UN", "EPI", null], ["644", "OCULOS DE SEGURANÇA FUMÊ KALIPSO", "UN", "EPI", null], ["645", "OCULOS INCOLOR KALIPSO", "UN", "EPI", null], ["646", "PANTUFAS DE PROTEÇÃO PARA OS PÉS", "UN", "Acessórios", null], ["647", "PERNEIRA DE COURO", "UN", "EPI", null], ["648", "PROTETOR AUDITIVO TIPO CONCHA ULTRASAFE", "UN", "EPI", null], ["649", "PROTETOR AURICULAR TIPO PLUG", "UN", "EPI", null], ["650", "PROTETOR SOLAR NUTRIEX  120 ml", "UN", "Outros", null], ["651", "PROTETOR SOLAR NUTRIEX 1L", "UN", "Outros", null], ["652", "RESPIRADOR FACIAL COMPLETO BLS HIGIENIZADO", "UN", "EPI", null], ["653", "RESPIRADOR FACIAL INTEIRA SERIE 6800 3M (HIGIENIZADA)", "UN", "EPI", null], ["654", "RESPIRADOR FACIAL INTEIRA SERIE 6800 3M (LACRADO)", "UN", "EPI", null], ["655", "RESPIRADOR PFF2", "UN", "EPI", null], ["656", "RETENTOR P/ MASCARA 3M", "UN", "Outros", null], ["657", "TIRANTE PARA RESPIRADOR FACIAL COMPLETO 3M", "UN", "Acessórios", null], ["658", "TOUCA BALACLAVA NINJA AZUL", "UN", "EPI", null], ["659", "TYVEK 100% DUPONT BRANCO TAM XG", "UN", "EPI", null], ["660", "TYVEK 100% STELFLEX BRANCO TAM XG", "UN", "EPI", null], ["661", "TYVEK 100% VITORIA MARTINS BRANCO TAM G", "UN", "EPI", null], ["662", "TYVEK 60%   VITORIA MARTINS AZUL TAM XG", "UN", "EPI", null], ["663", "TYVEK 60% DUPONT TAM XG/XXG", "UN", "EPI", null], ["664", "CARTUCHO QUIMICO P/ MASCARA HONEYWELL (PAR)", "PAR", "EPI", null], ["665", "FILTRO QUIMICO P/MAS HONEYWELL  (PAR)", "PAR", "EPI", null], ["666", "RETENTOR P/ MASCARA HONEYWELL", "PAR", "EPI", null], ["667", "RESPIRADOR FACIAL INTEIRA HONEYWELL  (HIGIENIZADA)", "UN", "EPI", null], ["668", "CAMISA PRODUÇÃO AZUL RF (GG)", "UN", "Fardamento", null], ["669", "CALÇA PRODUÇÃO AZUL RF (GG)", "UN", "Fardamento", null], ["670", "CALÇA PRODUÇÃO AZUL RF (M)", "UN", "Fardamento", null], ["672", "CAMISA PRODUÇÃO AZUL (XXG)", "UN", "Fardamento", null], ["673", "CALÇA AZUL PRODUÇÃO (XXG)", "UN", "Fardamento", null], ["674", "JOELHEIRA", "UN", "EPI", null], ["678", "ROUPA TÉRMICA (CONJUNTO)", "UN", "EPI", null], ["681", "CAMISA PRODUÇÃO AZUL RF (M)", "UN", "Fardamento", null], ["690", "LUVA ANTICORTE  5D PU3 CA 48856", "UN", "EPI", null], ["694", "CASACO FRIO (G)", "UN", "Fardamento", null], ["711", "LUVAS CIRURGICAS 100 UND", "CX", "EPI", null], ["713", "LUVA DE SEGURANÇA IMPACT PLUS CA 45752", "UN", "EPI", null], ["717", "COPA NASAL 3M", "UN", "EPI", null], ["718", "TELA  VIVEIRO", "UN", "EPI", null], ["725", "CARTUCHO 3M - 60926", "UN", "EPI", null], ["801", "CALÇA PRODUÇÃO AZUL RF (XG)", "UN", "Fardamento", null], ["811", "CAMISA PRODUÇÃO AZUL RF (XG)", "UN", "Fardamento", null], ["902", "CAMISA BABY LOOK (PP)", "UN", "Fardamento", null], ["903", "CAMISA BABY LOOK (P)", "UN", "Fardamento", null], ["904", "CAMISA BABY LOOK (M)", "UN", "Fardamento", null], ["905", "CAMISA POLO ADM (XG)", "UN", "Fardamento", null]];
+    var EPI_CATEGORIES = ["EPI", "Fardamento", "Acessórios", "Outros"];
+    var catalogTipo = 'materiais';   // 'materiais' (supervisão) ou 'epi' (EHS)
+    var catalogTipoNovo = (function(){ try { return localStorage.getItem('sol_tipo') === 'epi' ? 'epi' : 'materiais'; } catch(e){ return 'materiais'; } })();
+    function catAtual(){ return catalogTipo === 'epi' ? EPI_CATALOG : MATERIAL_CATALOG; }
+    function catCats(){ return catalogTipo === 'epi' ? EPI_CATEGORIES : MATERIAL_CATEGORIES; }
     var catalogCardRendered = null;   // card cujo catálogo está na tela ('__novo__' = card novo)
     var catalogDirty = false;         // usuário mexeu nas quantidades desde o último render
 
-    function renderMaterialCatalog(card){
+    function renderMaterialCatalog(card, tipo){
+      catalogTipo = tipo || (card ? (card.tipoSolicitacao === 'epi' ? 'epi' : 'materiais') : catalogTipoNovo);
+      aplicarTipoNaTela();
+      initCatalogFilters();
       var container = document.getElementById('catalogListContainer');
       container.innerHTML = '';
       catalogActiveCategory = 'all';
@@ -2462,12 +2495,12 @@
       }
       updateCatalogExtraEmpty();
       var byCat = {};
-      MATERIAL_CATALOG.forEach(function(row, idx){
+      catAtual().forEach(function(row, idx){
         var cat = row[3];
         if(!byCat[cat]) byCat[cat] = [];
         byCat[cat].push(idx);
       });
-      MATERIAL_CATEGORIES.forEach(function(cat){
+      catCats().forEach(function(cat){
         var idxs = byCat[cat];
         if(!idxs || !idxs.length) return;
         var label = document.createElement('div');
@@ -2475,7 +2508,7 @@
         label.textContent = cat;
         container.appendChild(label);
         idxs.forEach(function(idx){
-          var row = MATERIAL_CATALOG[idx];
+          var row = catAtual()[idx];
           var qty = current[idx];
           var rowEl = document.createElement('div');
           rowEl.className = 'catalog-row' + (qty ? ' has-qty' : '');
@@ -2509,6 +2542,34 @@
       updateCatalogSelectedCount();
       applyCatalogSearchFilter();
       updateStandardColumn();
+    }
+
+    function aplicarTipoNaTela(){
+      var epi = catalogTipo === 'epi';
+      document.getElementById('catalogWrap').classList.toggle('is-epi', epi);
+      document.getElementById('catalogTitle').textContent = epi ? 'Itens de EPI' : 'Itens de material';
+      document.getElementById('catalogSearchInput').placeholder = epi ? 'Buscar EPI, fardamento ou acessório...' : 'Buscar item do catálogo...';
+      document.getElementById('solTabMat').setAttribute('aria-selected', String(!epi));
+      document.getElementById('solTabEpi').setAttribute('aria-selected', String(epi));
+      document.getElementById('f_solicitante').placeholder = epi ? 'Nome de quem solicita (EHS)' : 'Nome do supervisor';
+    }
+
+    function setCatalogTipo(tipo){
+      if(tipo === catalogTipo || readOnly || saveInFlight) return;
+      var temItens = collectCatalogItens().length > 0;
+      if(activeCardId && temItens){
+        showToast('Esta solicitação já tem ' + (catalogTipo === 'epi' ? 'EPIs' : 'materiais') + '. Para pedir ' + (tipo === 'epi' ? 'EPIs' : 'materiais') + ', crie uma nova solicitação.', 'error');
+        return;
+      }
+      if(temItens && !confirm('Trocar de aba apaga as quantidades já preenchidas. Continuar?')) return;
+      catalogTipoNovo = tipo;
+      try { localStorage.setItem('sol_tipo', tipo); } catch(e){}
+      document.getElementById('catalogSearchInput').value = '';
+      var card = activeCardId ? findCard(boardState, activeCardId) : null;
+      renderMaterialCatalog(card ? Object.assign({}, card, { itens: [] }) : null, tipo);
+      if(tipo === 'epi'){ document.getElementById('catalogProjectType').value = ''; }
+      catalogDirty = true;
+      applyFormDisabledState();
     }
 
     function updateStandardColumn(){
@@ -2591,7 +2652,7 @@
     function initCatalogFilters(){
       var container = document.getElementById('catalogFilters');
       if(!container) return;
-      var cats = ['all'].concat(MATERIAL_CATEGORIES);
+      var cats = ['all'].concat(catCats());
       container.innerHTML = '';
       cats.forEach(function(cat){
         var chip = document.createElement('button');
@@ -2616,7 +2677,7 @@
         var val = parseFloat(input.value);
         if(isNaN(val) || val <= 0) return;
         var idx = parseInt(rowEl.getAttribute('data-catalog-idx'), 10);
-        var row = MATERIAL_CATALOG[idx];
+        var row = catAtual()[idx];
         if(!row) return;
         itens.push({ catIdx: idx, id: row[0], descricao: row[1], um: row[2], categoria: row[3], quantidade: val });
       });
@@ -2713,11 +2774,11 @@
           ['NOME DO SOLICITANTE:', document.getElementById('f_solicitante').value.trim()],
           ['PROJETO:', projeto],
           ['DATA DE NECESSIDADE:', document.getElementById('f_data').value ? formatDateBR(document.getElementById('f_data').value) : ''],
-          ['TIPO DE PROJETO / EQUIPE:', document.getElementById('catalogProjectType').value],
+          catalogTipo === 'epi' ? ['TIPO DE SOLICITAÇÃO:', 'EPI (EHS)'] : ['TIPO DE PROJETO / EQUIPE:', document.getElementById('catalogProjectType').value],
           ['ENDEREÇO DE ENTREGA:', document.getElementById('f_endereco').value.trim()]
         ];
         doc.setFont('helvetica', 'bold'); doc.setFontSize(15);
-        doc.text(pdfTxt('SOLICITAÇÃO DE MATERIAIS'), M, 50);
+        doc.text(pdfTxt(catalogTipo === 'epi' ? 'SOLICITAÇÃO DE EPI' : 'SOLICITAÇÃO DE MATERIAIS'), M, 50);
         doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
         doc.text('Extreme Wind - Almoxarifado', M, 64);
         doc.setFont('helvetica', 'bold'); doc.setFontSize(9);
@@ -2749,7 +2810,7 @@
           if(y + rowH > H - 60){ doc.addPage(); y = 44; }
           if(i % 2 === 1){ doc.setFillColor(246, 248, 250); doc.rect(M, y, W - 2 * M, rowH, 'F'); }
           var ay = y + 12;
-          var foto = (it.catIdx !== null && it.catIdx !== undefined && MATERIAL_CATALOG[it.catIdx]) ? MATERIAL_CATALOG[it.catIdx][4] : null;
+          var foto = (it.catIdx !== null && it.catIdx !== undefined && catAtual()[it.catIdx]) ? catAtual()[it.catIdx][4] : null;
           if(foto){ try { doc.addImage(foto, 'JPEG', C.foto.x + 5, y + 2, 20, 20); } catch(err){} }
           doc.setFont('helvetica', 'normal'); doc.setFontSize(8);
           if(it.id !== '' && it.id !== null && it.id !== undefined) doc.text(pdfTxt(it.id), C.id.cx, ay, { align: 'center' });
@@ -2859,6 +2920,7 @@
     function applyFormDisabledState(){
       document.querySelectorAll('#cardForm input, #cardForm textarea, #cardForm select, #useCatalogStandardsBtn, #catalogAddExtraBtn, #catalogExtraList .cx-del').forEach(function(f){ f.disabled = readOnly || saveInFlight; });
       document.getElementById('catalogPdfBtn').hidden = !activeCardId;
+      document.querySelectorAll('.sol-tab').forEach(function(b){ b.disabled = readOnly || saveInFlight; });
       document.getElementById('catalogSearchInput').disabled = false;
       document.getElementById('saveFieldsBtn').hidden = readOnly;
       document.getElementById('saveFieldsBtn').disabled = saveInFlight;
@@ -3258,7 +3320,8 @@
         endereco: document.getElementById('f_endereco').value.trim(),
         observacoes: document.getElementById('f_obs').value.trim(),
         itens: collectCatalogItens(),
-        tipoProjeto: document.getElementById('catalogProjectType').value
+        tipoProjeto: catalogTipo === 'epi' ? '' : document.getElementById('catalogProjectType').value,
+        tipoSolicitacao: catalogTipo
       };
       if(catalogExtraIncomplete){
         showToast('Preencha descrição e quantidade dos itens fora da lista (ou remova a linha).', 'error');
@@ -3285,6 +3348,8 @@
     document.getElementById('catalogSearchInput').addEventListener('input', applyCatalogSearchFilter);
     document.getElementById('catalogProjectType').addEventListener('change', function(){ catalogDirty = true; updateStandardColumn(); });
     document.getElementById('useCatalogStandardsBtn').addEventListener('click', applyStandardQuantities);
+    document.getElementById('solTabMat').addEventListener('click', function(){ setCatalogTipo('materiais'); });
+    document.getElementById('solTabEpi').addEventListener('click', function(){ setCatalogTipo('epi'); });
     document.getElementById('catalogAddExtraBtn').addEventListener('click', function(){ addCatalogExtraRow(null, true); catalogDirty = true; });
     document.getElementById('catalogPdfBtn').addEventListener('click', gerarPdfSolicitacao);
     initCatalogFilters();
