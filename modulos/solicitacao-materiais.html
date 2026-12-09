@@ -479,6 +479,30 @@
   .catalog-wrap.is-epi .catalog-row{ padding:6px 4px; }
   .catalog-id{ display:inline-block; width:40px; flex:none; font-family: var(--mono, monospace); font-size:0.78rem; color: var(--ink-soft); }
 
+  /* ---------- botões de cliente (aba EPIs) ---------- */
+  .catalog-client-row{ display:none; align-items:center; gap:8px 10px; padding:8px; border-bottom:1px solid var(--border-soft); background: var(--surface-2); flex-wrap:wrap; }
+  .catalog-wrap.is-epi .catalog-client-row{ display:flex; }
+  .client-label{ font-size:0.7rem; font-weight:700; text-transform:uppercase; letter-spacing:0.4px; color: var(--ink-faint); }
+  .client-btns{ display:flex; gap:6px; flex-wrap:wrap; }
+  .client-btn{ font-size:0.82rem; font-weight:700; padding:6px 18px; border-radius:8px; background: var(--surface); border:1px solid var(--border); color: var(--ink-soft); cursor:pointer; }
+  .client-btn:hover{ border-color: var(--brand-2); color: var(--ink); }
+  .client-btn[aria-pressed="true"]{ background: var(--brand-deep); border-color: transparent; color:#fff; }
+  .client-btn:disabled{ cursor:not-allowed; opacity:0.55; }
+  .client-hint{ flex:1 1 100%; font-size:0.78rem; padding:7px 10px; border-radius:8px; background: rgba(46,160,67,0.14); color: var(--ink); }
+  .client-hint.client-hint-falta{ background: rgba(224,168,62,0.16); }
+  .catalog-row.kit-row{ box-shadow: inset 3px 0 0 var(--brand-2); }
+  /* lista completa do catálogo oculta por padrão: só o kit do cliente e os itens com quantidade aparecem */
+  .catalog-toggle-row{ display:flex; align-items:center; gap:10px; padding:8px; border-bottom:1px solid var(--border-soft); background: var(--surface-2); flex-wrap:wrap; }
+  .catalog-toggle-info{ font-size:0.74rem; color: var(--ink-faint); }
+  .catalog-wrap.is-collapsed .catalog-search, .catalog-wrap.is-collapsed .catalog-filters{ display:none; }
+  /* busca + botão "Só com quantidade" na mesma linha */
+  .catalog-search{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .catalog-search input{ flex:1 1 200px; width:auto; min-width:0; }
+  .catalog-only-btn{ flex:none; font-size:0.76rem; font-weight:700; padding:7px 14px; border-radius:999px; background: var(--surface); border:1px solid var(--border); color: var(--ink-soft); cursor:pointer; white-space:nowrap; }
+  .catalog-only-btn:hover{ border-color: var(--brand-2); color: var(--ink); }
+  .catalog-only-btn[aria-pressed="true"]{ background: var(--brand-deep); border-color: transparent; color:#fff; }
+  .kit-tag{ display:inline-block; margin-left:6px; padding:1px 7px; border-radius:999px; font-size:0.64rem; font-weight:700; text-transform:uppercase; letter-spacing:0.3px; background: rgba(224,168,62,0.2); color: var(--ink); vertical-align:middle; }
+
 
   .tec-box{ position:relative; }
   .tec-box input{ width:100%; box-sizing:border-box; }
@@ -684,8 +708,18 @@
                   </select>
                   <button type="button" class="btn btn-sm" id="useCatalogStandardsBtn">Usar quantidades padrão</button>
                 </div>
+                <div class="catalog-client-row" id="catalogClientRow" role="group" aria-label="Cliente da solicitação de EPI">
+                  <span class="client-label">Cliente</span>
+                  <div class="client-btns" id="clientBtns"></div>
+                  <div class="client-hint" id="clientHint" hidden></div>
+                </div>
+                <div class="catalog-toggle-row">
+                  <button type="button" class="btn btn-sm" id="catalogToggleBtn" aria-expanded="false" aria-controls="catalogListContainer">+ Mostrar lista completa</button>
+                  <span class="catalog-toggle-info" id="catalogToggleInfo">Para acrescentar algum item que não está na seleção.</span>
+                </div>
                 <div class="catalog-search">
                   <input type="text" id="catalogSearchInput" placeholder="Buscar item do catálogo..." autocomplete="off" aria-label="Buscar item do catálogo">
+                  <button type="button" class="catalog-only-btn" id="catalogOnlyFilledBtn" aria-pressed="false" title="Mostra só os itens da lista que têm quantidade preenchida (combina com a busca e com os filtros)">Só com quantidade (0)</button>
                 </div>
                 <div class="catalog-filters" id="catalogFilters"></div>
                 <div class="catalog-list-header" id="catalogListHeader">
@@ -2492,6 +2526,142 @@
        ATENÇÃO: os itens salvos guardam a posição (catIdx) nesta lista — só acrescente itens no fim. */
     var EPI_CATALOG = [["200", "DUCHA OFTALMOLOGICA (LAVA OLHOS)", "UN", "EPI", null], ["201", "COMPRESSA DE GASES", "UN", "EPI", null], ["600", "BOTA DE SEGURANÇA (35)", "UN", "EPI", null], ["601", "BOTA DE SEGURANÇA (38)", "UN", "EPI", null], ["602", "BOTA DE SEGURANÇA (39)", "UN", "EPI", null], ["603", "BOTA DE SEGURANÇA (40)", "UN", "EPI", null], ["604", "BOTA DE SEGURANÇA (41)", "UN", "EPI", null], ["605", "BOTA DE SEGURANÇA (42)", "UN", "EPI", null], ["606", "BOTA DE SEGURANÇA (43)", "UN", "EPI", null], ["607", "BOTA DE SEGURANÇA (37)", "UN", "EPI", null], ["608", "BOTA DE SEGURANÇA (44)", "UN", "EPI", null], ["609", "BOTA DE SEGURANÇA (45)", "UN", "EPI", null], ["610", "BOTA DE SEGURANÇA (46)", "UN", "EPI", null], ["611", "CALÇA AZUL PRODUÇÃO (G)", "UN", "Fardamento", null], ["612", "CALÇA AZUL PRODUÇÃO (GG)", "UN", "Fardamento", null], ["613", "CALÇA AZUL PRODUÇÃO (M)", "UN", "Fardamento", null], ["614", "CALÇA AZUL PRODUÇÃO (XG)", "UN", "Fardamento", null], ["615", "CALÇA PRODUÇÃO AZUL RF (G)", "UN", "Fardamento", null], ["616", "CAMISA POLO ADM (G)", "UN", "Fardamento", null], ["617", "CAMISA POLO ADM (GG)", "UN", "Fardamento", null], ["618", "CAMISA POLO ADM (M)", "UN", "Fardamento", null], ["619", "CAMISA POLO ADM (P)", "UN", "Fardamento", null], ["620", "CAMISA POLO ADM (XXG)", "UN", "Fardamento", null], ["621", "CAMISA PRODUÇÃO AZUL (G)", "UN", "Fardamento", null], ["622", "CAMISA PRODUÇÃO AZUL (GG)", "UN", "Fardamento", null], ["623", "CAMISA PRODUÇÃO AZUL (M)", "UN", "Fardamento", null], ["624", "CAMISA PRODUÇÃO AZUL (XG)", "UN", "Fardamento", null], ["625", "CAMISA PRODUÇÃO AZUL RF (G)", "UN", "Fardamento", null], ["626", "CAMISA POLO ADM (PP)", "UN", "Fardamento", null], ["627", "CAPACETE DE PROTEÇÃO ULTRASAFE", "UN", "EPI", null], ["628", "CAPACETE DE SEGURANÇA TIPO CASQUETE", "UN", "EPI", null], ["629", "CARTÃO SOLIDES", "UN", "Outros", null], ["630", "CARTUCHO QUIMICO 3M 6003/07047", "PAR", "Acessórios", null], ["631", "CARTUCHO QUIMICO BLS 202 P3", "UN", "Acessórios", null], ["632", "COLETE FEFLETIVO VICSA TAM G", "UN", "Outros", null], ["633", "Filme Protetor 6885 para Respiradores 3M™ Série 6800", "UN", "EPI", null], ["634", "FILTRO QUIMICO P/MAS 3M 5N11", "UN", "Acessórios", null], ["635", "FILTRO QUIMICO P/MAS BLS 301 P2", "PAR", "Acessórios", null], ["636", "KIT CARNEIRA COMPLETO", "UN", "Acessórios", null], ["637", "KIT PARA PRIMEIRO SOCORROS", "UN", "Outros", null], ["638", "LENTES DE VIDRO TRANSPARENTE", "UN", "Acessórios", null], ["639", "LUVA MULTITATO SUPERSAFATY (G)", "PAR", "EPI", null], ["641", "LUVA VAQUETA CANO CURTO", "PAR", "EPI", null], ["642", "LUVA VAQUETA CANO LONGO", "PAR", "EPI", null], ["643", "OCULOS DE PROTEÇÃO INCOLOR COM LATERAL", "UN", "EPI", null], ["644", "OCULOS DE SEGURANÇA FUMÊ KALIPSO", "UN", "EPI", null], ["645", "OCULOS INCOLOR KALIPSO", "UN", "EPI", null], ["646", "PANTUFAS DE PROTEÇÃO PARA OS PÉS", "UN", "Acessórios", null], ["647", "PERNEIRA DE COURO", "UN", "EPI", null], ["648", "PROTETOR AUDITIVO TIPO CONCHA ULTRASAFE", "UN", "EPI", null], ["649", "PROTETOR AURICULAR TIPO PLUG", "UN", "EPI", null], ["650", "PROTETOR SOLAR NUTRIEX  120 ml", "UN", "Outros", null], ["651", "PROTETOR SOLAR NUTRIEX 1L", "UN", "Outros", null], ["652", "RESPIRADOR FACIAL COMPLETO BLS HIGIENIZADO", "UN", "EPI", null], ["653", "RESPIRADOR FACIAL INTEIRA SERIE 6800 3M (HIGIENIZADA)", "UN", "EPI", null], ["654", "RESPIRADOR FACIAL INTEIRA SERIE 6800 3M (LACRADO)", "UN", "EPI", null], ["655", "RESPIRADOR PFF2", "UN", "EPI", null], ["656", "RETENTOR P/ MASCARA 3M", "UN", "Outros", null], ["657", "TIRANTE PARA RESPIRADOR FACIAL COMPLETO 3M", "UN", "Acessórios", null], ["658", "TOUCA BALACLAVA NINJA AZUL", "UN", "EPI", null], ["659", "TYVEK 100% DUPONT BRANCO TAM XG", "UN", "EPI", null], ["660", "TYVEK 100% STELFLEX BRANCO TAM XG", "UN", "EPI", null], ["661", "TYVEK 100% VITORIA MARTINS BRANCO TAM G", "UN", "EPI", null], ["662", "TYVEK 60%   VITORIA MARTINS AZUL TAM XG", "UN", "EPI", null], ["663", "TYVEK 60% DUPONT TAM XG/XXG", "UN", "EPI", null], ["664", "CARTUCHO QUIMICO P/ MASCARA HONEYWELL (PAR)", "PAR", "EPI", null], ["665", "FILTRO QUIMICO P/MAS HONEYWELL  (PAR)", "PAR", "EPI", null], ["666", "RETENTOR P/ MASCARA HONEYWELL", "PAR", "EPI", null], ["667", "RESPIRADOR FACIAL INTEIRA HONEYWELL  (HIGIENIZADA)", "UN", "EPI", null], ["668", "CAMISA PRODUÇÃO AZUL RF (GG)", "UN", "Fardamento", null], ["669", "CALÇA PRODUÇÃO AZUL RF (GG)", "UN", "Fardamento", null], ["670", "CALÇA PRODUÇÃO AZUL RF (M)", "UN", "Fardamento", null], ["672", "CAMISA PRODUÇÃO AZUL (XXG)", "UN", "Fardamento", null], ["673", "CALÇA AZUL PRODUÇÃO (XXG)", "UN", "Fardamento", null], ["674", "JOELHEIRA", "UN", "EPI", null], ["678", "ROUPA TÉRMICA (CONJUNTO)", "UN", "EPI", null], ["681", "CAMISA PRODUÇÃO AZUL RF (M)", "UN", "Fardamento", null], ["690", "LUVA ANTICORTE  5D PU3 CA 48856", "UN", "EPI", null], ["694", "CASACO FRIO (G)", "UN", "Fardamento", null], ["711", "LUVAS CIRURGICAS 100 UND", "CX", "EPI", null], ["713", "LUVA DE SEGURANÇA IMPACT PLUS CA 45752", "UN", "EPI", null], ["717", "COPA NASAL 3M", "UN", "EPI", null], ["718", "TELA  VIVEIRO", "UN", "EPI", null], ["725", "CARTUCHO 3M - 60926", "UN", "EPI", null], ["801", "CALÇA PRODUÇÃO AZUL RF (XG)", "UN", "Fardamento", null], ["811", "CAMISA PRODUÇÃO AZUL RF (XG)", "UN", "Fardamento", null], ["902", "CAMISA BABY LOOK (PP)", "UN", "Fardamento", null], ["903", "CAMISA BABY LOOK (P)", "UN", "Fardamento", null], ["904", "CAMISA BABY LOOK (M)", "UN", "Fardamento", null], ["905", "CAMISA POLO ADM (XG)", "UN", "Fardamento", null]];
     var EPI_CATEGORIES = ["EPI", "Fardamento", "Acessórios", "Outros"];
+
+    /* Kits de EPI por cliente (botões "Cliente" da aba EPIs). Cada item é achado pelo ID do catálogo acima,
+       então reordenar o catálogo não quebra o kit. Com "qtd", a quantidade já vem preenchida ao escolher o
+       cliente (EPI obrigatório); sem "qtd", o item só fica disponível no kit e quem pede informa a quantidade.
+       O cliente escolhido é gravado em card.tipoProjeto: 'GE', 'NORDEX', 'SIEMENS' ou 'OUTROS'. */
+    var EPI_KIT_PADRAO = [
+      { id: '641' },   // LUVA VAQUETA CANO CURTO
+      { id: '667' },   // RESPIRADOR FACIAL INTEIRA HONEYWELL (HIGIENIZADA)
+      { id: '665' },   // FILTRO QUIMICO P/MAS HONEYWELL (PAR)
+      { id: '664' },   // CARTUCHO QUIMICO P/ MASCARA HONEYWELL (PAR)
+      { id: '666' }    // RETENTOR P/ MASCARA HONEYWELL
+    ];
+    var EPI_CLIENTES = [
+      { chave: 'GE', nome: 'GE', obrigatorio: true, itens: [
+        { id: '725', qtd: 1 },   // CARTUCHO 3M - 60926
+        { id: '652', qtd: 1 },   // RESPIRADOR FACIAL COMPLETO BLS HIGIENIZADO
+        { id: '713', qtd: 1 }    // LUVA DE SEGURANÇA IMPACT PLUS CA 45752
+      ] },
+      { chave: 'NORDEX', nome: 'Nordex', itens: EPI_KIT_PADRAO },
+      { chave: 'SIEMENS', nome: 'Siemens', itens: EPI_KIT_PADRAO },
+      { chave: 'OUTROS', nome: 'Outros', itens: EPI_KIT_PADRAO }
+    ];
+    var clienteEpi = '';            // chave do cliente escolhido ('' = nenhum)
+    var clienteKitAplicado = [];    // [[idx, qtd], ...] preenchidos pelo kit e ainda não mexidos
+    function defCliente(chave){
+      for(var i = 0; i < EPI_CLIENTES.length; i++){ if(EPI_CLIENTES[i].chave === chave) return EPI_CLIENTES[i]; }
+      return null;
+    }
+    function idxEpiPorId(id){
+      for(var i = 0; i < EPI_CATALOG.length; i++){ if(String(EPI_CATALOG[i][0]) === String(id)) return i; }
+      return -1;
+    }
+    function montarBotoesCliente(){
+      var box = document.getElementById('clientBtns');
+      if(!box) return;
+      box.innerHTML = '';
+      EPI_CLIENTES.forEach(function(c){
+        var b = document.createElement('button');
+        b.type = 'button'; b.className = 'client-btn'; b.textContent = c.nome;
+        b.setAttribute('data-cliente', c.chave); b.setAttribute('aria-pressed', 'false');
+        b.addEventListener('click', function(){ escolherClienteEpi(c.chave); });
+        box.appendChild(b);
+      });
+    }
+    // Marca o botão do cliente, as linhas do kit (data-kit) e, no kit obrigatório, a etiqueta "obrigatório".
+    function aplicarMarcasCliente(){
+      var def = defCliente(clienteEpi);
+      document.querySelectorAll('#clientBtns .client-btn').forEach(function(b){
+        b.setAttribute('aria-pressed', String(!!def && b.getAttribute('data-cliente') === def.chave));
+      });
+      document.querySelectorAll('#catalogListContainer .catalog-row').forEach(function(r){
+        r.classList.remove('kit-row'); r.removeAttribute('data-kit');
+        var t = r.querySelector('.kit-tag'); if(t) t.parentNode.removeChild(t);
+      });
+      if(!def) return;
+      def.itens.forEach(function(it){
+        var idx = idxEpiPorId(it.id), r = idx > -1 ? rowEpi(idx) : null;
+        if(!r) return;
+        r.classList.add('kit-row'); r.setAttribute('data-kit', '1');
+        if(def.obrigatorio){
+          var tag = document.createElement('span'); tag.className = 'kit-tag'; tag.textContent = 'obrigatório';
+          r.querySelector('.catalog-desc').appendChild(tag);
+        }
+      });
+    }
+    function mostrarHintCliente(def, feitos, faltas){
+      var el = document.getElementById('clientHint');
+      if(!def){ el.hidden = true; return; }
+      var txt = feitos.length
+        ? 'Kit ' + def.nome + (def.obrigatorio ? ' (EPIs obrigatórios)' : '') + ' preenchido: ' + feitos.join('; ') + '.'
+        : 'Kit ' + def.nome + ': itens disponíveis para este cliente.';
+      txt += ' Clique em "Mostrar lista completa" para conferir, informar quantidades ou acrescentar outro item.';
+      if(faltas.length) txt += ' Não está na lista de EPIs: ' + faltas.join(', ') + '.';
+      el.textContent = txt;
+      el.classList.toggle('client-hint-falta', faltas.length > 0);
+      el.hidden = false;
+    }
+    function escolherClienteEpi(chave){
+      if(catalogTipo !== 'epi' || readOnly || saveInFlight) return;
+      var novo = (chave === clienteEpi) ? '' : chave;      // clicar de novo no cliente escolhido desmarca
+      clienteKitAplicado.forEach(function(p){              // tira as quantidades do kit anterior que ninguém mexeu
+        var r = rowEpi(p[0]); if(!r) return;
+        var inp = r.querySelector('.catalog-qty');
+        if(parseFloat(inp.value) === p[1]){ inp.value = ''; r.classList.remove('has-qty'); }
+      });
+      clienteKitAplicado = [];
+      clienteEpi = novo;
+      var def = defCliente(novo), feitos = [], faltas = [];
+      if(def){
+        def.itens.forEach(function(it){
+          var idx = idxEpiPorId(it.id), r = idx > -1 ? rowEpi(idx) : null;
+          if(!r){ faltas.push('ID ' + it.id); return; }
+          if(!it.qtd) return;
+          var inp = r.querySelector('.catalog-qty');
+          if((parseFloat(inp.value) || 0) < it.qtd){ inp.value = it.qtd; r.classList.add('has-qty'); clienteKitAplicado.push([idx, it.qtd]); }
+          feitos.push(it.qtd + ' × ' + EPI_CATALOG[idx][1]);
+        });
+      }
+      catalogDirty = true;
+      updateCatalogSelectedCount();
+      initCatalogFilters();                                // recria os filtros (com ou sem o chip "Kit ...")
+      catalogActiveCategory = def ? '__kit__' : 'all';
+      document.querySelectorAll('#catalogFilters .catalog-filter-chip').forEach(function(c){
+        c.classList.toggle('active', c.getAttribute('data-cat') === catalogActiveCategory);
+      });
+      aplicarMarcasCliente();
+      applyCatalogSearchFilter();
+      mostrarHintCliente(def, feitos, faltas);
+    }
+
+    /* Lista oculta por padrão (Materiais e EPIs): nenhuma linha aparece, mas o que tem quantidade continua na
+       solicitação (salvar e PDF leem todas as linhas). "Mostrar lista completa" abre busca, filtros e o catálogo;
+       com cliente escolhido ela abre na visão "Kit ... + selecionados". */
+    var catalogListaAberta = false;
+    var catalogSoPreenchidos = false;   // filtro "Só com quantidade": vale junto com a categoria e a busca
+    function aplicarEstadoLista(){
+      document.getElementById('catalogWrap').classList.toggle('is-collapsed', !catalogListaAberta);
+      var btn = document.getElementById('catalogToggleBtn');
+      btn.setAttribute('aria-expanded', String(catalogListaAberta));
+      btn.textContent = catalogListaAberta ? '− Ocultar lista' : '+ Mostrar lista completa';
+      document.getElementById('catalogToggleInfo').textContent = catalogListaAberta
+        ? 'Digite na busca ou use os filtros para achar o item.'
+        : 'Os itens já selecionados continuam na solicitação mesmo com a lista oculta.';
+      applyCatalogSearchFilter();
+    }
+    function alternarListaCatalogo(){
+      catalogListaAberta = !catalogListaAberta;
+      if(catalogListaAberta){            // ao abrir: visão do kit se há cliente escolhido; senão, "Todos"
+        catalogActiveCategory = (catalogTipo === 'epi' && defCliente(clienteEpi)) ? '__kit__' : 'all';
+        document.querySelectorAll('#catalogFilters .catalog-filter-chip').forEach(function(c){
+          c.classList.toggle('active', c.getAttribute('data-cat') === catalogActiveCategory);
+        });
+      }
+      aplicarEstadoLista();
+    }
+
     var catalogTipo = 'materiais';   // 'materiais' (supervisão) ou 'epi' (EHS)
     var catalogTipoNovo = (function(){ try { return localStorage.getItem('sol_tipo') === 'epi' ? 'epi' : 'materiais'; } catch(e){ return 'materiais'; } })();
     function catAtual(){ return catalogTipo === 'epi' ? EPI_CATALOG : MATERIAL_CATALOG; }
@@ -2502,6 +2672,10 @@
     function renderMaterialCatalog(card, tipo){
       catalogTipo = tipo || (card ? (card.tipoSolicitacao === 'epi' ? 'epi' : 'materiais') : catalogTipoNovo);
       aplicarTipoNaTela();
+      // cliente do card (só existe em solicitação de EPI já salva); o kit só é preenchido ao clicar no botão
+      clienteEpi = (catalogTipo === 'epi' && card && card.tipoSolicitacao === 'epi' && defCliente(card.tipoProjeto)) ? card.tipoProjeto : '';
+      clienteKitAplicado = [];
+      document.getElementById('clientHint').hidden = true;
       initCatalogFilters();
       var container = document.getElementById('catalogListContainer');
       container.innerHTML = '';
@@ -2572,7 +2746,8 @@
       emptyMsg.textContent = 'Nenhum item encontrado.';
       container.appendChild(emptyMsg);
       updateCatalogSelectedCount();
-      applyCatalogSearchFilter();
+      aplicarMarcasCliente();
+      aplicarEstadoLista();
       updateStandardColumn();
     }
 
@@ -2677,6 +2852,7 @@
       });
       catalogDirty = true;
       updateCatalogSelectedCount();
+      applyCatalogSearchFilter();   // atualiza a lista se o filtro "Só com quantidade" estiver ativo
       aviso.textContent = (feitos.length ? 'Kit preenchido: ' + feitos.join(', ') + '. ' : '') +
         (faltas.length ? 'Falta escolher à mão (' + faltas.join('; ') + '). ' : '') + 'Confira e ajuste se precisar.';
       aviso.classList.toggle('tec-kit-falta', faltas.length > 0);
@@ -2784,6 +2960,7 @@
       });
       catalogDirty = true;
       updateCatalogSelectedCount();
+      applyCatalogSearchFilter();   // atualiza a lista se o filtro "Só com quantidade" estiver ativo
       showToast(toFill.length + ' quantidade(s) padrão aplicada(s) para ' + projectType + '. Confira e clique em Salvar.');
     }
 
@@ -2792,6 +2969,16 @@
       document.querySelectorAll('#catalogListContainer .catalog-qty, #catalogExtraList .cx-qty').forEach(function(inp){ if(parseFloat(inp.value) > 0) n++; });
       var el = document.getElementById('catalogSelectedCount');
       if(el){ el.textContent = n ? ('· ' + n + ' selecionado' + (n > 1 ? 's' : '')) : ''; }
+      atualizarBotaoPreenchidos();
+    }
+    // Botão "Só com quantidade (N)": conta só as linhas da lista (os itens fora da lista ficam na seção própria).
+    function atualizarBotaoPreenchidos(){
+      var btn = document.getElementById('catalogOnlyFilledBtn');
+      if(!btn) return;
+      var n = 0;
+      document.querySelectorAll('#catalogListContainer .catalog-qty').forEach(function(inp){ if(parseFloat(inp.value) > 0) n++; });
+      btn.textContent = 'Só com quantidade (' + n + ')';
+      btn.setAttribute('aria-pressed', String(catalogSoPreenchidos));
     }
 
     function applyCatalogSearchFilter(){
@@ -2812,26 +2999,48 @@
         }
         if(!el.classList.contains('catalog-row')) return;
         var hay = el.getAttribute('data-search') || '';
-        var catMatch = (catalogActiveCategory === 'all') || (el.getAttribute('data-category') === catalogActiveCategory);
-        var visible = catMatch && (!q || hay.indexOf(q) !== -1);
+        var visible;
+        if(!catalogListaAberta){
+          visible = false;   // lista oculta: nenhuma linha aparece, nem as que já têm quantidade (continuam na solicitação)
+        } else {
+          var qtyInp = el.querySelector('.catalog-qty');
+          var preenchido = !!qtyInp && parseFloat(qtyInp.value) > 0;
+          var catMatch;
+          if(catalogActiveCategory === 'all'){ catMatch = true; }
+          else if(catalogActiveCategory === '__kit__'){
+            // visão do kit: itens do cliente + o que já foi selecionado, para nada ficar escondido
+            catMatch = el.getAttribute('data-kit') === '1' || preenchido;
+          } else { catMatch = el.getAttribute('data-category') === catalogActiveCategory; }
+          // categoria, busca e "Só com quantidade" valem ao mesmo tempo
+          visible = catMatch && (!q || hay.indexOf(q) !== -1) && (!catalogSoPreenchidos || preenchido);
+        }
         el.classList.toggle('hidden-by-filter', !visible);
         if(visible){ labelHasVisible = true; anyVisible = true; }
       });
       if(pendingLabel){ pendingLabel.style.display = labelHasVisible ? '' : 'none'; }
       var emptyMsg = document.getElementById('catalogEmptyMsg');
-      if(emptyMsg){ emptyMsg.hidden = anyVisible; }
+      if(emptyMsg){
+        emptyMsg.hidden = anyVisible;
+        emptyMsg.textContent = catalogListaAberta ? ((catalogSoPreenchidos && !q) ? 'Nenhum item com quantidade preenchida' + (catalogActiveCategory === 'all' ? '.' : ' neste filtro.') : 'Nenhum item encontrado.')
+          : (catalogTipo === 'epi' ? (defCliente(clienteEpi) ? 'Lista oculta. Clique em "Mostrar lista completa" para ver e alterar os itens.'
+                                                                : 'Lista oculta. Escolha o cliente acima ou clique em "Mostrar lista completa" para ver e alterar os itens.')
+                                   : 'Lista oculta. Use as quantidades padrão acima ou clique em "Mostrar lista completa" para ver e alterar os itens.');
+      }
+      var cabec = document.getElementById('catalogListHeader');
+      if(cabec){ cabec.hidden = !catalogListaAberta; }
     }
 
     function initCatalogFilters(){
       var container = document.getElementById('catalogFilters');
       if(!container) return;
-      var cats = ['all'].concat(catCats());
+      var defKit = catalogTipo === 'epi' ? defCliente(clienteEpi) : null;
+      var cats = (defKit ? ['__kit__'] : []).concat(['all'], catCats());
       container.innerHTML = '';
       cats.forEach(function(cat){
         var chip = document.createElement('button');
         chip.type = 'button';
         chip.className = 'catalog-filter-chip' + (cat === 'all' ? ' active' : '');
-        chip.textContent = cat === 'all' ? 'Todos' : cat;
+        chip.textContent = cat === '__kit__' ? 'Kit ' + defKit.nome + ' + selecionados' : (cat === 'all' ? 'Todos' : cat);
         chip.setAttribute('data-cat', cat);
         chip.addEventListener('click', function(){
           catalogActiveCategory = cat;
@@ -3018,6 +3227,8 @@
     function openCardModal(cardIdOrNull, defaultColumnId, opts){
       opts = opts || {};
       activeCardId = cardIdOrNull;
+      catalogListaAberta = false;   // toda abertura do modal começa com a lista completa oculta
+      catalogSoPreenchidos = false; // e sem o filtro "Só com quantidade"
       var modal = document.getElementById('cardModal');
       var form = document.getElementById('cardForm');
       form.reset();
@@ -3097,7 +3308,7 @@
     }
 
     function applyFormDisabledState(){
-      document.querySelectorAll('#cardForm input, #cardForm textarea, #cardForm select, #useCatalogStandardsBtn, #catalogAddExtraBtn, #catalogExtraList .cx-del').forEach(function(f){ f.disabled = readOnly || saveInFlight; });
+      document.querySelectorAll('#cardForm input, #cardForm textarea, #cardForm select, #useCatalogStandardsBtn, #catalogAddExtraBtn, #catalogExtraList .cx-del, #clientBtns .client-btn').forEach(function(f){ f.disabled = readOnly || saveInFlight; });
       document.getElementById('catalogPdfBtn').hidden = !activeCardId;
       document.querySelectorAll('.sol-tab').forEach(function(b){ b.disabled = readOnly || saveInFlight; });
       document.getElementById('catalogSearchInput').disabled = false;
@@ -3499,7 +3710,7 @@
         endereco: document.getElementById('f_endereco').value.trim(),
         observacoes: document.getElementById('f_obs').value.trim(),
         itens: collectCatalogItens(),
-        tipoProjeto: catalogTipo === 'epi' ? '' : document.getElementById('catalogProjectType').value,
+        tipoProjeto: catalogTipo === 'epi' ? clienteEpi : document.getElementById('catalogProjectType').value,
         tipoSolicitacao: catalogTipo
       };
       var tec = catalogTipo === 'epi' ? lerTecnico() : { matricula: '', nome: '' };
@@ -3539,6 +3750,13 @@
     document.getElementById('solTabEpi').addEventListener('click', function(){ setCatalogTipo('epi'); });
     document.getElementById('catalogAddExtraBtn').addEventListener('click', function(){ addCatalogExtraRow(null, true); catalogDirty = true; });
     document.getElementById('catalogPdfBtn').addEventListener('click', gerarPdfSolicitacao);
+    montarBotoesCliente();
+    document.getElementById('catalogToggleBtn').addEventListener('click', alternarListaCatalogo);
+    document.getElementById('catalogOnlyFilledBtn').addEventListener('click', function(){
+      catalogSoPreenchidos = !catalogSoPreenchidos;
+      atualizarBotaoPreenchidos();
+      applyCatalogSearchFilter();
+    });
     initCatalogFilters();
 
     document.getElementById('commentBtn').addEventListener('click', function(){
