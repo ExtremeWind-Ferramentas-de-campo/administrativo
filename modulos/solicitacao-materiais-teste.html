@@ -436,7 +436,7 @@
   .catalog-empty{ color: var(--ink-faint); font-size:0.8rem; padding:12px; text-align:center; }
   .catalog-filters{ display:flex; flex-wrap:wrap; gap:6px; padding:8px; border-bottom:1px solid var(--border-soft); background: var(--surface-2); }
   .catalog-list-header{ display:flex; align-items:center; gap:8px; padding:7px 10px; font-size:0.64rem; font-weight:700; text-transform:uppercase; letter-spacing:0.4px; color:var(--ink-faint); border-bottom:1px solid var(--border-soft); background: var(--surface-2); }
-  .catalog-header-spacer{ width:32px; flex:none; }
+  .catalog-header-spacer{ width:56px; flex:none; }
   .catalog-header-desc{ flex:1 1 auto; }
   .catalog-header-um{ width:28px; flex:none; text-align:center; }
   .catalog-header-std{ width:42px; flex:none; text-align:right; cursor:help; }
@@ -449,9 +449,22 @@
   .catalog-project-row select{ background: var(--surface); border:1px solid var(--border); color: var(--ink); border-radius:8px; padding:7px 10px; font-size:0.82rem; flex:1 1 180px; }
   .catalog-std{ width:42px; flex:none; text-align:right; font-family:'IBM Plex Mono', monospace; font-size:0.76rem; color: var(--ink-faint); }
   .catalog-std.has-std{ color: var(--brand); font-weight:600; }
-  .catalog-thumb{ width:32px; height:32px; border-radius:6px; object-fit:cover; flex:none; background:#fff; border:1px solid var(--border-soft); }
-  .catalog-thumb-placeholder{ width:32px; height:32px; border-radius:6px; flex:none; background: var(--surface-3); border:1px solid var(--border-soft); display:flex; align-items:center; justify-content:center; color: var(--ink-faint); }
+  .catalog-thumb{ width:56px; height:56px; border-radius:8px; object-fit:cover; flex:none; background:#fff; border:1px solid var(--border-soft); }
+  .catalog-thumb-placeholder{ width:56px; height:56px; border-radius:8px; flex:none; background: var(--surface-3); border:1px solid var(--border-soft); display:flex; align-items:center; justify-content:center; color: var(--ink-faint); }
 
+
+  .catalog-list{ max-height:420px; }
+  .catalog-extra{ border-top:1px solid var(--border-soft); background: var(--surface-2); padding:8px; }
+  .catalog-extra-title{ font-size:0.7rem; color: var(--ink-faint); text-transform:uppercase; letter-spacing:0.4px; margin:2px 0 6px; }
+  .catalog-extra-row{ display:flex; align-items:center; gap:6px; margin-bottom:6px; }
+  .catalog-extra-row input{ background: var(--surface); border:1px solid var(--border); color: var(--ink); border-radius:6px; padding:6px 8px; font-size:0.82rem; min-width:0; }
+  .catalog-extra-row .cx-desc{ flex:1 1 auto; }
+  .catalog-extra-row .cx-um{ width:64px; flex:none; text-align:center; }
+  .catalog-extra-row .cx-qty{ width:72px; flex:none; text-align:right; }
+  .catalog-extra-row .cx-del{ flex:none; width:30px; height:30px; border-radius:6px; border:1px solid var(--border); background: var(--surface); color: var(--ink-soft); cursor:pointer; font-size:1rem; line-height:1; }
+  .catalog-extra-row .cx-del:hover{ color:#ff7b7b; border-color:#ff7b7b; }
+  .catalog-extra-empty{ font-size:0.76rem; color: var(--ink-faint); margin-bottom:6px; }
+  .form-actions-row{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
   .visually-hidden{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
 
   @media (prefers-reduced-motion: reduce){
@@ -639,9 +652,15 @@
                   <span class="catalog-header-std" id="catalogHeaderStd" title="Quantidade padrão para o tipo de projeto/equipe selecionado acima">Padrão</span>
                   <span class="catalog-header-qty">Qtd.</span>
                 </div>
+                <datalist id="catalogUmList"><option value="UN"><option value="KG"><option value="M"><option value="L"><option value="PAR"><option value="CX"><option value="RL"><option value="PC"></datalist>
                 <div class="catalog-list" id="catalogListContainer"></div>
+                <div class="catalog-extra">
+                  <div class="catalog-extra-title">Itens que não estão na lista</div>
+                  <div id="catalogExtraList"></div>
+                  <button type="button" class="btn btn-sm" id="catalogAddExtraBtn">+ Adicionar item que não está na lista</button>
+                </div>
               </div>
-              <span class="attach-hint">Escolha o tipo de projeto e clique em "Usar quantidades padrão", ou preencha a quantidade de cada item. Não é preciso anexar a planilha FM-14-CO.</span>
+              <span class="attach-hint">Escolha o tipo de projeto e clique em "Usar quantidades padrão", ou preencha a quantidade de cada item. Se faltar algum material, use "+ Adicionar item que não está na lista". Depois de salvar, "Baixar PDF" gera a solicitação no formato que o almoxarifado importa no sistema de movimentação.</span>
             </div>
             <div class="field full">
               <label>Anexar arquivo <span class="count mono" id="attachCount" style="text-transform:none; letter-spacing:0; font-weight:400;"></span></label>
@@ -669,7 +688,10 @@
               </div>
             </div>
           </div>
-          <button type="submit" class="btn btn-primary" id="saveFieldsBtn">Salvar alterações</button>
+          <div class="form-actions-row">
+            <button type="submit" class="btn btn-primary" id="saveFieldsBtn">Salvar alterações</button>
+            <button type="button" class="btn" id="catalogPdfBtn">Baixar PDF</button>
+          </div>
         </form>
 
         <div id="existingCardSections" hidden>
@@ -2430,9 +2452,15 @@
         });
       }
       var current = {};
+      var extraList = document.getElementById('catalogExtraList');
+      extraList.innerHTML = '';
       if(card && Array.isArray(card.itens)){
-        card.itens.forEach(function(it){ current[it.catIdx] = it.quantidade; });
+        card.itens.forEach(function(it){
+          if(it.catIdx === null || it.catIdx === undefined || it.avulso){ addCatalogExtraRow(it); }
+          else { current[it.catIdx] = it.quantidade; }
+        });
       }
+      updateCatalogExtraEmpty();
       var byCat = {};
       MATERIAL_CATALOG.forEach(function(row, idx){
         var cat = row[3];
@@ -2527,7 +2555,7 @@
 
     function updateCatalogSelectedCount(){
       var n = 0;
-      document.querySelectorAll('#catalogListContainer .catalog-qty').forEach(function(inp){ if(parseFloat(inp.value) > 0) n++; });
+      document.querySelectorAll('#catalogListContainer .catalog-qty, #catalogExtraList .cx-qty').forEach(function(inp){ if(parseFloat(inp.value) > 0) n++; });
       var el = document.getElementById('catalogSelectedCount');
       if(el){ el.textContent = n ? ('· ' + n + ' selecionado' + (n > 1 ? 's' : '')) : ''; }
     }
@@ -2592,7 +2620,163 @@
         if(!row) return;
         itens.push({ catIdx: idx, id: row[0], descricao: row[1], um: row[2], categoria: row[3], quantidade: val });
       });
+      catalogExtraIncomplete = false;
+      document.querySelectorAll('#catalogExtraList .catalog-extra-row').forEach(function(r){
+        var d = r.querySelector('.cx-desc').value.trim();
+        var u = r.querySelector('.cx-um').value.trim().toUpperCase();
+        var q = parseFloat(r.querySelector('.cx-qty').value);
+        if(!d && !(q > 0)) return;              // linha vazia: ignora
+        if(!d || !(q > 0)){ catalogExtraIncomplete = true; return; }
+        itens.push({ catIdx: null, id: '', descricao: d, um: u || 'UN', categoria: 'Fora da lista', quantidade: q, avulso: true });
+      });
       return itens;
+    }
+
+    var catalogExtraIncomplete = false;
+
+    function updateCatalogExtraEmpty(){
+      var list = document.getElementById('catalogExtraList');
+      var empty = list.querySelector('.catalog-extra-empty');
+      var hasRows = !!list.querySelector('.catalog-extra-row');
+      if(!hasRows && !empty){
+        empty = document.createElement('div');
+        empty.className = 'catalog-extra-empty';
+        empty.textContent = 'Nenhum item adicionado.';
+        list.appendChild(empty);
+      } else if(hasRows && empty){ empty.remove(); }
+    }
+
+    function addCatalogExtraRow(it, focar){
+      var list = document.getElementById('catalogExtraList');
+      var dis = (readOnly || saveInFlight) ? ' disabled' : '';
+      var r = document.createElement('div');
+      r.className = 'catalog-extra-row';
+      r.innerHTML =
+        '<input type="text" class="cx-desc" placeholder="Descrição do material" aria-label="Descrição do material"' + dis + ' />' +
+        '<input type="text" class="cx-um" placeholder="UM" aria-label="Unidade de medida" list="catalogUmList"' + dis + ' />' +
+        '<input type="number" min="0" step="any" inputmode="decimal" class="cx-qty" placeholder="Qtd." aria-label="Quantidade"' + dis + ' />' +
+        '<button type="button" class="cx-del" title="Remover linha" aria-label="Remover linha"' + dis + '>&times;</button>';
+      if(it){
+        r.querySelector('.cx-desc').value = it.descricao || '';
+        r.querySelector('.cx-um').value = it.um || '';
+        r.querySelector('.cx-qty').value = (it.quantidade !== undefined && it.quantidade !== null) ? it.quantidade : '';
+      }
+      r.querySelectorAll('input').forEach(function(inp){
+        inp.addEventListener('input', function(){ catalogDirty = true; updateCatalogSelectedCount(); });
+      });
+      r.querySelector('.cx-del').addEventListener('click', function(){
+        r.remove(); catalogDirty = true; updateCatalogSelectedCount(); updateCatalogExtraEmpty();
+      });
+      list.appendChild(r);
+      updateCatalogExtraEmpty();
+      if(focar){ r.querySelector('.cx-desc').focus(); }
+    }
+
+    /* ---------- PDF da solicitação ----------
+       Mesmo layout de colunas do formulário FM-14-CO (REQUISIÇÃO, DATA DA SOLICITAÇÃO, NOME DO SOLICITANTE, PROJETO,
+       tabela ID / DESCRIÇÃO / UM / QUANTIDADE SOLICITADA e OBSERVAÇÕES no fim), para o app de Movimentação de Materiais
+       ler o arquivo em "Saída de material > Solicitação recebida". Os textos de cada coluna ficam centralizados sob o
+       cabeçalho porque o leitor do app associa cada texto à coluna de centro mais próximo. Não repetir o cabeçalho da
+       tabela nas páginas seguintes. */
+    var jsPdfPromise = null;
+    function carregarJsPdf(){
+      if(window.jspdf && window.jspdf.jsPDF) return Promise.resolve();
+      if(jsPdfPromise) return jsPdfPromise;
+      jsPdfPromise = new Promise(function(resolve, reject){
+        var s = document.createElement('script');
+        s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+        s.onload = function(){ resolve(); };
+        s.onerror = function(){ jsPdfPromise = null; reject(new Error('Não foi possível carregar o gerador de PDF.')); };
+        document.head.appendChild(s);
+      });
+      return jsPdfPromise;
+    }
+    function pdfTxt(s){ return String(s === null || s === undefined ? '' : s).replace(/[^\x00-\xFF\u2013\u2014\u20AC]/g, '').replace(/\s+/g, ' ').trim(); }
+    function pdfQtd(q){ var n = Number(q); return isFinite(n) ? String(Math.round(n * 1000) / 1000).replace('.', ',') : String(q); }
+
+    function gerarPdfSolicitacao(){
+      if(!activeCardId){ showToast('Salve a solicitação antes de gerar o PDF.', 'error'); return; }
+      var card = findCard(boardState, activeCardId);
+      if(!card){ showToast('Solicitação não encontrada.', 'error'); return; }
+      var itens = collectCatalogItens();
+      if(catalogExtraIncomplete){ showToast('Preencha descrição e quantidade dos itens fora da lista (ou remova a linha).', 'error'); return; }
+      if(!itens.length){ showToast('Nenhum item com quantidade para o PDF.', 'error'); return; }
+      if(catalogDirty){ showToast('Há alterações não salvas: o PDF sai com o que está na tela. Lembre de salvar.'); }
+      var btn = document.getElementById('catalogPdfBtn');
+      btn.disabled = true;
+      carregarJsPdf().then(function(){
+        var doc = new window.jspdf.jsPDF({ unit: 'pt', format: 'a4' });
+        var W = 595, H = 842, M = 36;
+        var projeto = document.getElementById('f_projeto').value.trim();
+        var info = [
+          ['DATA DA SOLICITAÇÃO:', formatDateBR((card.createdAt || nowISO()).slice(0, 10))],
+          ['NOME DO SOLICITANTE:', document.getElementById('f_solicitante').value.trim()],
+          ['PROJETO:', projeto],
+          ['DATA DE NECESSIDADE:', document.getElementById('f_data').value ? formatDateBR(document.getElementById('f_data').value) : ''],
+          ['TIPO DE PROJETO / EQUIPE:', document.getElementById('catalogProjectType').value],
+          ['ENDEREÇO DE ENTREGA:', document.getElementById('f_endereco').value.trim()]
+        ];
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(15);
+        doc.text(pdfTxt('SOLICITAÇÃO DE MATERIAIS'), M, 50);
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+        doc.text('Extreme Wind - Almoxarifado', M, 64);
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(9);
+        doc.text(pdfTxt('REQUISIÇÃO'), 520, 44, { align: 'center' });
+        doc.setFontSize(12);
+        doc.text(pdfTxt(card.code || ''), 520, 60, { align: 'center' });
+        doc.setDrawColor(180); doc.line(M, 74, W - M, 74);
+        var y = 92;
+        info.forEach(function(p){
+          doc.setFont('helvetica', 'bold'); doc.setFontSize(9);
+          doc.text(pdfTxt(p[0]), M, y);
+          var v = pdfTxt(p[1]);
+          if(v){
+            doc.setFont('helvetica', 'normal');
+            doc.text(doc.splitTextToSize(v, W - M - 170)[0], 170, y);
+          }
+          y += 15;
+        });
+        // colunas: [chave, título, x inicial, largura]
+        var cols = [['foto','FOTO',M,30],['id','ID',M+30,36],['desc','DESCRIÇÃO',M+66,250],['um','UM',M+316,34],['qtd','QUANTIDADE SOLICITADA',M+350,104],['cat','CATEGORIA',M+454,W-M-(M+454)]];
+        var C = {}; cols.forEach(function(c){ C[c[0]] = { x: c[2], w: c[3], cx: c[2] + c[3] / 2 }; });
+        y += 10;
+        doc.setFillColor(230, 236, 242); doc.rect(M, y - 12, W - 2 * M, 18, 'F');
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5);
+        cols.forEach(function(c){ doc.text(pdfTxt(c[1]), C[c[0]].cx, y, { align: 'center' }); });
+        y += 10;
+        var rowH = 24;
+        itens.forEach(function(it, i){
+          if(y + rowH > H - 60){ doc.addPage(); y = 44; }
+          if(i % 2 === 1){ doc.setFillColor(246, 248, 250); doc.rect(M, y, W - 2 * M, rowH, 'F'); }
+          var ay = y + 12;
+          var foto = (it.catIdx !== null && it.catIdx !== undefined && MATERIAL_CATALOG[it.catIdx]) ? MATERIAL_CATALOG[it.catIdx][4] : null;
+          if(foto){ try { doc.addImage(foto, 'JPEG', C.foto.x + 5, y + 2, 20, 20); } catch(err){} }
+          doc.setFont('helvetica', 'normal'); doc.setFontSize(8);
+          if(it.id !== '' && it.id !== null && it.id !== undefined) doc.text(pdfTxt(it.id), C.id.cx, ay, { align: 'center' });
+          var linhas = doc.splitTextToSize(pdfTxt(it.descricao), C.desc.w - 6).slice(0, 2);
+          linhas.forEach(function(l, k){ doc.text(l, C.desc.cx, ay + k * 9, { align: 'center' }); });
+          doc.text(pdfTxt(it.um), C.um.cx, ay, { align: 'center' });
+          doc.setFont('helvetica', 'bold');
+          doc.text(pdfQtd(it.quantidade), C.qtd.cx, ay, { align: 'center' });
+          doc.setFont('helvetica', 'normal'); doc.setFontSize(7);
+          doc.text(pdfTxt(it.categoria), C.cat.cx, ay, { align: 'center' });
+          y += rowH;
+        });
+        doc.setDrawColor(180); doc.line(M, y + 2, W - M, y + 2);
+        y += 20;
+        if(y > H - 80){ doc.addPage(); y = 50; }
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(9);
+        doc.text(pdfTxt('OBSERVAÇÕES:'), M, y);
+        doc.setFont('helvetica', 'normal');
+        var obs = pdfTxt(document.getElementById('f_obs').value);
+        if(obs){ doc.splitTextToSize(obs, W - 2 * M).slice(0, 8).forEach(function(l, k){ doc.text(l, M, y + 14 + k * 11); }); }
+        doc.setFontSize(7); doc.setTextColor(120);
+        doc.text(pdfTxt('Gerado no portal em ' + formatDateTimeBR(nowISO()) + ' - ' + itens.length + (itens.length === 1 ? ' item' : ' itens')), M, H - 24);
+        var nome = (card.code || 'solicitacao') + (projeto ? ' - ' + projeto : '');
+        doc.save(nome.replace(/[\\/:*?"<>|]+/g, '-') + '.pdf');
+      }).catch(function(err){
+        showToast(err && err.message ? err.message : 'Erro ao gerar o PDF.', 'error');
+      }).then(function(){ btn.disabled = false; });
     }
 
     /* ================= modal ================= */
@@ -2673,7 +2857,8 @@
     }
 
     function applyFormDisabledState(){
-      document.querySelectorAll('#cardForm input, #cardForm textarea, #cardForm select, #useCatalogStandardsBtn').forEach(function(f){ f.disabled = readOnly || saveInFlight; });
+      document.querySelectorAll('#cardForm input, #cardForm textarea, #cardForm select, #useCatalogStandardsBtn, #catalogAddExtraBtn, #catalogExtraList .cx-del').forEach(function(f){ f.disabled = readOnly || saveInFlight; });
+      document.getElementById('catalogPdfBtn').hidden = !activeCardId;
       document.getElementById('catalogSearchInput').disabled = false;
       document.getElementById('saveFieldsBtn').hidden = readOnly;
       document.getElementById('saveFieldsBtn').disabled = saveInFlight;
@@ -3075,6 +3260,10 @@
         itens: collectCatalogItens(),
         tipoProjeto: document.getElementById('catalogProjectType').value
       };
+      if(catalogExtraIncomplete){
+        showToast('Preencha descrição e quantidade dos itens fora da lista (ou remova a linha).', 'error');
+        return;
+      }
       if(!fields.projeto || !fields.solicitante){
         showToast('Preencha projeto/parque e solicitante.', 'error');
         return;
@@ -3096,6 +3285,8 @@
     document.getElementById('catalogSearchInput').addEventListener('input', applyCatalogSearchFilter);
     document.getElementById('catalogProjectType').addEventListener('change', function(){ catalogDirty = true; updateStandardColumn(); });
     document.getElementById('useCatalogStandardsBtn').addEventListener('click', applyStandardQuantities);
+    document.getElementById('catalogAddExtraBtn').addEventListener('click', function(){ addCatalogExtraRow(null, true); catalogDirty = true; });
+    document.getElementById('catalogPdfBtn').addEventListener('click', gerarPdfSolicitacao);
     initCatalogFilters();
 
     document.getElementById('commentBtn').addEventListener('click', function(){
