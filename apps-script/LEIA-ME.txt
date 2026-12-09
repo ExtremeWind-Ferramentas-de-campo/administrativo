@@ -9,6 +9,7 @@ GitHub não usa nada daqui; quem roda é o editor do Apps Script.
                      incluindo DATA DE FINALIZAÇÃO e SITUAÇÃO
   StatusEHS.gs       Status RD EHS (aba "Reports EHS" da planilha do RDO)
   BotEHSPortal.gs    Bot EHS no Status RD EHS (lê a aba "Bot EHS - Observações")
+  EhsValidacaoPublica.gs  GET ?acao=ehsValidacoes (Autorizado Sim/Não para a Reunião Diária)
   Avaliacao.gs       Avaliação de projetos concluídos (matriz e banco no Dropbox)
   StatusEquipes.gs   Status diário das equipes (aba EQUIPES_STATUS)
   ZapEHS.gs          Envio automático do report de EHS aos grupos do WhatsApp (Z-API)

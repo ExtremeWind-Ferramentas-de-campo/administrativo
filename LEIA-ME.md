@@ -643,6 +643,12 @@ dia.
 
 ## Histórico de versões
 
+### v1.11.0 — 09/12/2026
+- **Validação do EHS aparece na Reunião Diária.** Quando alguém marca **Autorizado = Sim** num report do **Status RD EHS**, o dia daquele parque fica **verde** no quadro Segurança / EHS da Reunião Diária, mesmo com DDS "Não" ou item NÃO CONFORME. Marcado Não ou sem marcação: o quadro fica como antes.
+- `apps-script/EhsValidacaoPublica.gs` (novo): leitura pública por GET `?acao=ehsValidacoes`, que devolve só data, parque e SIM/NÃO dos últimos 21 dias (sem matrícula nem nome), com cache de 60 s. É assim porque a planilha do portal é privada e a do RDO não pode receber escrita nossa (REGRAS_AUTOMACAO).
+- **Instalação (Supervisorio):** colar o arquivo; no `Codigo.gs`, trocar `function doGet() {` por `function doGet(e) {` (a versão publicada não tem o parâmetro) e pôr como 1ª linha `if (e && e.parameter && e.parameter.acao === 'ehsValidacoes') return ehsValidacoesResposta_();`; rodar `testarEhsValidacoes()` e fazer **Nova versão** da implantação.
+- O lado da Reunião Diária é o pacote `AUTORIZADO_2026-12-09_ehs-validado-verde`, publicado no site extreme-wind-app-mobile v1.7.0 (commit 70775bf, 09/12/2026, autorizado pelo Robson).
+
 ### v1.8.0 — 07/12/2026
 - **Planilha da Logística preenchida pelo próprio portal, sem depender de PC ligado.** Arquivo novo: `apps-script/PreencherLogistica.gs`. Faz no servidor do portal o que o `preencher_logistica_portal.py` (Dropbox, `_scripts`) fazia num computador:
   - baixa a `Controle_Logistico_Requisicoes.xlsx` do Dropbox;
