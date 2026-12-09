@@ -939,7 +939,8 @@ function abrirApp(recemLogado){
   const grade = $('#grade-modulos');
   grade.innerHTML = '';
   const visiveis = (typeof MODULOS === 'undefined' ? [] : MODULOS)
-    .filter(m => !m.perfis || m.perfis.includes(usuario.perfil));
+    .filter(m => !m.perfis || m.perfis.includes(usuario.perfil))
+    .filter(m => !m.matriculas || m.matriculas.includes(String(usuario.matricula)));   // card em teste: só quem está na lista
 
   if(!visiveis.length){
     grade.innerHTML = '<p class="vazio">Nenhuma opção liberada para o perfil ' + usuario.perfil +

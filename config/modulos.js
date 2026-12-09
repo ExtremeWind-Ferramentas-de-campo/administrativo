@@ -26,6 +26,8 @@
                 e copie a classe, ex.: 'fas fa-boxes-stacked'. Se omitir, vem um cubo.
      cor        Cor do card em hexadecimal. Pinta a borda de cima, o ícone e o "Abrir".
                 Se omitir, fica azul.
+     matriculas (opcional) Só essas matrículas enxergam o card, além da regra de
+                perfis. Serve para módulo em teste. Tire a linha para liberar.
    ============================================================================ */
 
 const MODULOS = [
@@ -83,6 +85,18 @@ const MODULOS = [
     novaAba:  false,
     icone:    'fas fa-car-side',
     cor:      '#0b5c7a'
+  },
+
+  {
+    cod:      'FRQ',
+    nome:     'Frequência e Assiduidade',
+    desc:     'Ponto Sólides × RDO: faltas, atrasos, horas e onde as batidas foram feitas',
+    url:      'modulos/frequencia-assiduidade.html',
+    perfis:   ['ADMIN','SUPERVISOR','DIRETORIA'],
+    matriculas: ['166'],      // EM TESTE: só o Robson até a liberação (tirar esta linha para liberar)
+    novaAba:  false,
+    icone:    'fas fa-user-clock',
+    cor:      '#2b7fd0'
   }
 
   /* ---------------------------------------------------------------------------

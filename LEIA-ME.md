@@ -643,6 +643,13 @@ dia.
 
 ## Histórico de versões
 
+### v1.12.0 — 09/12/2026
+- **Dashboard de Frequência e Assiduidade** (card FRQ, só ADMIN, SUPERVISOR e DIRETORIA): `modulos/frequencia-assiduidade.html`. A equipe do dia é a do RDO; as batidas vêm do Sólides Ponto, conferidas pelo bot Ponto x RDO. Mostra frequência (dias com batida), assiduidade (dias completos e no horário), faltas, atrasos, saídas antecipadas, batidas sem saída, horas ponto − RDO e nota de local; gráficos por dia e por parque, onde as batidas foram feitas (parque até 5 km da subestação, aceitável 5–10 km, trajeto, hospedagem, sem local), mapa de presença técnico × dia e tabela por técnico.
+- `apps-script/Frequencia.gs` (novo): aba FREQ_DIARIO na planilha do portal. `frequenciaDados` (tela, com sessão e perfil) e `frequenciaGravar` (bot, com a chave FREQ_CHAVE das Propriedades do script; reenviar um dia substitui as linhas daquele dia).
+- **Instalação (Supervisorio):** colar o arquivo; no `doPost` do `Codigo.gs` acrescentar `case 'frequenciaDados': resposta = acaoFrequenciaDados_(corpo); break;` e `case 'frequenciaGravar': resposta = acaoFrequenciaGravar_(corpo); break;`; rodar `configurarFrequencia()` (cria a aba e a chave do bot) e fazer **Nova versão** da implantação.
+- `sw.js` v15.
+- **Em teste, só para o Robson (matrícula 166):** o card, a tela e o servidor conferem a matrícula. Para liberar aos perfis ADMIN/SUPERVISOR/DIRETORIA: tirar a linha `matriculas` do card FRQ em `config/modulos.js`, esvaziar `MATRICULAS_TESTE` na tela e `FREQ_MATRICULAS_TESTE` no `Frequencia.gs` (e Nova versão). O `index.html` passou a aceitar o campo opcional `matriculas` nos cards.
+
 ### v1.11.0 — 09/12/2026
 - **Validação do EHS aparece na Reunião Diária.** Quando alguém marca **Autorizado = Sim** num report do **Status RD EHS**, o dia daquele parque fica **verde** no quadro Segurança / EHS da Reunião Diária, mesmo com DDS "Não" ou item NÃO CONFORME. Marcado Não ou sem marcação: o quadro fica como antes.
 - `apps-script/EhsValidacaoPublica.gs` (novo): leitura pública por GET `?acao=ehsValidacoes`, que devolve só data, parque e SIM/NÃO dos últimos 21 dias (sem matrícula nem nome), com cache de 60 s. É assim porque a planilha do portal é privada e a do RDO não pode receber escrita nossa (REGRAS_AUTOMACAO).

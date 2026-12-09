@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Frequência e Assiduidade — Extreme Wind</title>
+<link rel="manifest" href="../manifest.json">
+<meta name="theme-color" content="#2b7fd0">
+<link rel="stylesheet" href="../assets/base.css">
+<style>
+  /* Cores dos gráficos: série única = azul; situação = paleta de status (sempre com ícone + texto). */
+  .viz{
+    --serie:#257de0; --grade:#e7e7e7;
+    --bom:#0aac23; --atencao:#fbb315; --serio:#f18a59; --critico:#dc3c3d; --neutro:#b8c2cc;
+    --tinta-sobre-atencao:#0b0b0b;
+  }
+  :root[data-theme="dark"] .viz{ --serie:#338ced; --grade:#2a3c52; --neutro:#4a5a6b; }
+  @media (prefers-color-scheme:dark){
+    :root:where(:not([data-theme="light"])) .viz{ --serie:#338ced; --grade:#2a3c52; --neutro:#4a5a6b; }
+  }
+
+  .filtros{
+    display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+    background:var(--card);border:1px solid var(--linha);border-radius:var(--raio);
+    padding:16px;box-shadow:var(--sombra);margin-bottom:18px;align-items:end;
+  }
+  .filtros .campo{margin:0}
+  .filtros .acoes{display:flex;gap:8px}
+  .filtros .acoes .btn{flex:1}
+
+  .info-periodo{font-size:.86rem;color:var(--muted);margin:-6px 0 16px}
+  .info-periodo strong{color:var(--ink)}
+
+  .placar{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));margin-bottom:18px}
+  .placar-item{background:var(--card);border:1px solid var(--linha);border-left:4px solid var(--c);border-radius:12px;padding:14px 16px;box-shadow:var(--sombra)}
+  .placar-num{font-size:1.75rem;font-weight:800;line-height:1;color:var(--ink);font-variant-numeric:tabular-nums}
+  .placar-rot{font-size:.72rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-top:6px}
+  .placar-sub{font-size:.76rem;color:var(--faint);margin-top:3px}
+
+  .grade2{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));margin-bottom:16px}
+  .cartao{background:var(--card);border:1px solid var(--linha);border-radius:var(--raio);padding:16px 18px;box-shadow:var(--sombra);margin-bottom:16px;min-width:0}
+  .grade2 .cartao{margin-bottom:0}
+  .cartao-topo{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:4px}
+  .cartao h2{font-size:1rem;font-weight:800;margin:0;color:var(--ink)}
+  .cartao-sub{font-size:.8rem;color:var(--muted);margin:0 0 10px}
+  .lnk{border:0;background:none;color:var(--azul);font:inherit;font-size:.8rem;cursor:pointer;text-decoration:underline;padding:2px}
+  .grafico{position:relative;width:100%}
+  .grafico svg{display:block;width:100%;height:auto;overflow:visible}
+  .grafico text{font-family:var(--ff);fill:var(--muted);font-size:11px}
+  .grafico .valor{fill:var(--ink);font-weight:700}
+
+  .legenda{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.78rem;color:var(--muted);margin:0 0 10px}
+  .legenda span{display:inline-flex;align-items:center;gap:6px}
+  .legenda i{width:12px;height:12px;border-radius:3px;display:inline-block}
+
+  /* mapa de presença */
+  .mapa-rolo{overflow:auto;max-height:560px;border:1px solid var(--linha);border-radius:10px}
+  table.mapa{border-collapse:separate;border-spacing:2px;font-size:.74rem;width:auto}
+  table.mapa th{position:sticky;top:0;background:var(--card);color:var(--muted);font-weight:700;padding:3px 2px;z-index:1;text-align:center}
+  table.mapa th.nome,table.mapa td.nome{position:sticky;left:0;background:var(--card);text-align:left;white-space:nowrap;padding:2px 8px 2px 6px;z-index:2;color:var(--ink)}
+  table.mapa th.nome{z-index:3}
+  table.mapa td.nome small{color:var(--faint);font-size:.66rem;margin-left:6px}
+  table.mapa td.c{width:20px;min-width:20px;max-width:20px;height:20px;padding:0;border-radius:4px;text-align:center;font-weight:800;font-size:.7rem;color:#fff;cursor:default;line-height:20px}
+  table.mapa td.c.ok{background:var(--bom)}
+  table.mapa td.c.aten{background:var(--atencao);color:var(--tinta-sobre-atencao)}
+  table.mapa td.c.div{background:var(--serio)}
+  table.mapa td.c.falta{background:var(--critico)}
+  table.mapa td.c.vazio{background:var(--card-2)}
+  table.mapa th.fds{color:var(--faint)}
+
+  /* tabela por técnico */
+  .tab-rolo{overflow:auto}
+  table.tec{width:100%;border-collapse:collapse;font-size:.82rem;font-variant-numeric:tabular-nums}
+  table.tec th{text-align:right;font-size:.7rem;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);padding:8px 8px;border-bottom:1px solid var(--linha);cursor:pointer;white-space:nowrap;user-select:none}
+  table.tec th:first-child,table.tec td:first-child,table.tec th.esq,table.tec td.esq{text-align:left}
+  table.tec th[aria-sort="ascending"]::after{content:" ▲"}
+  table.tec th[aria-sort="descending"]::after{content:" ▼"}
+  table.tec td{padding:7px 8px;border-bottom:1px solid var(--linha);text-align:right;color:var(--ink)}
+  table.tec tr:hover td{background:var(--card-2)}
+  table.tec td small{color:var(--faint)}
+  .selo{display:inline-flex;align-items:center;gap:4px;font-weight:700}
+  .selo.bom{color:var(--ok)} .selo.medio{color:var(--alerta)} .selo.ruim{color:var(--erro)}
+
+  .dica{position:fixed;pointer-events:none;z-index:50;background:var(--card);color:var(--ink);border:1px solid var(--linha);
+        border-radius:10px;box-shadow:var(--sombra-alta);padding:8px 10px;font-size:.78rem;line-height:1.35;max-width:300px}
+  .dica b{font-weight:800}
+  .dica .m{color:var(--muted)}
+  .vazio-msg{text-align:center;padding:40px;color:var(--muted);font-size:.9rem}
+  .carregando{text-align:center;padding:40px;color:var(--muted);font-size:.9rem}
+  .rodape{font-size:.76rem;color:var(--faint);margin-top:6px;line-height:1.5}
+  .esconde{display:none}
+</style>
+</head>
+<body>
+
+<header class="topo">
+  <div class="topo-marca">
+    <span class="topo-titulo">Frequência e Assiduidade</span>
+    <span class="topo-sub">Ponto Sólides × RDO</span>
+  </div>
+  <div class="topo-espaco"></div>
+  <span class="topo-sub" id="quemSou"></span>
+  <a class="topo-btn" href="../index.html">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+    <span class="rotulo">Voltar</span>
+  </a>
+</header>
+
+<main class="conteudo viz">
+  <div class="aviso" id="avisoTopo"></div>
+
+  <div class="filtros">
+    <div class="campo">
+      <label for="f-periodo">Período</label>
+      <select id="f-periodo">
+        <option value="7">Últimos 7 dias</option>
+        <option value="semana">Semana passada</option>
+        <option value="mes" selected>Este mês</option>
+        <option value="mesant">Mês passado</option>
+        <option value="livre">Escolher datas</option>
+      </select>
+    </div>
+    <div class="campo"><label for="f-ini">De</label><input id="f-ini" type="date"></div>
+    <div class="campo"><label for="f-fim">Até</label><input id="f-fim" type="date"></div>
+    <div class="campo"><label for="f-cliente">Cliente</label><select id="f-cliente"><option value="">Todos</option></select></div>
+    <div class="campo"><label for="f-parque">Parque</label><select id="f-parque"><option value="">Todos</option></select></div>
+    <div class="campo"><label for="f-tec">Técnico</label><input id="f-tec" type="search" placeholder="nome ou matrícula"></div>
+  </div>
+
+  <p class="info-periodo" id="infoPeriodo"></p>
+  <div id="painel"><div class="carregando">Carregando…</div></div>
+</main>
+
+<div class="dica" id="dica" hidden></div>
+<div class="bloqueio" id="bloqueio" hidden>
+  <div class="bloqueio-cx">
+    <p class="bloqueio-msg" id="bloqueioMsg"></p>
+    <button class="btn" id="bloqueioAcao" type="button">Ir para o portal</button>
+  </div>
+</div>
+<div class="recado" id="recado" hidden></div>
+
+<script src="../config/config.js"></script>
+<script src="../assets/base.js"></script>
+<script>
+/* ============================================================================
+   FREQUÊNCIA E ASSIDUIDADE
+   Equipe do dia = técnicos do RDO. Para cada técnico x dia, o bot Ponto x RDO
+   confere as batidas do Sólides (horário e local) e grava uma linha na aba
+   FREQ_DIARIO da planilha do portal (Frequencia.gs). Esta tela só lê.
+
+   Frequência  = dias com batida / dias escalados no RDO.
+   Assiduidade = dias completos e no horário (sem falta, sem atraso, sem saída
+                 antecipada e sem batida sem saída) / dias escalados.
+   Local       = cada marcação: Parque (até 5 km da subestação), Aceitável
+                 (5–10 km, com alerta), Trajeto (mais longe), Hospedagem (até
+                 500 m de onde o carro da equipe dormiu) ou Sem local.
+   ============================================================================ */
+
+Object.assign(MENSAGENS_MODULO, {
+  SEM_PERMISSAO:  'Esta tela é para Administrativo, Supervisão e Diretoria.',
+  PERIODO_LONGO:  'Escolha um período de até 3 meses.'
+});
+
+/* EM TESTE: só estas matrículas abrem a tela (o servidor confere de novo em Frequencia.gs). */
+var MATRICULAS_TESTE = ['166'];
+var LINHAS = [];          // linhas do período (do servidor)
+var ATUALIZADO = '';
+var ORDEM = { col: 'assid', dir: 1 };
+var MOSTRA_TABELA_DIA = false;
+
+/* Prévia local (só em localhost): ?previa=arquivo.json carrega um arquivo em vez do servidor. */
+var PREVIA = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? new URLSearchParams(location.search).get('previa') : null;
+
+/* ---------- utilidades ---------- */
+function iso(d){ return dataLocalISO(d); }
+function addDias(isoTxt, n){ var d = new Date(isoTxt + 'T12:00:00'); d.setDate(d.getDate() + n); return iso(d); }
+function ddmm(isoTxt){ return isoTxt.slice(8,10) + '/' + isoTxt.slice(5,7); }
+function pct(n, d){ return d ? n / d * 100 : null; }
+function fpct(v){ return v == null ? '—' : (Math.round(v * 10) / 10).toFixed(v >= 99.95 || v === 0 ? 0 : 1).replace('.', ',') + '%'; }
+function fnota(v){ return v == null ? '—' : (v > 0 ? '+' : '') + v.toFixed(1).replace('.', ','); }
+function fh(min){
+  if(min == null) return '—';
+  var s = min < 0 ? '−' : (min > 0 ? '+' : ''); min = Math.abs(Math.round(min));
+  return s + Math.floor(min / 60) + 'h' + String(min % 60).padStart(2, '0');
+}
+function media(v){ v = v.filter(function(x){ return x != null; }); return v.length ? v.reduce(function(a,b){ return a+b; }, 0) / v.length : null; }
+function svgEl(tag, at){ var e = document.createElementNS('http://www.w3.org/2000/svg', tag); for(var k in at) e.setAttribute(k, at[k]); return e; }
+function completo(l){ return !l.falta && !l.atraso && !l.antes && !l.incomp; }
+
+/* ---------- dica (tooltip) ---------- */
+var dica = document.getElementById('dica');
+function mostraDica(html, ev){
+  dica.innerHTML = html; dica.hidden = false;
+  var x = ev.clientX + 14, y = ev.clientY + 14, r = dica.getBoundingClientRect();
+  if(x + r.width > innerWidth - 8) x = ev.clientX - r.width - 14;
+  if(y + r.height > innerHeight - 8) y = ev.clientY - r.height - 14;
+  dica.style.left = x + 'px'; dica.style.top = y + 'px';
+}
+function escondeDica(){ dica.hidden = true; }
+
+/* ---------- período ---------- */
+function aplicarPeriodo(){
+  var v = document.getElementById('f-periodo').value, hoje = hojeISO(), ini, fim;
+  var d = new Date(hoje + 'T12:00:00');
+  if(v === '7'){ fim = addDias(hoje, -1); ini = addDias(fim, -6); }
+  else if(v === 'semana'){
+    var dow = (d.getDay() + 6) % 7;                     // segunda = 0
+    ini = addDias(hoje, -dow - 7); fim = addDias(ini, 6);
+  } else if(v === 'mes'){ ini = hoje.slice(0, 8) + '01'; fim = addDias(hoje, -1); if(fim < ini) fim = ini; }
+  else if(v === 'mesant'){
+    var p = new Date(d.getFullYear(), d.getMonth() - 1, 1), u = new Date(d.getFullYear(), d.getMonth(), 0);
+    ini = iso(p); fim = iso(u);
+  } else return;
+  document.getElementById('f-ini').value = ini;
+  document.getElementById('f-fim').value = fim;
+}
+
+/* ---------- carga ---------- */
+function carregar(){
+  var ini = document.getElementById('f-ini').value, fim = document.getElementById('f-fim').value;
+  if(!ini || !fim) return;
+  document.getElementById('painel').innerHTML = '<div class="carregando">Carregando…</div>';
+  var pedido = PREVIA
+    ? fetch(PREVIA).then(function(r){ return r.json(); }).then(function(t){
+        return { ok: true, atualizado: 'prévia local',
+                 linhas: t.filter(function(l){ return l.d >= ini && l.d <= fim; }) };
+      })
+    : chamar('frequenciaDados', { ini: ini, fim: fim });
+  pedido.then(function(res){
+    if(!res || res.ok === false) throw res || {};
+    LINHAS = res.linhas || []; ATUALIZADO = res.atualizado || '';
+    preencherFiltros(); desenhar();
+  }).catch(function(err){
+    if(err && err.motivo === 'SESSAO') return;
+    document.getElementById('painel').innerHTML = '<div class="vazio-msg">' + esc(traduzirErro(err)) + '</div>';
+  });
+}
+
+function preencherFiltros(){
+  var selC = document.getElementById('f-cliente'), selP = document.getElementById('f-parque');
+  var c0 = selC.value, p0 = selP.value;
+  var clientes = {}, parques = {};
+  LINHAS.forEach(function(l){ clientes[l.cli] = 1; if(!c0 || l.cli === c0) parques[l.pq] = 1; });
+  selC.innerHTML = '<option value="">Todos</option>' + Object.keys(clientes).sort().map(function(c){
+    return '<option' + (c === c0 ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('');
+  selP.innerHTML = '<option value="">Todos</option>' + Object.keys(parques).sort().map(function(p){
+    return '<option' + (p === p0 ? ' selected' : '') + '>' + esc(p) + '</option>'; }).join('');
+}
+
+function filtradas(){
+  var c = document.getElementById('f-cliente').value, p = document.getElementById('f-parque').value;
+  var t = document.getElementById('f-tec').value.trim().toLowerCase();
+  return LINHAS.filter(function(l){
+    return (!c || l.cli === c) && (!p || l.pq === p) &&
+           (!t || l.nome.toLowerCase().indexOf(t) > -1 || String(l.mat) === t);
+  });
+}
+
+/* ---------- desenho ---------- */
+function desenhar(){
+  var L = filtradas(), painel = document.getElementById('painel');
+  var ini = document.getElementById('f-ini').value, fim = document.getElementById('f-fim').value;
+  document.getElementById('infoPeriodo').innerHTML = 'Período <strong>' + dataBonita(ini) + '</strong> a <strong>' +
+    dataBonita(fim) + '</strong>' + (ATUALIZADO ? ' · dados conferidos pelo bot em ' + esc(ATUALIZADO) : '');
+  if(!L.length){ painel.innerHTML = '<div class="vazio-msg">Nenhum técnico em RDO neste período e filtro.</div>'; return; }
+
+  var n = L.length, pres = L.filter(function(l){ return !l.falta; }).length;
+  var comp = L.filter(completo).length;
+  var marc = { p:0, a:0, t:0, h:0, s:0 };
+  L.forEach(function(l){ ['p','a','t','h','s'].forEach(function(k){ marc[k] += l[k] || 0; }); });
+  var totM = marc.p + marc.a + marc.t + marc.h + marc.s;
+  var difs = L.filter(function(l){ return l.hp != null; }).map(function(l){ return l.hp - l.hr; });
+
+  painel.innerHTML =
+    '<div class="placar">' +
+      tile(fpct(pct(pres, n)), 'Frequência', pres + ' de ' + n + ' dias no RDO com ponto', 'var(--azul)') +
+      tile(fpct(pct(comp, n)), 'Assiduidade', comp + ' dias completos e no horário', 'var(--azul)') +
+      tile(L.filter(function(l){ return l.falta; }).length, 'Faltas', 'no RDO e sem batida', 'var(--erro)') +
+      tile(L.filter(function(l){ return l.atraso; }).length, 'Atrasos', 'entrada 30+ min após o RDO', 'var(--alerta)') +
+      tile(L.filter(function(l){ return l.antes; }).length, 'Saídas antecipadas', 'saída 30+ min antes do RDO', 'var(--alerta)') +
+      tile(L.filter(function(l){ return l.incomp; }).length, 'Batida sem saída', 'entrada sem a saída', 'var(--erro)') +
+      tile(fpct(pct(marc.p + marc.a, totM)), 'Batidas no parque', 'até 10 km da subestação', 'var(--ok)') +
+      tile(fnota(media(L.map(function(l){ return l.nota; }))), 'Nota de local', 'média de −10 a +10', 'var(--azul)') +
+    '</div>' +
+    '<div class="cartao"><div class="cartao-topo"><h2>Assiduidade por dia</h2>' +
+      '<button class="lnk" id="btTabDia" type="button">' + (MOSTRA_TABELA_DIA ? 'ver gráfico' : 'ver tabela') + '</button></div>' +
+      '<p class="cartao-sub">% dos técnicos do RDO com o dia completo e no horário. Passe o mouse para ver o dia.</p>' +
+      '<div class="grafico" id="gDia"></div></div>' +
+    '<div class="grade2">' +
+      '<div class="cartao"><h2>Assiduidade por parque</h2><p class="cartao-sub">Dias completos e no horário ÷ dias escalados no RDO.</p>' +
+        '<div class="grafico" id="gParque"></div></div>' +
+      '<div class="cartao"><h2>Onde as batidas foram feitas</h2><p class="cartao-sub">Cada entrada e saída, pela distância à subestação do parque.</p>' +
+        legendaLocal() + '<div class="grafico" id="gLocal"></div></div>' +
+    '</div>' +
+    '<div class="cartao"><h2>Mapa de presença</h2><p class="cartao-sub">Um quadrado por técnico e dia em que ele estava no RDO. ' +
+      '<b>✓</b> OK · <b>!</b> atenção · <b>✕</b> divergente · <b>F</b> falta (sem batida). Passe o mouse para ver os detalhes.</p>' +
+      legendaMapa() + '<div class="mapa-rolo" id="mapa"></div></div>' +
+    '<div class="cartao"><h2>Por técnico</h2><p class="cartao-sub">Clique no título da coluna para ordenar.</p>' +
+      '<div class="tab-rolo" id="tabTec"></div>' +
+      '<p class="rodape">Frequência = dias com batida ÷ dias no RDO. Assiduidade = dias sem falta, sem atraso, sem saída antecipada e sem batida sem saída ÷ dias no RDO. ' +
+      'Horas = soma de (ponto − RDO) nos dias com batida completa, já sem 1h de almoço. O intervalo 12:00–13:00 pré-assinalado do Sólides não entra na análise de local.</p></div>';
+
+  document.getElementById('btTabDia').addEventListener('click', function(){ MOSTRA_TABELA_DIA = !MOSTRA_TABELA_DIA; desenhar(); });
+  graficoDia(L, ini, fim);
+  graficoParque(L);
+  graficoLocal(L);
+  mapaPresenca(L, ini, fim);
+  tabelaTecnicos(L);
+}
+
+function tile(num, rot, sub, cor){
+  return '<div class="placar-item" style="--c:' + cor + '"><div class="placar-num">' + num + '</div>' +
+         '<div class="placar-rot">' + rot + '</div><div class="placar-sub">' + sub + '</div></div>';
+}
+var CLASSES = [
+  { k:'p', rot:'Parque (até 5 km)',       cor:'var(--bom)' },
+  { k:'a', rot:'Aceitável (5–10 km) ▲',   cor:'var(--atencao)', escura:true },
+  { k:'t', rot:'Trajeto / fora',          cor:'var(--serio)' },
+  { k:'h', rot:'Hospedagem',              cor:'var(--critico)' },
+  { k:'s', rot:'Sem local',               cor:'var(--neutro)', escura:true }
+];
+function legendaLocal(){
+  return '<div class="legenda">' + CLASSES.map(function(c){ return '<span><i style="background:' + c.cor + '"></i>' + c.rot + '</span>'; }).join('') + '</div>';
+}
+function legendaMapa(){
+  return '<div class="legenda"><span><i style="background:var(--bom)"></i>✓ OK</span><span><i style="background:var(--atencao)"></i>! Atenção</span>' +
+         '<span><i style="background:var(--serio)"></i>✕ Divergente</span><span><i style="background:var(--critico)"></i>F Falta</span>' +
+         '<span><i style="background:var(--card-2);border:1px solid var(--linha)"></i>fora do RDO</span></div>';
+}
+
+/* --- linha: assiduidade por dia --- */
+function graficoDia(L, ini, fim){
+  var cx = document.getElementById('gDia');
+  var porDia = {};
+  L.forEach(function(l){ var o = porDia[l.d] || (porDia[l.d] = { n:0, c:0, f:0, pr:0 }); o.n++; if(completo(l)) o.c++; if(l.falta) o.f++; else o.pr++; });
+  var dias = Object.keys(porDia).sort();
+  if(MOSTRA_TABELA_DIA){
+    cx.innerHTML = '<div class="tab-rolo"><table class="tec"><thead><tr><th>Dia</th><th>No RDO</th><th>Com ponto</th><th>Faltas</th><th>Completos</th><th>Assiduidade</th></tr></thead><tbody>' +
+      dias.map(function(d){ var o = porDia[d]; return '<tr><td>' + ddmm(d) + ' <small>' + diaDaSemana(d).slice(0,3) + '</small></td><td>' + o.n + '</td><td>' + o.pr + '</td><td>' + o.f + '</td><td>' + o.c + '</td><td>' + fpct(pct(o.c, o.n)) + '</td></tr>'; }).join('') +
+      '</tbody></table></div>';
+    return;
+  }
+  var W = Math.max(320, cx.clientWidth), H = 220, m = { e: 38, d: 14, t: 12, b: 28 };
+  var w = W - m.e - m.d, h = H - m.t - m.b;
+  var svg = svgEl('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': 'Assiduidade por dia' });
+  var x = function(i){ return m.e + (dias.length < 2 ? w / 2 : i * w / (dias.length - 1)); };
+  var y = function(v){ return m.t + h - v / 100 * h; };
+  [0, 25, 50, 75, 100].forEach(function(v){
+    svg.appendChild(svgEl('line', { x1: m.e, x2: W - m.d, y1: y(v), y2: y(v), stroke: 'var(--grade)', 'stroke-width': 1 }));
+    var t = svgEl('text', { x: m.e - 6, y: y(v) + 4, 'text-anchor': 'end' }); t.textContent = v + '%'; svg.appendChild(t);
+  });
+  var passo = Math.ceil(dias.length / Math.max(2, Math.floor(w / 46)));
+  dias.forEach(function(d, i){
+    if(i % passo && i !== dias.length - 1) return;
+    var t = svgEl('text', { x: x(i), y: H - 8, 'text-anchor': 'middle' }); t.textContent = ddmm(d); svg.appendChild(t);
+  });
+  var pts = dias.map(function(d, i){ return [x(i), y(pct(porDia[d].c, porDia[d].n))]; });
+  svg.appendChild(svgEl('path', { d: 'M' + pts.map(function(p){ return p.join(','); }).join('L'), fill: 'none',
+    stroke: 'var(--serie)', 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+  var guia = svgEl('line', { y1: m.t, y2: m.t + h, stroke: 'var(--muted)', 'stroke-width': 1, 'stroke-dasharray': '3 3', visibility: 'hidden' });
+  var ponto = svgEl('circle', { r: 5, fill: 'var(--serie)', stroke: 'var(--card)', 'stroke-width': 2, visibility: 'hidden' });
+  svg.appendChild(guia); svg.appendChild(ponto);
+  var area = svgEl('rect', { x: m.e - 10, y: 0, width: w + 20, height: H, fill: 'transparent' });
+  svg.appendChild(area);
+  area.addEventListener('mousemove', function(ev){
+    var r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) * W / r.width;
+    var i = dias.length < 2 ? 0 : Math.max(0, Math.min(dias.length - 1, Math.round((px - m.e) / (w / (dias.length - 1)))));
+    var o = porDia[dias[i]];
+    guia.setAttribute('x1', pts[i][0]); guia.setAttribute('x2', pts[i][0]); guia.setAttribute('visibility', 'visible');
+    ponto.setAttribute('cx', pts[i][0]); ponto.setAttribute('cy', pts[i][1]); ponto.setAttribute('visibility', 'visible');
+    mostraDica('<b>' + dataBonita(dias[i]) + '</b> <span class="m">' + diaDaSemana(dias[i]) + '</span><br>' +
+      'Assiduidade <b>' + fpct(pct(o.c, o.n)) + '</b><br><span class="m">' + o.n + ' no RDO · ' + o.pr + ' com ponto · ' + o.f + ' falta(s)</span>', ev);
+  });
+  area.addEventListener('mouseleave', function(){ guia.setAttribute('visibility', 'hidden'); ponto.setAttribute('visibility', 'hidden'); escondeDica(); });
+  cx.innerHTML = ''; cx.appendChild(svg);
+}
+
+/* --- barras: assiduidade por parque --- */
+function porParque(L){
+  var o = {};
+  L.forEach(function(l){
+    var p = o[l.pq] || (o[l.pq] = { pq: l.pq, cli: l.cli, n:0, c:0, f:0, at:0, an:0, inc:0, p:0, a:0, t:0, h:0, s:0 });
+    p.n++; if(completo(l)) p.c++; if(l.falta) p.f++; if(l.atraso) p.at++; if(l.antes) p.an++; if(l.incomp) p.inc++;
+    ['p','a','t','h','s'].forEach(function(k){ p[k] += l[k] || 0; });
+  });
+  return Object.keys(o).map(function(k){ return o[k]; });
+}
+function graficoParque(L){
+  var cx = document.getElementById('gParque');
+  var ps = porParque(L).sort(function(a, b){ return pct(b.c, b.n) - pct(a.c, a.n) || a.pq.localeCompare(b.pq); });
+  var W = Math.max(300, cx.clientWidth), rot = 130, val = 46, lin = 26, H = ps.length * lin + 6;
+  var w = W - rot - val;
+  var svg = svgEl('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': 'Assiduidade por parque' });
+  ps.forEach(function(p, i){
+    var v = pct(p.c, p.n), y0 = i * lin + 4, bw = Math.max(2, v / 100 * w);
+    var t = svgEl('text', { x: rot - 8, y: y0 + 13, 'text-anchor': 'end' }); t.textContent = p.pq; svg.appendChild(t);
+    svg.appendChild(svgEl('rect', { x: rot, y: y0 + 2, width: w, height: 14, rx: 4, fill: 'var(--card-2)' }));
+    svg.appendChild(svgEl('path', { d: barra(rot, y0 + 2, bw, 14, 4), fill: 'var(--serie)' }));
+    var tv = svgEl('text', { x: rot + bw + 6, y: y0 + 13, class: 'valor' }); tv.textContent = fpct(v); svg.appendChild(tv);
+    var alvo = svgEl('rect', { x: 0, y: y0 - 2, width: W, height: lin, fill: 'transparent' });
+    alvo.addEventListener('mousemove', function(ev){
+      mostraDica('<b>' + esc(p.pq) + '</b> <span class="m">' + esc(p.cli) + '</span><br>Assiduidade <b>' + fpct(v) + '</b> · frequência ' +
+        fpct(pct(p.n - p.f, p.n)) + '<br><span class="m">' + p.n + ' dias-técnico · ' + p.f + ' falta(s) · ' + p.at + ' atraso(s) · ' +
+        p.an + ' saída(s) antes · ' + p.inc + ' sem saída</span>', ev);
+    });
+    alvo.addEventListener('mouseleave', escondeDica);
+    svg.appendChild(alvo);
+  });
+  cx.innerHTML = ''; cx.appendChild(svg);
+}
+/* barra com a ponta de dados arredondada (4px) e a base reta, encostada no eixo */
+function barra(x, y, w, h, r){
+  r = Math.min(r, w, h / 2);
+  return 'M' + x + ',' + y + 'H' + (x + w - r) + 'Q' + (x + w) + ',' + y + ' ' + (x + w) + ',' + (y + r) +
+         'V' + (y + h - r) + 'Q' + (x + w) + ',' + (y + h) + ' ' + (x + w - r) + ',' + (y + h) + 'H' + x + 'Z';
+}
+
+/* --- barras 100%: onde as batidas foram feitas --- */
+function graficoLocal(L){
+  var cx = document.getElementById('gLocal');
+  var ps = porParque(L).filter(function(p){ return p.p + p.a + p.t + p.h + p.s; })
+    .sort(function(a, b){ return (b.p + b.a) / (b.p + b.a + b.t + b.h + b.s) - (a.p + a.a) / (a.p + a.a + a.t + a.h + a.s); });
+  if(!ps.length){ cx.innerHTML = '<div class="vazio-msg">Sem marcações no período.</div>'; return; }
+  var W = Math.max(300, cx.clientWidth), rot = 130, lin = 26, H = ps.length * lin + 6, w = W - rot - 4;
+  var svg = svgEl('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': 'Onde as batidas foram feitas, por parque' });
+  ps.forEach(function(p, i){
+    var tot = p.p + p.a + p.t + p.h + p.s, y0 = i * lin + 4, x0 = rot;
+    var t = svgEl('text', { x: rot - 8, y: y0 + 13, 'text-anchor': 'end' }); t.textContent = p.pq; svg.appendChild(t);
+    var segs = CLASSES.filter(function(c){ return p[c.k]; });
+    segs.forEach(function(c, j){
+      var sw = p[c.k] / tot * w, ult = j === segs.length - 1;
+      var larg = Math.max(1, sw - (ult ? 0 : 2));                     // 2px de respiro entre segmentos
+      svg.appendChild(ult ? svgEl('path', { d: barra(x0, y0 + 2, larg, 16, 4), fill: c.cor })
+                          : svgEl('rect', { x: x0, y: y0 + 2, width: larg, height: 16, fill: c.cor }));
+      if(sw > 34){
+        var tt = svgEl('text', { x: x0 + larg / 2, y: y0 + 14, 'text-anchor': 'middle',
+          style: 'fill:' + (c.escura ? '#0b0b0b' : '#fff') + ';font-weight:700;font-size:10px' });
+        tt.textContent = Math.round(p[c.k] / tot * 100) + '%'; svg.appendChild(tt);
+      }
+      x0 += sw;
+    });
+    var alvo = svgEl('rect', { x: 0, y: y0 - 2, width: W, height: lin, fill: 'transparent' });
+    alvo.addEventListener('mousemove', function(ev){
+      mostraDica('<b>' + esc(p.pq) + '</b> <span class="m">' + tot + ' marcações</span><br>' +
+        CLASSES.map(function(c){ return c.rot + ': <b>' + p[c.k] + '</b> <span class="m">(' + fpct(pct(p[c.k], tot)) + ')</span>'; }).join('<br>'), ev);
+    });
+    alvo.addEventListener('mouseleave', escondeDica);
+    svg.appendChild(alvo);
+  });
+  cx.innerHTML = ''; cx.appendChild(svg);
+}
+
+/* --- mapa de presença: técnico x dia --- */
+function mapaPresenca(L, ini, fim){
+  var dias = []; for(var d = ini; d <= fim; d = addDias(d, 1)) dias.push(d);
+  var tec = {};
+  L.forEach(function(l){
+    var t = tec[l.mat] || (tec[l.mat] = { mat: l.mat, nome: l.nome, pqs: {}, dias: {} });
+    t.pqs[l.pq] = 1; (t.dias[l.d] = t.dias[l.d] || []).push(l);
+  });
+  var lista = Object.keys(tec).map(function(k){ return tec[k]; })
+    .sort(function(a, b){ return Object.keys(a.pqs)[0].localeCompare(Object.keys(b.pqs)[0]) || a.nome.localeCompare(b.nome); });
+  var h = '<table class="mapa"><thead><tr><th class="nome">Técnico</th>' + dias.map(function(d){
+    var dw = new Date(d + 'T12:00:00').getDay();
+    return '<th class="' + (dw === 0 || dw === 6 ? 'fds' : '') + '">' + d.slice(8) + '</th>'; }).join('') + '</tr></thead><tbody>';
+  lista.forEach(function(t){
+    h += '<tr><td class="nome">' + esc(curto(t.nome)) + '<small>' + esc(Object.keys(t.pqs).join(', ')) + '</small></td>';
+    dias.forEach(function(d){
+      var ls = t.dias[d];
+      if(!ls){ h += '<td class="c vazio"></td>'; return; }
+      var l = ls[0], cl = l.falta ? 'falta' : l.sev, sim = l.falta ? 'F' : { ok:'✓', aten:'!', div:'✕' }[l.sev];
+      h += '<td class="c ' + cl + '" data-mat="' + esc(t.mat) + '" data-d="' + d + '">' + sim + '</td>';
+    });
+    h += '</tr>';
+  });
+  var cx = document.getElementById('mapa');
+  cx.innerHTML = h + '</tbody></table>';
+  cx.onmousemove = function(ev){
+    var td = ev.target.closest('td.c[data-mat]');
+    if(!td){ escondeDica(); return; }
+    var l = tec[td.dataset.mat].dias[td.dataset.d][0];
+    mostraDica('<b>' + esc(l.nome) + '</b> <span class="m">mat. ' + esc(l.mat) + '</span><br>' + dataBonita(l.d) + ' · ' + esc(l.pq) +
+      '<br>RDO ' + esc(l.ri) + '–' + esc(l.rf) + ' · ponto ' + (l.falta ? '<b>sem batida</b>' : esc(l.ent || '--:--') + '–' + esc(l.sai || '--:--')) +
+      (l.nota != null ? '<br>Nota de local <b>' + fnota(l.nota) + '</b>' : '') +
+      (l.oc ? '<br><span class="m">' + esc(l.oc).split(' | ').join('<br>') + '</span>' : ''), ev);
+  };
+  cx.onmouseleave = escondeDica;
+}
+function curto(nome){ var p = String(nome).split(/\s+/); return p.length > 2 ? p[0] + ' ' + p[p.length - 1] : nome; }
+
+/* --- tabela por técnico --- */
+var COLS = [
+  { k:'nome',  t:'Técnico', esq:true }, { k:'mat', t:'Mat.' }, { k:'pqs', t:'Parque(s)', esq:true },
+  { k:'n', t:'No RDO' }, { k:'f', t:'Faltas' }, { k:'at', t:'Atrasos' }, { k:'an', t:'Saída antes' }, { k:'inc', t:'Sem saída' },
+  { k:'freq', t:'Frequência' }, { k:'assid', t:'Assiduidade' }, { k:'dif', t:'Horas (ponto − RDO)' }, { k:'nota', t:'Nota local' }
+];
+function tabelaTecnicos(L){
+  var o = {};
+  L.forEach(function(l){
+    var t = o[l.mat] || (o[l.mat] = { mat: l.mat, nome: l.nome, pqs: {}, n:0, f:0, at:0, an:0, inc:0, c:0, dif:0, temDif:false, notas:[] });
+    t.pqs[l.pq] = 1; t.n++; if(l.falta) t.f++; if(l.atraso) t.at++; if(l.antes) t.an++; if(l.incomp) t.inc++; if(completo(l)) t.c++;
+    if(l.hp != null){ t.dif += l.hp - l.hr; t.temDif = true; }
+    if(l.nota != null) t.notas.push(l.nota);
+  });
+  var lista = Object.keys(o).map(function(k){
+    var t = o[k]; t.pqs = Object.keys(t.pqs).join(', '); t.freq = pct(t.n - t.f, t.n); t.assid = pct(t.c, t.n);
+    t.nota = media(t.notas); if(!t.temDif) t.dif = null; return t;
+  });
+  lista.sort(function(a, b){
+    var x = a[ORDEM.col], y = b[ORDEM.col];
+    if(x == null) return 1; if(y == null) return -1;
+    return (typeof x === 'string' ? x.localeCompare(y) : x - y) * ORDEM.dir || a.nome.localeCompare(b.nome);
+  });
+  var selo = function(v){ if(v == null) return '—'; var c = v >= 80 ? 'bom' : v >= 50 ? 'medio' : 'ruim', i = v >= 80 ? '●' : v >= 50 ? '▲' : '■';
+    return '<span class="selo ' + c + '">' + i + ' ' + fpct(v) + '</span>'; };
+  var h = '<table class="tec"><thead><tr>' + COLS.map(function(c){
+    return '<th data-col="' + c.k + '"' + (c.esq ? ' class="esq"' : '') +
+           (ORDEM.col === c.k ? ' aria-sort="' + (ORDEM.dir > 0 ? 'ascending' : 'descending') + '"' : '') + '>' + c.t + '</th>'; }).join('') +
+    '</tr></thead><tbody>' + lista.map(function(t){
+      return '<tr><td>' + esc(t.nome) + '</td><td>' + esc(t.mat) + '</td><td class="esq"><small>' + esc(t.pqs) + '</small></td><td>' + t.n +
+        '</td><td>' + (t.f || '') + '</td><td>' + (t.at || '') + '</td><td>' + (t.an || '') + '</td><td>' + (t.inc || '') +
+        '</td><td>' + fpct(t.freq) + '</td><td>' + selo(t.assid) + '</td><td>' + fh(t.dif) + '</td><td>' + fnota(t.nota) + '</td></tr>';
+    }).join('') + '</tbody></table>';
+  var cx = document.getElementById('tabTec');
+  cx.innerHTML = h;
+  cx.querySelectorAll('th[data-col]').forEach(function(th){
+    th.addEventListener('click', function(){
+      var k = th.dataset.col; ORDEM = { col: k, dir: ORDEM.col === k ? -ORDEM.dir : 1 }; tabelaTecnicos(filtradas());
+    });
+  });
+}
+
+/* ---------- eventos ---------- */
+document.getElementById('f-periodo').addEventListener('change', function(){
+  if(this.value !== 'livre'){ aplicarPeriodo(); carregar(); }
+});
+['f-ini','f-fim'].forEach(function(id){
+  document.getElementById(id).addEventListener('change', function(){ document.getElementById('f-periodo').value = 'livre'; carregar(); });
+});
+document.getElementById('f-cliente').addEventListener('change', function(){ document.getElementById('f-parque').value = ''; preencherFiltros(); desenhar(); });
+document.getElementById('f-parque').addEventListener('change', desenhar);
+document.getElementById('f-tec').addEventListener('input', desenhar);
+var redim = null;
+addEventListener('resize', function(){ clearTimeout(redim); redim = setTimeout(function(){ if(LINHAS.length) desenhar(); }, 200); });
+
+function liberadoTeste(){
+  if(!MATRICULAS_TESTE.length || MATRICULAS_TESTE.indexOf(String(SESSAO.matricula)) > -1) return true;
+  bloquear('Esta tela está em teste e ainda não foi liberada para o seu acesso.');
+  return false;
+}
+if(PREVIA || (iniciarModulo() && liberadoTeste())){
+  if(PREVIA){ document.getElementById('quemSou').textContent = 'PRÉVIA LOCAL'; }
+  aplicarPeriodo();
+  carregar();
+}
+</script>
+</body>
+</html>
