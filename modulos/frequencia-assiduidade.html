@@ -62,12 +62,20 @@
   table.mapa th.nome,table.mapa td.nome{position:sticky;left:0;background:var(--card);text-align:left;white-space:nowrap;padding:2px 8px 2px 6px;z-index:2;color:var(--ink)}
   table.mapa th.nome{z-index:3}
   table.mapa td.nome small{color:var(--faint);font-size:.66rem;margin-left:6px}
-  table.mapa td.c{width:20px;min-width:20px;max-width:20px;height:20px;padding:0;border-radius:4px;text-align:center;font-weight:800;font-size:.7rem;color:#fff;cursor:default;line-height:20px}
+  table.mapa td.c{width:24px;min-width:24px;max-width:24px;height:24px;padding:0;border-radius:5px;text-align:center;font-weight:800;font-size:.76rem;color:#fff;cursor:default;line-height:24px}
+  table.mapa th small{display:block;font-size:.6rem;font-weight:600;color:var(--faint)}
+  table.mapa td.c.fds-v{background:transparent;outline:1px dashed var(--linha);outline-offset:-3px}
+  table.mapa tr.grp td{position:sticky;left:0;background:var(--cx-pj);color:var(--ink);font-weight:800;font-size:.76rem;padding:8px 8px 4px;text-align:left}
+  table.mapa tr.grp td span{color:var(--muted);font-weight:600;margin-left:8px}
+  table.mapa td.nome .mt{color:var(--muted);font-weight:700;margin-right:6px;font-variant-numeric:tabular-nums}
+  table.mapa td.tot{white-space:nowrap;padding:0 8px;font-size:.72rem;color:var(--muted);text-align:left}
+  table.mapa td.tot b{color:var(--ink)}
+  table.mapa tbody tr:not(.grp):hover td.nome{color:var(--azul)}
   table.mapa td.c.ok{background:var(--bom)}
   table.mapa td.c.aten{background:var(--atencao);color:var(--tinta-sobre-atencao)}
   table.mapa td.c.div{background:var(--serio)}
   table.mapa td.c.falta{background:var(--critico)}
-  table.mapa td.c.vazio{background:var(--card-2)}
+  table.mapa td.c.vazio{background:var(--card-2);opacity:.55}
   table.mapa th.fds{color:var(--faint)}
 
   /* tabela por técnico */
@@ -79,14 +87,21 @@
   table.tec th[aria-sort="descending"]::after{content:" ▼"}
   table.tec td{padding:7px 8px;border-bottom:1px solid var(--linha);text-align:right;color:var(--ink)}
   table.tec tr:hover td{background:var(--card-2)}
-  .pj-caixa{border:1px solid var(--linha);border-radius:var(--raio);background:var(--card-2);padding:12px 14px;margin:0 0 14px}
+  /* caixas no tom da Reunião Diária (RD: --panel #0F2A40 / --panel2 #123350 no escuro) */
+  :root{--cx-pj:#f4f7fa;--cx-eq:#ffffff;--cx-linha:#d3dde6}
+  :root[data-theme="dark"]{--cx-pj:#0F2A40;--cx-eq:#123350;--cx-linha:#1E4363}
+  @media (prefers-color-scheme:dark){ :root:not([data-theme="light"]){--cx-pj:#0F2A40;--cx-eq:#123350;--cx-linha:#1E4363} }
+  .pj-caixa{border:1px solid var(--cx-linha);border-radius:var(--raio);background:var(--cx-pj);padding:12px 14px;margin:0 0 14px}
   .pj-topo, .eq-topo{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;margin-bottom:10px}
   .pj-topo h3{font-size:1.02rem;font-weight:800;margin:0;color:var(--ink);letter-spacing:.02em}
   .eq-topo h4{font-size:.88rem;font-weight:800;margin:0;color:var(--ink)}
   .ind{font-size:.76rem;color:var(--muted);white-space:nowrap} .ind b{color:var(--ink);font-size:.86rem;font-variant-numeric:tabular-nums}
   .ind.err b{color:var(--alerta)}
-  .eq-grade{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,500px),1fr))}
-  .eq-caixa{border:1px solid var(--linha);border-radius:10px;background:var(--card);padding:10px 12px;min-width:0;overflow:auto}
+  .eq-grade{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,660px),1fr))}
+  .eq-caixa{border:1px solid var(--cx-linha);border-radius:10px;background:var(--cx-eq);padding:10px 12px;min-width:0;overflow:auto}
+  .eq-caixa table.tec td, .eq-caixa table.tec th{border-bottom-color:var(--cx-linha)}
+  .eq-caixa table.tec tr:hover td{background:var(--cx-pj)}
+  .eq-caixa td.nm .mt{color:var(--muted);font-weight:700;margin-right:6px;font-variant-numeric:tabular-nums}
   .eq-caixa table.tec{font-size:.78rem}
   .eq-caixa table.tec th{min-width:0;padding:6px 4px;font-size:.62rem;letter-spacing:.02em}
   .eq-caixa table.tec td{padding:5px 4px;white-space:nowrap}
@@ -315,26 +330,28 @@ function desenhar(){
       tile(fpct(ER.hor), 'Horário errado', ER.he + ' de ' + ER.bh + ' batidas fora do horário do RDO', 'var(--alerta)') +
       tile(fpct(ER.lugar), 'Local errado', ER.le + ' de ' + ER.loc + ' marcações a +10 km ou na hospedagem', 'var(--erro)') +
       tile(fpct(ER.dif20), 'Dif. RDO > 20 min', ER.d20 + ' de ' + ER.bh + ' batidas', 'var(--alerta)') +
+      tile(fpct(ER.entOk), 'Entrada ±20 min', ER.enOk + ' de ' + ER.en + ' entradas até 20 min do início do RDO', 'var(--ok)') +
+      tile(fpct(ER.saiOk), 'Saída ±20 min', ER.saOk + ' de ' + ER.sa + ' saídas até 20 min do fim do RDO', 'var(--ok)') +
     '</div>' +
     '<div class="cartao"><div class="cartao-topo"><h2>Assiduidade por dia</h2>' +
       '<button class="lnk" id="btTabDia" type="button">' + (MOSTRA_TABELA_DIA ? 'ver gráfico' : 'ver tabela') + '</button></div>' +
       '<p class="cartao-sub">% dos técnicos do RDO com o dia completo e no horário. Passe o mouse para ver o dia.</p>' +
       '<div class="grafico" id="gDia"></div></div>' +
+    '<div class="cartao"><h2>Por técnico</h2><p class="cartao-sub">' + (RD ? 'Projetos ativos e equipes da Reunião Diária (como estão hoje), com todos os dias de RDO de cada técnico no período.' : 'Dividido por parque e equipe do RDO (a Reunião Diária não respondeu).') + ' Clique no título da coluna para ordenar dentro de cada equipe.</p>' +
+      '<div class="tab-rolo" id="tabTec"></div>' +
+      '<p class="rodape">Frequência = dias com batida ÷ dias no RDO. Assiduidade = dias sem falta, sem atraso, sem saída antecipada e sem batida sem saída ÷ dias no RDO. ' +
+      'O intervalo 12:00–13:00 pré-assinalado do Sólides não entra na análise de local. ' +
+      'Horário errado = entrada depois do início do RDO ou saída antes do fim (sobre as batidas). Local errado = marcação a mais de 10 km da subestação ou na hospedagem (sobre as marcações com local; Tucano em revisão). ' +
+      'Dif. RDO > 20 min = entrada ou saída mais de 20 min antes ou depois do RDO. Entrada/Saída ±20 min = % das entradas/saídas até 20 min (antes ou depois) do horário do RDO.</p></div>' +
     '<div class="grade2">' +
       '<div class="cartao"><h2>Assiduidade por parque</h2><p class="cartao-sub">Dias completos e no horário ÷ dias escalados no RDO.</p>' +
         '<div class="grafico" id="gParque"></div></div>' +
       '<div class="cartao"><h2>Onde as batidas foram feitas</h2><p class="cartao-sub">Cada entrada e saída, pela distância à subestação do parque.</p>' +
         legendaLocal() + '<div class="grafico" id="gLocal"></div></div>' +
     '</div>' +
-    '<div class="cartao"><h2>Mapa de presença</h2><p class="cartao-sub">Um quadrado por técnico e dia em que ele estava no RDO. ' +
-      '<b>✓</b> OK · <b>!</b> atenção · <b>✕</b> divergente · <b>F</b> falta (sem batida). Passe o mouse para ver os detalhes.</p>' +
-      legendaMapa() + '<div class="mapa-rolo" id="mapa"></div></div>' +
-    '<div class="cartao"><h2>Por técnico</h2><p class="cartao-sub">' + (RD ? 'Projetos ativos e equipes da Reunião Diária (como estão hoje), com todos os dias de RDO de cada técnico no período.' : 'Dividido por parque e equipe do RDO (a Reunião Diária não respondeu).') + ' Clique no título da coluna para ordenar dentro de cada equipe.</p>' +
-      '<div class="tab-rolo" id="tabTec"></div>' +
-      '<p class="rodape">Frequência = dias com batida ÷ dias no RDO. Assiduidade = dias sem falta, sem atraso, sem saída antecipada e sem batida sem saída ÷ dias no RDO. ' +
-      'O intervalo 12:00–13:00 pré-assinalado do Sólides não entra na análise de local. ' +
-      'Horário errado = entrada depois do início do RDO ou saída antes do fim (sobre as batidas). Local errado = marcação a mais de 10 km da subestação ou na hospedagem (sobre as marcações com local; Tucano em revisão). ' +
-      'Dif. RDO > 20 min = entrada ou saída mais de 20 min antes ou depois do RDO.</p></div>';
+    '<div class="cartao"><h2>Mapa de presença</h2><p class="cartao-sub">Cada linha é um técnico, cada coluna um dia. O quadrado mostra como foi o dia dele; a última coluna diz quantos dias deram certo. Passe o mouse num quadrado para ver o horário do RDO, as batidas e o que aconteceu.</p>' +
+      legendaMapa() + '<div class="mapa-rolo" id="mapa"></div></div>';
+
 
   document.getElementById('btTabDia').addEventListener('click', function(){ MOSTRA_TABELA_DIA = !MOSTRA_TABELA_DIA; desenhar(); });
   graficoDia(L, ini, fim);
@@ -359,9 +376,12 @@ function legendaLocal(){
   return '<div class="legenda">' + CLASSES.map(function(c){ return '<span><i style="background:' + c.cor + '"></i>' + c.rot + '</span>'; }).join('') + '</div>';
 }
 function legendaMapa(){
-  return '<div class="legenda"><span><i style="background:var(--bom)"></i>✓ OK</span><span><i style="background:var(--atencao)"></i>! Atenção</span>' +
-         '<span><i style="background:var(--serio)"></i>✕ Divergente</span><span><i style="background:var(--critico)"></i>F Falta</span>' +
-         '<span><i style="background:var(--card-2);border:1px solid var(--linha)"></i>fora do RDO</span></div>';
+  return '<div class="legenda">' +
+    '<span><i style="background:var(--bom)"></i><b>✓</b> Dia certo: entrada e saída batidas, no horário (±30 min) e no parque</span>' +
+    '<span><i style="background:var(--atencao)"></i><b>!</b> Atenção: atraso ou saída antes (+30 min), batida a +10 km do parque, na hospedagem ou longe do carro</span>' +
+    '<span><i style="background:var(--serio)"></i><b>✕</b> Divergente: entrada sem saída ou técnico em 2 RDOs no mesmo dia</span>' +
+    '<span><i style="background:var(--critico)"></i><b>F</b> Falta: estava no RDO e não bateu ponto</span>' +
+    '<span><i style="background:var(--card-2);border:1px solid var(--linha)"></i>em branco: não estava no RDO</span></div>';
 }
 
 /* --- linha: assiduidade por dia --- */
@@ -489,25 +509,47 @@ function graficoLocal(L){
 /* --- mapa de presença: técnico x dia --- */
 function mapaPresenca(L, ini, fim){
   var dias = []; for(var d = ini; d <= fim; d = addDias(d, 1)) dias.push(d);
+  var SEMANA = ['D','S','T','Q','Q','S','S'];
   var tec = {};
   L.forEach(function(l){
-    var t = tec[l.mat] || (tec[l.mat] = { mat: l.mat, nome: l.nome, pqs: {}, dias: {} });
-    t.pqs[l.pq] = 1; (t.dias[l.d] = t.dias[l.d] || []).push(l);
+    var t = tec[l.mat] || (tec[l.mat] = { mat: l.mat, nome: l.nome, dias: {} });
+    (t.dias[l.d] = t.dias[l.d] || []).push(l);
   });
-  var lista = Object.keys(tec).map(function(k){ return tec[k]; })
-    .sort(function(a, b){ return Object.keys(a.pqs)[0].localeCompare(Object.keys(b.pqs)[0]) || a.nome.localeCompare(b.nome); });
+  /* mesmos grupos das caixas "Por técnico": projeto/equipe da Reunião Diária (ou do RDO, se a RD não responder) */
+  var grupos = [], usados = {};
+  if(RD){
+    var porNome = {}; Object.keys(tec).forEach(function(m){ porNome[normNome(tec[m].nome)] = m; });
+    RD.forEach(function(p){ p.eqs.forEach(function(eq){
+      var mats = eq.membros.map(function(n){ return porNome[normNome(n)]; }).filter(Boolean);
+      mats.forEach(function(m){ usados[m] = 1; });
+      if(mats.length) grupos.push({ titulo: p.proj, sub: 'Equipe ' + eq.nome.replace(/^.*-\s*EQ\.?\s*/i, ''), mats: mats });
+    }); });
+  }
+  var resto = {};
+  Object.keys(tec).filter(function(m){ return !usados[m]; }).forEach(function(m){
+    var pqs = {}; Object.keys(tec[m].dias).forEach(function(d){ tec[m].dias[d].forEach(function(l){ pqs[l.pq] = (pqs[l.pq] || 0) + 1; }); });
+    var pq = Object.keys(pqs).sort(function(a, b){ return pqs[b] - pqs[a]; })[0];
+    (resto[pq] = resto[pq] || []).push(m);
+  });
+  Object.keys(resto).sort().forEach(function(pq){ grupos.push({ titulo: RD ? 'Fora dos projetos ativos da RD' : projeto(pq), sub: pq, mats: resto[pq] }); });
   var h = '<table class="mapa"><thead><tr><th class="nome">Técnico</th>' + dias.map(function(d){
     var dw = new Date(d + 'T12:00:00').getDay();
-    return '<th class="' + (dw === 0 || dw === 6 ? 'fds' : '') + '">' + d.slice(8) + '</th>'; }).join('') + '</tr></thead><tbody>';
-  lista.forEach(function(t){
-    h += '<tr><td class="nome">' + esc(curto(t.nome)) + '<small>' + esc(Object.keys(t.pqs).join(', ')) + '</small></td>';
-    dias.forEach(function(d){
-      var ls = t.dias[d];
-      if(!ls){ h += '<td class="c vazio"></td>'; return; }
-      var l = ls[0], cl = l.falta ? 'falta' : l.sev, sim = l.falta ? 'F' : { ok:'✓', aten:'!', div:'✕' }[l.sev];
-      h += '<td class="c ' + cl + '" data-mat="' + esc(t.mat) + '" data-d="' + d + '">' + sim + '</td>';
+    return '<th class="' + (dw === 0 || dw === 6 ? 'fds' : '') + '">' + d.slice(8) + '<small>' + SEMANA[dw] + '</small></th>'; }).join('') +
+    '<th class="esq">Dias certos</th></tr></thead><tbody>';
+  grupos.forEach(function(g){
+    h += '<tr class="grp"><td colspan="' + (dias.length + 2) + '">' + esc(g.titulo) + '<span>' + esc(g.sub) + '</span></td></tr>';
+    g.mats.sort(function(a, b){ return tec[a].nome.localeCompare(tec[b].nome); }).forEach(function(m){
+      var t = tec[m], n = 0, ok = 0;
+      h += '<tr><td class="nome" title="' + esc(t.nome) + '"><span class="mt">' + esc(t.mat) + '</span>' + esc(curto(t.nome)) + '</td>';
+      dias.forEach(function(d){
+        var ls = t.dias[d];
+        if(!ls){ h += '<td class="c vazio"></td>'; return; }
+        var l = ls[0], cl = l.falta ? 'falta' : l.sev, sim = l.falta ? 'F' : { ok:'✓', aten:'!', div:'✕' }[l.sev];
+        n++; if(cl === 'ok') ok++;
+        h += '<td class="c ' + cl + '" data-mat="' + esc(t.mat) + '" data-d="' + d + '">' + sim + '</td>';
+      });
+      h += '<td class="tot"><b>' + ok + '</b> de ' + n + '</td></tr>';
     });
-    h += '</tr>';
   });
   var cx = document.getElementById('mapa');
   cx.innerHTML = h + '</tbody></table>';
@@ -534,15 +576,16 @@ function minutos(h){ return h ? +h.slice(0,2) * 60 + +h.slice(3,5) : null; }
 function projeto(pq){ return String(pq).replace(/\s+\d+$/, '').trim(); }
 function semRef(pq){ var p = projeto(pq).toUpperCase(); return LOCAL_SEM_REF.some(function(x){ return p.indexOf(x) === 0; }); }
 function erros(L){
-  var a = { bh:0, he:0, d20:0, loc:0, le:0 };
+  var a = { bh:0, he:0, d20:0, loc:0, le:0, en:0, enOk:0, sa:0, saOk:0 };
   L.forEach(function(l){
     if(l.falta) return;
     var ri = minutos(l.ri), rf = minutos(l.rf), e = minutos(l.ent), s = minutos(l.sai);
-    if(e != null && ri != null){ a.bh++; if(e > ri) a.he++; if(Math.abs(e - ri) > 20) a.d20++; }
-    if(s != null && rf != null && !l.incomp){ a.bh++; if(s < rf) a.he++; if(Math.abs(s - rf) > 20) a.d20++; }
+    if(e != null && ri != null){ a.bh++; a.en++; if(e > ri) a.he++; if(Math.abs(e - ri) > 20) a.d20++; else a.enOk++; }
+    if(s != null && rf != null && !l.incomp){ a.bh++; a.sa++; if(s < rf) a.he++; if(Math.abs(s - rf) > 20) a.d20++; else a.saOk++; }
     if(!semRef(l.pq)){ a.loc += (l.p||0) + (l.a||0) + (l.t||0) + (l.h||0); a.le += (l.t||0) + (l.h||0); }
   });
   a.hor = pct(a.he, a.bh); a.lugar = pct(a.le, a.loc); a.dif20 = pct(a.d20, a.bh);
+  a.entOk = pct(a.enOk, a.en); a.saiOk = pct(a.saOk, a.sa);     /* RDO x ponto, tolerância 20 min */
   return a;
 }
 
@@ -575,15 +618,17 @@ function carregarRD(){
 
 /* --- tabela por técnico, dividida por parque e equipe (10/12/2026) --- */
 var COLS = [
-  { k:'nome',  t:'Técnico', esq:true }, { k:'mat', t:'Mat.' }, { k:'n', t:'No RDO' }, { k:'f', t:'Faltas' },
+  { k:'nome',  t:'Técnico', esq:true }, { k:'n', t:'No RDO' }, { k:'f', t:'Faltas' },
   { k:'freq', t:'Freq.' }, { k:'assid', t:'Assid.' },
+  { k:'entOk', t:'Entrada ±20 min', ini:1, tip:'Entradas até 20 min antes ou depois do início do RDO' },
+  { k:'saiOk', t:'Saída ±20 min', tip:'Saídas até 20 min antes ou depois do fim do RDO' },
   { k:'hor', t:'Horário errado', err:1, ini:1 }, { k:'lugar', t:'Local errado', err:1 }, { k:'dif20', t:'Dif. RDO > 20 min', err:1 }
 ];
 function tabelaTecnicos(L){
   var selo = function(v){ if(v == null) return '—'; var c = v >= 80 ? 'bom' : v >= 50 ? 'medio' : 'ruim', i = v >= 80 ? '●' : v >= 50 ? '▲' : '■';
     return '<span class="selo ' + c + '">' + i + ' ' + fpct(v) + '</span>'; };
   var cab = '<thead><tr>' + COLS.map(function(c){
-    return '<th data-col="' + c.k + '"' + (c.esq ? ' class="esq"' : c.ini ? ' class="err-ini"' : '') +
+    return '<th data-col="' + c.k + '"' + (c.tip ? ' title="' + c.tip + '"' : '') + (c.esq ? ' class="esq"' : c.ini ? ' class="err-ini"' : '') +
            (ORDEM.col === c.k ? ' aria-sort="' + (ORDEM.dir > 0 ? 'ascending' : 'descending') + '"' : '') + '>' + c.t + '</th>'; }).join('') + '</tr></thead>';
   /* Leq = linhas dos técnicos; vazios = nomes da RD sem RDO no período; chave = equipe da caixa (mostra o parque do RDO quando for outro) */
   function tabela(Leq, vazios, chave){
@@ -594,7 +639,7 @@ function tabelaTecnicos(L){
     });
     var lista = Object.keys(o).map(function(k){
       var t = o[k], e = erros(t.L); t.freq = pct(t.n - t.f, t.n); t.assid = pct(t.c, t.n);
-      t.hor = e.hor; t.lugar = e.lugar; t.dif20 = e.dif20;
+      t.hor = e.hor; t.lugar = e.lugar; t.dif20 = e.dif20; t.entOk = e.entOk; t.saiOk = e.saiOk;
       t.outros = chave ? Object.keys(t.pqs).filter(function(p){ return chaveEq(p) !== chave; }) : [];
       return t;
     });
@@ -604,13 +649,14 @@ function tabelaTecnicos(L){
       return (typeof x === 'string' ? x.localeCompare(y) : x - y) * ORDEM.dir || a.nome.localeCompare(b.nome);
     });
     return '<table class="tec">' + cab + '<tbody>' + lista.map(function(t){
-      return '<tr class="t"><td class="nm" title="' + esc(t.nome) + '">' + esc(curto(t.nome)) +
-        (t.outros.length ? '<small>RDO: ' + esc(t.outros.join(', ')) + '</small>' : '') + '</td><td>' + esc(t.mat) + '</td><td>' + t.n +
+      return '<tr class="t"><td class="nm" title="' + esc(t.nome) + '"><span class="mt">' + esc(t.mat) + '</span>' + esc(curto(t.nome)) +
+        (t.outros.length ? '<small>RDO: ' + esc(t.outros.join(', ')) + '</small>' : '') + '</td><td>' + t.n +
         '</td><td>' + (t.f || '') + '</td><td>' + fpct(t.freq) + '</td><td>' + selo(t.assid) +
+        '</td><td class="err-ini">' + selo(t.entOk) + '</td><td>' + selo(t.saiOk) +
         '</td><td class="err err-ini">' + fpct(t.hor) + '</td><td class="err">' + fpct(t.lugar) + '</td><td class="err">' + fpct(t.dif20) + '</td></tr>';
     }).join('') + (vazios || []).map(function(n){
       return '<tr class="t"><td class="nm" title="' + esc(n) + '">' + esc(curto(n.toLowerCase().replace(/(^|\s)\S/g, function(x){ return x.toUpperCase(); }))) +
-        '<small>sem RDO no período</small></td><td colspan="8"></td></tr>';
+        '<small>sem RDO no período</small></td><td colspan="' + (COLS.length - 1) + '"></td></tr>';
     }).join('') + '</tbody></table>';
   }
   function inds(Lg){
@@ -619,6 +665,7 @@ function tabelaTecnicos(L){
     return '<span class="ind"><b>' + n + '</b> dias no RDO</span>' +
       '<span class="ind">Frequência <b>' + fpct(pct(n - f, n)) + '</b></span>' +
       '<span class="ind">Assiduidade <b>' + fpct(pct(c, n)) + '</b></span>' +
+      '<span class="ind" title="Entradas e saídas até 20 min do horário do RDO">Entrada ±20 <b>' + fpct(e.entOk) + '</b> · Saída ±20 <b>' + fpct(e.saiOk) + '</b></span>' +
       '<span class="ind err">Horário errado <b>' + fpct(e.hor) + '</b></span>' +
       '<span class="ind err">Local errado <b>' + fpct(e.lugar) + '</b></span>' +
       '<span class="ind err">Dif. RDO &gt; 20 min <b>' + fpct(e.dif20) + '</b></span>';
