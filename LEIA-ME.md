@@ -643,6 +643,11 @@ dia.
 
 ## Histórico de versões
 
+### v1.14.0 — 10/12/2026
+- **Frequência e Assiduidade — "Por técnico" dividido por parque e equipe:** cada parque tem uma linha de resumo; dentro dele, uma linha por equipe (a do RDO de cada dia) e os técnicos dessa equipe. Quem passou por mais de uma equipe aparece em cada uma, com os dias daquela equipe. A ordenação pelo título da coluna vale dentro de cada equipe. Nome curto na tabela (nome completo ao passar o mouse); última linha = geral.
+- **Três porcentagens novas** (no placar, nas linhas de parque/equipe e por técnico): **Horário errado** (entrada depois do início do RDO ou saída antes do fim, sobre as batidas), **Local errado** (marcação a mais de 10 km da subestação ou na hospedagem, sobre as marcações com local) e **Dif. RDO > 20 min** (entrada ou saída mais de 20 min antes/depois do RDO). Tucano: local "—" até confirmar a subestação de referência (`LOCAL_SEM_REF`).
+- `sw.js` v17.
+
 ### v1.13.0 — 09/12/2026
 - **Frequência e Assiduidade: botão 📄 Baixar PDF**, no mesmo padrão dos relatórios do bot Ponto x RDO (faixa azul com o logo, indicadores, resumo por parque, uma página por parque e a página de referência das subestações). O tipo segue o período escolhido: 1 dia = **Diário** (técnicos de cada parque com distância de cada batida, ocorrências, situação e a conferência ponto × carro do rastreador Kratos); até 7 dias = **Semanal** (grade técnico × dia); mais que isso = **Mensal** (totais por técnico e faixa dia a dia). Respeita os filtros de cliente, parque e técnico. Arquivo novo `modulos/frequencia-assiduidade-pdf.js` (jsPDF + AutoTable, carregados só no clique).
 - `apps-script/Frequencia.gs`: coluna nova **detalhe** na aba FREQ_DIARIO (JSON com distâncias, conferência com o carro, hospedagem, subestação e placa). A aba da v1.12.0 ganha a coluna sozinha no próximo envio do bot. **Instalação (Supervisorio):** colar o arquivo por cima e fazer **Nova versão**; depois o bot reenvia o período.
