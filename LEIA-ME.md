@@ -643,6 +643,10 @@ dia.
 
 ## Histórico de versões
 
+### v1.14.2 — 10/12/2026
+- **Frequência e Assiduidade — tela mais larga:** a página passa a usar até 1920 px de largura (antes 1180 px), com margem lateral proporcional à tela. Placar numa linha só em telas grandes, gráficos mais largos e até 3 equipes lado a lado dentro da caixa do projeto. Só esta tela muda; o resto do portal segue igual.
+- `sw.js` v19.
+
 ### v1.14.1 — 10/12/2026
 - **Frequência e Assiduidade — "Por técnico" em caixas:** uma caixa por projeto (com dias no RDO, frequência, assiduidade, horário errado, local errado e dif. RDO > 20 min do projeto) e, dentro dela, uma caixa por equipe (lado a lado na tela larga), cada uma com os mesmos indicadores e a tabela dos seus técnicos: matrícula, dias no RDO, faltas, frequência, assiduidade e as três porcentagens. Atrasos, saídas antecipadas, batida sem saída, horas e nota de local continuam no placar e no PDF.
 - `sw.js` v18.
