@@ -48,8 +48,8 @@ const CAMPOS_FREQ = {
 };
 const PERFIS_FREQ = ['ADMIN', 'SUPERVISOR', 'DIRETORIA'];
 /* EM TESTE: com a lista preenchida, só essas matrículas leem os dados (além do perfil).
-   Para liberar a todos os perfis acima, deixe a lista vazia: []. */
-const FREQ_MATRICULAS_TESTE = ['166'];
+   A partir de segunda 14/12/2026 a lista fica vazia sozinha e libera para os perfis acima. */
+const FREQ_MATRICULAS_TESTE = (new Date() < new Date('2026-12-14T00:00:00-03:00')) ? ['166'] : [];
 const FREQ_MAX_DIAS = 93;          // maior período por consulta
 const FREQ_MAX_LINHAS_ENVIO = 3000;
 

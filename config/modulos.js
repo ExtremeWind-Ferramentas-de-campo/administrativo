@@ -93,7 +93,8 @@ const MODULOS = [
     desc:     'Ponto Sólides × RDO: faltas, atrasos, horas e onde as batidas foram feitas',
     url:      'modulos/frequencia-assiduidade.html',
     perfis:   ['ADMIN','SUPERVISOR','DIRETORIA'],
-    matriculas: ['166'],      // EM TESTE: só o Robson até a liberação (tirar esta linha para liberar)
+    // EM TESTE: só o Robson até segunda 14/12/2026; dali em diante libera para os perfis acima
+    matriculas: (Date.now() < Date.parse('2026-12-14T00:00:00-03:00')) ? ['166'] : undefined,
     novaAba:  false,
     icone:    'fas fa-user-clock',
     cor:      '#2b7fd0'

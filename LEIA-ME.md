@@ -643,6 +643,14 @@ dia.
 
 ## Histórico de versões
 
+### v1.17.0 — 10/12/2026
+- **Frequência e Assiduidade:**
+  - Liberação automática na **segunda 14/12/2026 (00:00)**: até lá só a matrícula 166; a partir daí todos os perfis ADMIN, SUPERVISOR e DIRETORIA (card do menu, tela e Frequencia.gs olham a mesma data).
+  - Aviso fixo no topo: "Em testes — os números podem mudar enquanto conferimos o bot".
+  - Barra de cima só com a escolha do **mês** (de Novembro/2026 até o mês atual, até ontem) e o **Baixar PDF**. Saíram De/Até, Cliente, Parque e Técnico.
+  - Escolha de **Projeto** e busca de **Técnico** agora ficam dentro do cartão "Por técnico" e filtram só as caixas; o PDF sai do projeto/técnico escolhido ali (ou de todos).
+  - **Atenção:** o Frequencia.gs mudou (liberação por data) — colar no Supervisorio e fazer Nova versão antes de segunda.
+
 ### v1.16.0 — 10/12/2026
 - **Frequência e Assiduidade:**
   - "Por técnico" sobe para logo depois do gráfico "Assiduidade por dia".
