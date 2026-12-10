@@ -643,6 +643,10 @@ dia.
 
 ## Histórico de versões
 
+### v1.15.0 — 10/12/2026
+- **Frequência e Assiduidade — caixas seguem os projetos ativos da Reunião Diária:** a tela lê a mesma API pública da RD (só leitura) e monta uma caixa por projeto ativo (Parques Ativos, sem vaga em branco) e, dentro, uma por equipe, com os técnicos que estão hoje naquele card. Os números de cada técnico são todos os dias de RDO dele no período, de qualquer parque; quando o RDO é de outro parque, ele aparece embaixo do nome (ex.: "RDO: BAIXA DO FEIJÃO 1"). Técnico da RD sem RDO no período aparece com "sem RDO no período"; projeto sem nenhum RDO também. Quem teve RDO no período e hoje não está em nenhum card ativo vai para "Fora dos projetos ativos da Reunião Diária". Com filtro de cliente/parque/técnico, só aparecem equipes com dados. Se a RD não responder, a tela volta a agrupar pelo parque do RDO.
+- `sw.js` v20.
+
 ### v1.14.2 — 10/12/2026
 - **Frequência e Assiduidade — tela mais larga:** a página passa a usar até 1920 px de largura (antes 1180 px), com margem lateral proporcional à tela. Placar numa linha só em telas grandes, gráficos mais largos e até 3 equipes lado a lado dentro da caixa do projeto. Só esta tela muda; o resto do portal segue igual.
 - `sw.js` v19.

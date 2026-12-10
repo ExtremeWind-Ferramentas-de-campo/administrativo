@@ -92,6 +92,9 @@
   .eq-caixa table.tec td{padding:5px 4px;white-space:nowrap}
   .eq-caixa table.tec tr.t td:first-child{padding-left:2px}
   .eq-caixa .selo{padding:1px 5px}
+  .eq-caixa td.nm small{display:block;font-size:.66rem;line-height:1.2}
+  .pj-caixa.fora{opacity:.92;border-style:dashed}
+  .eq-vazio{font-size:.78rem;color:var(--faint);margin:2px 0 4px}
   table.tec tr.g-pq td{background:var(--card-2);font-weight:800;color:var(--ink);font-size:.86rem;border-top:2px solid var(--linha);padding-top:10px}
   table.tec tr.g-eq td{font-weight:700;color:var(--muted);font-size:.78rem}
   table.tec tr.g-eq td:first-child{padding-left:16px}
@@ -326,7 +329,7 @@ function desenhar(){
     '<div class="cartao"><h2>Mapa de presença</h2><p class="cartao-sub">Um quadrado por técnico e dia em que ele estava no RDO. ' +
       '<b>✓</b> OK · <b>!</b> atenção · <b>✕</b> divergente · <b>F</b> falta (sem batida). Passe o mouse para ver os detalhes.</p>' +
       legendaMapa() + '<div class="mapa-rolo" id="mapa"></div></div>' +
-    '<div class="cartao"><h2>Por técnico</h2><p class="cartao-sub">Dividido por parque e equipe (a do RDO de cada dia). Clique no título da coluna para ordenar dentro de cada equipe.</p>' +
+    '<div class="cartao"><h2>Por técnico</h2><p class="cartao-sub">' + (RD ? 'Projetos ativos e equipes da Reunião Diária (como estão hoje), com todos os dias de RDO de cada técnico no período.' : 'Dividido por parque e equipe do RDO (a Reunião Diária não respondeu).') + ' Clique no título da coluna para ordenar dentro de cada equipe.</p>' +
       '<div class="tab-rolo" id="tabTec"></div>' +
       '<p class="rodape">Frequência = dias com batida ÷ dias no RDO. Assiduidade = dias sem falta, sem atraso, sem saída antecipada e sem batida sem saída ÷ dias no RDO. ' +
       'O intervalo 12:00–13:00 pré-assinalado do Sólides não entra na análise de local. ' +
@@ -543,6 +546,33 @@ function erros(L){
   return a;
 }
 
+/* --- projetos ativos da Reunião Diária (10/12/2026): base das caixas "Por técnico" ---
+   Lê a mesma API pública que a Reunião Diária usa (só leitura). Projeto ativo = Bloco 1 (Parques Ativos), sem vaga em branco.
+   Cada caixa de equipe mostra os técnicos que estão HOJE naquele card da RD, com todos os dias de RDO deles no período
+   (de qualquer parque; o parque do RDO aparece embaixo do nome quando for outro). Técnico com RDO no período que não está
+   em nenhum projeto ativo da RD vai para a caixa "Fora dos projetos ativos da RD". Se a RD não responder, a tela agrupa pelo RDO. */
+var RD_URL = 'https://script.google.com/macros/s/AKfycbwIsF277Wg6QTnUDVU019h5QDzowR3ShJEdBVeNixVmWM8b_Wp-chTO0dNrcV3FVmY/exec';
+var RD = null;
+function normNome(n){ return String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z ]/g, ' ').replace(/\s+/g, ' ').trim(); }
+function chaveEq(n){ return normNome(String(n || '').replace(/\s*-\s*EQ\.?\s*(\d+)/i, ' $1')).replace(/^UNIAO DOS VENTOS\b/, 'UDV'); }
+function carregarRD(){
+  fetch(RD_URL + '?_=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.json(); }).then(function(d){
+    var pq = (d.parques || []).filter(function(p){ return p.Bloco === 'b1' && !p.Placeholder && p.NomeParque; });
+    var proj = {};
+    pq.forEach(function(p){
+      var nome = String(p.NomeParque).trim(), pj = nome.replace(/\s*-\s*EQ\.?\s*\d+\s*$/i, '').trim();
+      var membros = (d.equipe || []).filter(function(e){ return e.ParkID === p.ParkID && String(e.Val1 || '').trim(); })
+        .sort(function(a, b){ return (a.Ordem || 0) - (b.Ordem || 0); })
+        .map(function(e){ return String(e.Val1).split('=')[0].replace(/^\s*\d+\s*[-·]\s*/, '').split(/\s+[—-]\s+/)[0].trim(); });
+      (proj[pj] = proj[pj] || []).push({ nome: nome, chave: chaveEq(nome), membros: membros });
+    });
+    RD = Object.keys(proj).sort().map(function(k){
+      return { proj: k, eqs: proj[k].sort(function(a, b){ return a.nome.localeCompare(b.nome, 'pt', { numeric: true }); }) };
+    });
+    if(LINHAS.length) desenhar();
+  }).catch(function(){ RD = null; });
+}
+
 /* --- tabela por técnico, dividida por parque e equipe (10/12/2026) --- */
 var COLS = [
   { k:'nome',  t:'Técnico', esq:true }, { k:'mat', t:'Mat.' }, { k:'n', t:'No RDO' }, { k:'f', t:'Faltas' },
@@ -555,15 +585,18 @@ function tabelaTecnicos(L){
   var cab = '<thead><tr>' + COLS.map(function(c){
     return '<th data-col="' + c.k + '"' + (c.esq ? ' class="esq"' : c.ini ? ' class="err-ini"' : '') +
            (ORDEM.col === c.k ? ' aria-sort="' + (ORDEM.dir > 0 ? 'ascending' : 'descending') + '"' : '') + '>' + c.t + '</th>'; }).join('') + '</tr></thead>';
-  function tabela(Leq){
+  /* Leq = linhas dos técnicos; vazios = nomes da RD sem RDO no período; chave = equipe da caixa (mostra o parque do RDO quando for outro) */
+  function tabela(Leq, vazios, chave){
     var o = {};
     Leq.forEach(function(l){
-      var t = o[l.mat] || (o[l.mat] = { mat: l.mat, nome: l.nome, L: [], n:0, f:0, c:0 });
-      t.L.push(l); t.n++; if(l.falta) t.f++; if(completo(l)) t.c++;
+      var t = o[l.mat] || (o[l.mat] = { mat: l.mat, nome: l.nome, L: [], pqs: {}, n:0, f:0, c:0 });
+      t.L.push(l); t.pqs[l.pq] = 1; t.n++; if(l.falta) t.f++; if(completo(l)) t.c++;
     });
     var lista = Object.keys(o).map(function(k){
       var t = o[k], e = erros(t.L); t.freq = pct(t.n - t.f, t.n); t.assid = pct(t.c, t.n);
-      t.hor = e.hor; t.lugar = e.lugar; t.dif20 = e.dif20; return t;
+      t.hor = e.hor; t.lugar = e.lugar; t.dif20 = e.dif20;
+      t.outros = chave ? Object.keys(t.pqs).filter(function(p){ return chaveEq(p) !== chave; }) : [];
+      return t;
     });
     lista.sort(function(a, b){
       var x = a[ORDEM.col], y = b[ORDEM.col];
@@ -571,12 +604,17 @@ function tabelaTecnicos(L){
       return (typeof x === 'string' ? x.localeCompare(y) : x - y) * ORDEM.dir || a.nome.localeCompare(b.nome);
     });
     return '<table class="tec">' + cab + '<tbody>' + lista.map(function(t){
-      return '<tr class="t"><td class="nm" title="' + esc(t.nome) + '">' + esc(curto(t.nome)) + '</td><td>' + esc(t.mat) + '</td><td>' + t.n +
+      return '<tr class="t"><td class="nm" title="' + esc(t.nome) + '">' + esc(curto(t.nome)) +
+        (t.outros.length ? '<small>RDO: ' + esc(t.outros.join(', ')) + '</small>' : '') + '</td><td>' + esc(t.mat) + '</td><td>' + t.n +
         '</td><td>' + (t.f || '') + '</td><td>' + fpct(t.freq) + '</td><td>' + selo(t.assid) +
         '</td><td class="err err-ini">' + fpct(t.hor) + '</td><td class="err">' + fpct(t.lugar) + '</td><td class="err">' + fpct(t.dif20) + '</td></tr>';
+    }).join('') + (vazios || []).map(function(n){
+      return '<tr class="t"><td class="nm" title="' + esc(n) + '">' + esc(curto(n.toLowerCase().replace(/(^|\s)\S/g, function(x){ return x.toUpperCase(); }))) +
+        '<small>sem RDO no período</small></td><td colspan="8"></td></tr>';
     }).join('') + '</tbody></table>';
   }
   function inds(Lg){
+    if(!Lg.length) return '<span class="ind">sem RDO no período</span>';
     var e = erros(Lg), n = Lg.length, f = Lg.filter(function(l){ return l.falta; }).length, c = Lg.filter(completo).length;
     return '<span class="ind"><b>' + n + '</b> dias no RDO</span>' +
       '<span class="ind">Frequência <b>' + fpct(pct(n - f, n)) + '</b></span>' +
@@ -585,16 +623,45 @@ function tabelaTecnicos(L){
       '<span class="ind err">Local errado <b>' + fpct(e.lugar) + '</b></span>' +
       '<span class="ind err">Dif. RDO &gt; 20 min <b>' + fpct(e.dif20) + '</b></span>';
   }
-  var porPq = {};
-  L.forEach(function(l){ var p = projeto(l.pq); porPq[p] = porPq[p] || {}; (porPq[p][l.pq] = porPq[p][l.pq] || []).push(l); });
-  var h = Object.keys(porPq).sort().map(function(p){
-    var eqs = porPq[p], todas = [].concat.apply([], Object.keys(eqs).map(function(k){ return eqs[k]; }));
-    return '<section class="pj-caixa"><div class="pj-topo"><h3>' + esc(p) + '</h3>' + inds(todas) +
-      (semRef(p) ? '<span class="ind" title="Subestação de referência em confirmação">· local em revisão</span>' : '') + '</div>' +
-      '<div class="eq-grade">' + Object.keys(eqs).sort().map(function(eq){
-        return '<div class="eq-caixa"><div class="eq-topo"><h4>Equipe ' + esc(eq) + '</h4>' + inds(eqs[eq]) + '</div>' + tabela(eqs[eq]) + '</div>';
-      }).join('') + '</div></section>';
-  }).join('');
+  function caixaPj(titulo, eqHtml, todas, cls, nota){
+    return '<section class="pj-caixa' + (cls ? ' ' + cls : '') + '"><div class="pj-topo"><h3>' + titulo + '</h3>' + inds(todas) +
+      (nota || '') + '</div><div class="eq-grade">' + eqHtml + '</div></section>';
+  }
+  function caixaEq(titulo, Lg, vazios, chave){
+    return '<div class="eq-caixa"><div class="eq-topo"><h4>' + titulo + '</h4>' + inds(Lg) + '</div>' +
+      (Lg.length || (vazios || []).length ? tabela(Lg, vazios, chave) : '<p class="eq-vazio">Sem técnico nesta equipe.</p>') + '</div>';
+  }
+  function porRdo(Lr, cls, titulo){          /* agrupamento pelo parque do RDO */
+    var porPq = {};
+    Lr.forEach(function(l){ var p = projeto(l.pq); porPq[p] = porPq[p] || {}; (porPq[p][l.pq] = porPq[p][l.pq] || []).push(l); });
+    return Object.keys(porPq).sort().map(function(p){
+      var eqs = porPq[p], todas = [].concat.apply([], Object.keys(eqs).map(function(k){ return eqs[k]; }));
+      return caixaPj((titulo ? titulo + ' · ' : '') + esc(p), Object.keys(eqs).sort().map(function(eq){ return caixaEq('Equipe ' + esc(eq), eqs[eq]); }).join(''),
+        todas, cls, semRef(p) ? '<span class="ind" title="Subestação de referência em confirmação">· local em revisão</span>' : '');
+    }).join('');
+  }
+  var h;
+  if(RD){
+    var filtro = document.getElementById('f-cliente').value || document.getElementById('f-parque').value || document.getElementById('f-tec').value.trim();
+    var porNome = {}, usados = {};
+    L.forEach(function(l){ (porNome[normNome(l.nome)] = porNome[normNome(l.nome)] || []).push(l); });
+    h = RD.map(function(p){
+      var todas = [], eqHtml = p.eqs.map(function(eq){
+        var Lg = [], vazios = [];
+        eq.membros.forEach(function(m){ var k = normNome(m), r = porNome[k]; if(r){ usados[k] = 1; Lg = Lg.concat(r); } else vazios.push(m); });
+        if(filtro && !Lg.length) return '';
+        todas = todas.concat(Lg);
+        return caixaEq('Equipe ' + esc(eq.nome.replace(/^.*-\s*EQ\.?\s*/i, '')), Lg, filtro ? [] : vazios, eq.chave);
+      }).join('');
+      if(filtro && !todas.length) return '';
+      return caixaPj(esc(p.proj), eqHtml, todas, '', semRef(p.proj) ? '<span class="ind" title="Subestação de referência em confirmação">· local em revisão</span>' : '');
+    }).join('');
+    var resto = L.filter(function(l){ return !usados[normNome(l.nome)]; });
+    if(resto.length) h += '<h3 class="cartao-sub" style="margin:18px 0 8px">Fora dos projetos ativos da Reunião Diária (técnicos com RDO no período que hoje não estão em nenhum card ativo)</h3>' +
+      porRdo(resto, 'fora');
+  } else {
+    h = porRdo(L);
+  }
   var cx = document.getElementById('tabTec');
   cx.innerHTML = h;
   cx.querySelectorAll('th[data-col]').forEach(function(th){
@@ -634,6 +701,7 @@ if(PREVIA || (iniciarModulo() && liberadoTeste())){
   if(PREVIA){ document.getElementById('quemSou').textContent = 'PRÉVIA LOCAL'; }
   aplicarPeriodo();
   carregar();
+  carregarRD();
 }
 </script>
 </body>
