@@ -126,6 +126,7 @@
     <div class="campo"><label for="f-cliente">Cliente</label><select id="f-cliente"><option value="">Todos</option></select></div>
     <div class="campo"><label for="f-parque">Parque</label><select id="f-parque"><option value="">Todos</option></select></div>
     <div class="campo"><label for="f-tec">Técnico</label><input id="f-tec" type="search" placeholder="nome ou matrícula"></div>
+    <div class="acoes"><button class="btn" id="btPdf" type="button" title="1 dia = Diário · até 7 dias = Semanal · mais = Mensal">📄 Baixar PDF</button></div>
   </div>
 
   <p class="info-periodo" id="infoPeriodo"></p>
@@ -143,6 +144,7 @@
 
 <script src="../config/config.js"></script>
 <script src="../assets/base.js"></script>
+<script src="frequencia-assiduidade-pdf.js"></script>
 <script>
 /* ============================================================================
    FREQUÊNCIA E ASSIDUIDADE
@@ -542,6 +544,14 @@ document.getElementById('f-periodo').addEventListener('change', function(){
 document.getElementById('f-cliente').addEventListener('change', function(){ document.getElementById('f-parque').value = ''; preencherFiltros(); desenhar(); });
 document.getElementById('f-parque').addEventListener('change', desenhar);
 document.getElementById('f-tec').addEventListener('input', desenhar);
+document.getElementById('btPdf').addEventListener('click', function(){
+  var bt = this, L = filtradas();
+  if(!L.length){ recado('Nada para exportar neste período e filtro.', 'erro'); return; }
+  bt.disabled = true; bt.textContent = 'Gerando PDF…';
+  FreqPDF.gerar(L, document.getElementById('f-ini').value, document.getElementById('f-fim').value)
+    .catch(function(){ recado('Não consegui gerar o PDF. Confira a internet e tente de novo.', 'erro'); })
+    .then(function(){ bt.disabled = false; bt.textContent = '📄 Baixar PDF'; });
+});
 var redim = null;
 addEventListener('resize', function(){ clearTimeout(redim); redim = setTimeout(function(){ if(LINHAS.length) desenhar(); }, 200); });
 

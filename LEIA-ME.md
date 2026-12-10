@@ -643,6 +643,11 @@ dia.
 
 ## Histórico de versões
 
+### v1.13.0 — 09/12/2026
+- **Frequência e Assiduidade: botão 📄 Baixar PDF**, no mesmo padrão dos relatórios do bot Ponto x RDO (faixa azul com o logo, indicadores, resumo por parque, uma página por parque e a página de referência das subestações). O tipo segue o período escolhido: 1 dia = **Diário** (técnicos de cada parque com distância de cada batida, ocorrências, situação e a conferência ponto × carro do rastreador Kratos); até 7 dias = **Semanal** (grade técnico × dia); mais que isso = **Mensal** (totais por técnico e faixa dia a dia). Respeita os filtros de cliente, parque e técnico. Arquivo novo `modulos/frequencia-assiduidade-pdf.js` (jsPDF + AutoTable, carregados só no clique).
+- `apps-script/Frequencia.gs`: coluna nova **detalhe** na aba FREQ_DIARIO (JSON com distâncias, conferência com o carro, hospedagem, subestação e placa). A aba da v1.12.0 ganha a coluna sozinha no próximo envio do bot. **Instalação (Supervisorio):** colar o arquivo por cima e fazer **Nova versão**; depois o bot reenvia o período.
+- `sw.js` v16.
+
 ### v1.12.0 — 09/12/2026
 - **Dashboard de Frequência e Assiduidade** (card FRQ, só ADMIN, SUPERVISOR e DIRETORIA): `modulos/frequencia-assiduidade.html`. A equipe do dia é a do RDO; as batidas vêm do Sólides Ponto, conferidas pelo bot Ponto x RDO. Mostra frequência (dias com batida), assiduidade (dias completos e no horário), faltas, atrasos, saídas antecipadas, batidas sem saída, horas ponto − RDO e nota de local; gráficos por dia e por parque, onde as batidas foram feitas (parque até 5 km da subestação, aceitável 5–10 km, trajeto, hospedagem, sem local), mapa de presença técnico × dia e tabela por técnico.
 - `apps-script/Frequencia.gs` (novo): aba FREQ_DIARIO na planilha do portal. `frequenciaDados` (tela, com sessão e perfil) e `frequenciaGravar` (bot, com a chave FREQ_CHAVE das Propriedades do script; reenviar um dia substitui as linhas daquele dia).

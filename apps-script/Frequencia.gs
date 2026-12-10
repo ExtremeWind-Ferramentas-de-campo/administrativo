@@ -18,7 +18,9 @@
  *   data | cliente | parque | matricula | nome | rdo_ini | rdo_fim | entrada | saida |
  *   horas_ponto_min | horas_rdo_min | situacao | falta | atraso_min | saida_antes_min |
  *   sem_saida | ajuste_manual | dois_rdos | nota_local | m_parque | m_aceitavel |
- *   m_trajeto | m_hospedagem | m_sem_local | ocorrencias | atualizado_em
+ *   m_trajeto | m_hospedagem | m_sem_local | ocorrencias | atualizado_em | detalhe
+ * detalhe = JSON com o que o PDF mostra (distâncias, conferência com o carro, hospedagem,
+ * subestação, placa). Coluna acrescentada na v1.13.0; linhas antigas ficam sem ela.
  *
  * INSTALAR
  *   1. Colar este arquivo.
@@ -35,14 +37,14 @@ const ABA_FREQ = 'FREQ_DIARIO';
 const COLUNAS_FREQ = ['data', 'cliente', 'parque', 'matricula', 'nome', 'rdo_ini', 'rdo_fim', 'entrada', 'saida',
   'horas_ponto_min', 'horas_rdo_min', 'situacao', 'falta', 'atraso_min', 'saida_antes_min',
   'sem_saida', 'ajuste_manual', 'dois_rdos', 'nota_local', 'm_parque', 'm_aceitavel',
-  'm_trajeto', 'm_hospedagem', 'm_sem_local', 'ocorrencias', 'atualizado_em'];
+  'm_trajeto', 'm_hospedagem', 'm_sem_local', 'ocorrencias', 'atualizado_em', 'detalhe'];
 /* chave curta usada entre bot, servidor e tela  ->  coluna da aba */
 const CAMPOS_FREQ = {
   d: 'data', cli: 'cliente', pq: 'parque', mat: 'matricula', nome: 'nome', ri: 'rdo_ini', rf: 'rdo_fim',
   ent: 'entrada', sai: 'saida', hp: 'horas_ponto_min', hr: 'horas_rdo_min', sev: 'situacao', falta: 'falta',
   atraso: 'atraso_min', antes: 'saida_antes_min', incomp: 'sem_saida', ajuste: 'ajuste_manual', dois: 'dois_rdos',
   nota: 'nota_local', p: 'm_parque', a: 'm_aceitavel', t: 'm_trajeto', h: 'm_hospedagem', s: 'm_sem_local',
-  oc: 'ocorrencias'
+  oc: 'ocorrencias', det: 'detalhe'
 };
 const PERFIS_FREQ = ['ADMIN', 'SUPERVISOR', 'DIRETORIA'];
 /* EM TESTE: com a lista preenchida, só essas matrículas leem os dados (além do perfil).
@@ -121,6 +123,7 @@ function acaoFrequenciaDados_(p) {
       let x = v[l][idx[k]];
       if (NUM.indexOf(k) > -1) x = (x === '' || x === null) ? null : Number(x);
       else if (BOOL.indexOf(k) > -1) x = x === true || String(x).toUpperCase() === 'TRUE' || x === 1;
+      else if (k === 'det') { try { x = x ? JSON.parse(String(x)) : null; } catch (e) { x = null; } }
       else x = String(x == null ? '' : x);
       o[k] = x;
     });
@@ -143,6 +146,8 @@ function acaoFrequenciaGravar_(p) {
   if (!lock.tryLock(20000)) return { ok: false, motivo: 'OCUPADO' };
   try {
     const aba = abaFreq_(true);
+    if (aba.getLastColumn() < COLUNAS_FREQ.length)            // aba da v1.12.0: acrescenta a coluna detalhe
+      aba.getRange(1, 1, 1, COLUNAS_FREQ.length).setValues([COLUNAS_FREQ]);
     const dias = {};
     novas.forEach(function (o) { const d = isoFreq_(o.d); if (d) dias[d] = true; });
 
@@ -157,6 +162,7 @@ function acaoFrequenciaGravar_(p) {
         let x = o[k];
         if (col === 'data') return isoFreq_(x);
         if (col === 'ocorrencias') return String(x || '').slice(0, 1000);
+        if (col === 'detalhe') return x ? JSON.stringify(x).slice(0, 40000) : '';
         return x === null || x === undefined ? '' : x;
       });
     });
