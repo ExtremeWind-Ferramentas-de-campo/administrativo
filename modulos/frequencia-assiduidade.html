@@ -28,11 +28,12 @@
   .filtros .campo{margin:0}
   .filtros .acoes{display:flex;gap:8px}
   .filtros .acoes .btn{flex:1}
-  .filtros{grid-template-columns:minmax(200px,320px) 1fr;}
+  .filtros{display:flex;justify-content:flex-end;padding:0;background:none;border:0;box-shadow:none;margin-bottom:10px}
   .filtros .acoes{justify-content:flex-end}
   .filtros .acoes .btn{flex:0 0 auto;min-width:180px}
   .sel-tec{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:4px 0 14px}
   .sel-tec .campo{margin:0;min-width:200px}
+  .sel-tec .campo.mes{margin-left:auto}
 
   .info-periodo{font-size:.86rem;color:var(--muted);margin:-6px 0 16px}
   .info-periodo strong{color:var(--ink)}
@@ -159,7 +160,6 @@
   <div class="aviso" id="avisoTopo"></div>
 
   <div class="filtros">
-    <div class="campo"><label for="f-mes">Mês</label><select id="f-mes"></select></div>
     <input id="f-ini" type="hidden"><input id="f-fim" type="hidden">
     <div class="acoes"><button class="btn" id="btPdf" type="button" title="PDF do mês escolhido. Se houver um projeto escolhido em &quot;Por técnico&quot;, sai só ele.">📄 Baixar PDF</button></div>
   </div>
@@ -241,17 +241,19 @@ function escondeDica(){ dica.hidden = true; }
 /* ---------- período ---------- */
 var MES_INICIO = '2026-11';                 // primeiro mês com dados do bot
 var NOMES_MES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+var MESES = [], MES_SEL = '';
 function montarMeses(){
-  var hoje = hojeISO(), atual = hoje.slice(0, 7), sel = document.getElementById('f-mes'), h = '';
+  var hoje = hojeISO(), atual = hoje.slice(0, 7);
+  MESES = [];
   for(var m = atual; m >= MES_INICIO; ){
     var a = +m.slice(0, 4), n = +m.slice(5, 7);
-    h += '<option value="' + m + '">' + NOMES_MES[n - 1] + '/' + a + (m === atual ? ' (até ontem)' : '') + '</option>';
+    MESES.push({ v: m, t: NOMES_MES[n - 1] + '/' + a + (m === atual ? ' (até ontem)' : '') });
     n--; if(!n){ n = 12; a--; } m = a + '-' + String(n).padStart(2, '0');
   }
-  sel.innerHTML = h;
+  MES_SEL = MESES.length ? MESES[0].v : atual;
 }
 function aplicarPeriodo(){
-  var m = document.getElementById('f-mes').value, hoje = hojeISO();
+  var m = MES_SEL, hoje = hojeISO();
   var a = +m.slice(0, 4), n = +m.slice(5, 7);
   var ini = m + '-01', fim = iso(new Date(a, n, 0));
   if(m === hoje.slice(0, 7)){ fim = addDias(hoje, -1); if(fim < ini) fim = ini; }
@@ -276,7 +278,7 @@ function carregar(){
     preencherFiltros(); desenhar();
   }).catch(function(err){
     if(err && err.motivo === 'SESSAO') return;
-    document.getElementById('painel').innerHTML = '<div class="vazio-msg">' + esc(traduzirErro(err)) + '</div>';
+    painelVazio(traduzirErro(err));
   });
 }
 
@@ -289,12 +291,16 @@ function projetosLista(){
 function seletorTec(){
   return '<div class="sel-tec"><div class="campo"><label for="f-pj">Projeto</label><select id="f-pj"><option value="">Todos os projetos</option>' +
     projetosLista().map(function(p){ return '<option' + (p === SEL_PJ ? ' selected' : '') + '>' + esc(p) + '</option>'; }).join('') +
-    '</select></div><div class="campo"><label for="f-tec">Técnico</label><input id="f-tec" type="search" placeholder="nome ou matrícula" value="' + esc(SEL_TEC) + '"></div></div>';
+    '</select></div><div class="campo"><label for="f-tec">Técnico</label><input id="f-tec" type="search" placeholder="nome ou matrícula" value="' + esc(SEL_TEC) + '"></div>' +
+    '<div class="campo mes"><label for="f-mes">Mês</label><select id="f-mes">' + MESES.map(function(o){
+      return '<option value="' + o.v + '"' + (o.v === MES_SEL ? ' selected' : '') + '>' + o.t + '</option>'; }).join('') + '</select></div></div>';
 }
 function ligarSeletorTec(){
   var pj = document.getElementById('f-pj'), tc = document.getElementById('f-tec');
   if(pj) pj.addEventListener('change', function(){ SEL_PJ = this.value; tabelaTecnicos(filtradas()); });
   if(tc) tc.addEventListener('input', function(){ SEL_TEC = this.value; tabelaTecnicos(filtradas()); });
+  var ms = document.getElementById('f-mes');
+  if(ms) ms.addEventListener('change', function(){ MES_SEL = this.value; aplicarPeriodo(); carregar(); });
 }
 /* técnico (nome normalizado) -> projeto da RD em que está hoje */
 function projetoDoNome(){
@@ -310,13 +316,20 @@ function doSeletor(L){
   });
 }
 
+/* sem dados: mantém a escolha do mês (fica no cartão "Por técnico") */
+function painelVazio(msg){
+  document.getElementById('painel').innerHTML = '<div class="cartao"><h2>Por técnico</h2>' + seletorTec() +
+    '<div class="vazio-msg">' + esc(msg) + '</div></div>';
+  ligarSeletorTec();
+}
+
 /* ---------- desenho ---------- */
 function desenhar(){
   var L = filtradas(), painel = document.getElementById('painel');
   var ini = document.getElementById('f-ini').value, fim = document.getElementById('f-fim').value;
   document.getElementById('infoPeriodo').innerHTML = 'Período <strong>' + dataBonita(ini) + '</strong> a <strong>' +
     dataBonita(fim) + '</strong>' + (ATUALIZADO ? ' · dados conferidos pelo bot em ' + esc(ATUALIZADO) : '');
-  if(!L.length){ painel.innerHTML = '<div class="vazio-msg">Nenhum técnico em RDO neste período e filtro.</div>'; return; }
+  if(!L.length){ painelVazio('Nenhum técnico em RDO neste mês.'); return; }
 
   var n = L.length, pres = L.filter(function(l){ return !l.falta; }).length;
   var comp = L.filter(completo).length;
@@ -732,7 +745,6 @@ function tabelaTecnicos(L){
 }
 
 /* ---------- eventos ---------- */
-document.getElementById('f-mes').addEventListener('change', function(){ aplicarPeriodo(); carregar(); });
 document.getElementById('btPdf').addEventListener('click', function(){
   var bt = this, L = doSeletor(filtradas());
   if(!L.length){ recado('Nada para exportar neste mês' + (SEL_PJ || SEL_TEC ? ' com o projeto/técnico escolhido' : '') + '.', 'erro'); return; }

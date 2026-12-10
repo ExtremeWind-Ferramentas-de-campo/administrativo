@@ -643,6 +643,9 @@ dia.
 
 ## Histórico de versões
 
+### v1.17.1 — 10/12/2026
+- **Frequência e Assiduidade:** escolha do **Mês** passou para o cartão "Por técnico", na ponta direita (ao lado de Projeto e Técnico). Em cima fica só o **Baixar PDF**. Sem dados no mês, o cartão continua aparecendo com a escolha do mês.
+
 ### v1.17.0 — 10/12/2026
 - **Frequência e Assiduidade:**
   - Liberação automática na **segunda 14/12/2026 (00:00)**: até lá só a matrícula 166; a partir daí todos os perfis ADMIN, SUPERVISOR e DIRETORIA (card do menu, tela e Frequencia.gs olham a mesma data).
