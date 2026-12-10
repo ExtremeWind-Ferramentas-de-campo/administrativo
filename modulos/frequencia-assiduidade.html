@@ -78,6 +78,19 @@
   table.tec th[aria-sort="descending"]::after{content:" ▼"}
   table.tec td{padding:7px 8px;border-bottom:1px solid var(--linha);text-align:right;color:var(--ink)}
   table.tec tr:hover td{background:var(--card-2)}
+  .pj-caixa{border:1px solid var(--linha);border-radius:var(--raio);background:var(--card-2);padding:12px 14px;margin:0 0 14px}
+  .pj-topo, .eq-topo{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;margin-bottom:10px}
+  .pj-topo h3{font-size:1.02rem;font-weight:800;margin:0;color:var(--ink);letter-spacing:.02em}
+  .eq-topo h4{font-size:.88rem;font-weight:800;margin:0;color:var(--ink)}
+  .ind{font-size:.76rem;color:var(--muted);white-space:nowrap} .ind b{color:var(--ink);font-size:.86rem;font-variant-numeric:tabular-nums}
+  .ind.err b{color:var(--alerta)}
+  .eq-grade{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,500px),1fr))}
+  .eq-caixa{border:1px solid var(--linha);border-radius:10px;background:var(--card);padding:10px 12px;min-width:0;overflow:auto}
+  .eq-caixa table.tec{font-size:.78rem}
+  .eq-caixa table.tec th{min-width:0;padding:6px 4px;font-size:.62rem;letter-spacing:.02em}
+  .eq-caixa table.tec td{padding:5px 4px;white-space:nowrap}
+  .eq-caixa table.tec tr.t td:first-child{padding-left:2px}
+  .eq-caixa .selo{padding:1px 5px}
   table.tec tr.g-pq td{background:var(--card-2);font-weight:800;color:var(--ink);font-size:.86rem;border-top:2px solid var(--linha);padding-top:10px}
   table.tec tr.g-eq td{font-weight:700;color:var(--muted);font-size:.78rem}
   table.tec tr.g-eq td:first-child{padding-left:16px}
@@ -315,7 +328,7 @@ function desenhar(){
     '<div class="cartao"><h2>Por técnico</h2><p class="cartao-sub">Dividido por parque e equipe (a do RDO de cada dia). Clique no título da coluna para ordenar dentro de cada equipe.</p>' +
       '<div class="tab-rolo" id="tabTec"></div>' +
       '<p class="rodape">Frequência = dias com batida ÷ dias no RDO. Assiduidade = dias sem falta, sem atraso, sem saída antecipada e sem batida sem saída ÷ dias no RDO. ' +
-      'Horas = soma de (ponto − RDO) nos dias com batida completa, já sem 1h de almoço. O intervalo 12:00–13:00 pré-assinalado do Sólides não entra na análise de local. ' +
+      'O intervalo 12:00–13:00 pré-assinalado do Sólides não entra na análise de local. ' +
       'Horário errado = entrada depois do início do RDO ou saída antes do fim (sobre as batidas). Local errado = marcação a mais de 10 km da subestação ou na hospedagem (sobre as marcações com local; Tucano em revisão). ' +
       'Dif. RDO > 20 min = entrada ou saída mais de 20 min antes ou depois do RDO.</p></div>';
 
@@ -531,58 +544,56 @@ function erros(L){
 
 /* --- tabela por técnico, dividida por parque e equipe (10/12/2026) --- */
 var COLS = [
-  { k:'nome',  t:'Técnico', esq:true }, { k:'mat', t:'Mat.' },
-  { k:'n', t:'No RDO' }, { k:'f', t:'Faltas' }, { k:'at', t:'Atrasos' }, { k:'an', t:'Saída antes' }, { k:'inc', t:'Sem saída' },
-  { k:'freq', t:'Frequência' }, { k:'assid', t:'Assiduidade' }, { k:'dif', t:'Horas (ponto − RDO)' }, { k:'nota', t:'Nota local' },
+  { k:'nome',  t:'Técnico', esq:true }, { k:'mat', t:'Mat.' }, { k:'n', t:'No RDO' }, { k:'f', t:'Faltas' },
+  { k:'freq', t:'Freq.' }, { k:'assid', t:'Assid.' },
   { k:'hor', t:'Horário errado', err:1, ini:1 }, { k:'lugar', t:'Local errado', err:1 }, { k:'dif20', t:'Dif. RDO > 20 min', err:1 }
 ];
 function tabelaTecnicos(L){
   var selo = function(v){ if(v == null) return '—'; var c = v >= 80 ? 'bom' : v >= 50 ? 'medio' : 'ruim', i = v >= 80 ? '●' : v >= 50 ? '▲' : '■';
     return '<span class="selo ' + c + '">' + i + ' ' + fpct(v) + '</span>'; };
-  var ncol = COLS.length;
-  function linhasTec(Leq){
+  var cab = '<thead><tr>' + COLS.map(function(c){
+    return '<th data-col="' + c.k + '"' + (c.esq ? ' class="esq"' : c.ini ? ' class="err-ini"' : '') +
+           (ORDEM.col === c.k ? ' aria-sort="' + (ORDEM.dir > 0 ? 'ascending' : 'descending') + '"' : '') + '>' + c.t + '</th>'; }).join('') + '</tr></thead>';
+  function tabela(Leq){
     var o = {};
     Leq.forEach(function(l){
-      var t = o[l.mat] || (o[l.mat] = { mat: l.mat, nome: l.nome, L: [], n:0, f:0, at:0, an:0, inc:0, c:0, dif:0, temDif:false, notas:[] });
-      t.L.push(l); t.n++; if(l.falta) t.f++; if(l.atraso) t.at++; if(l.antes) t.an++; if(l.incomp) t.inc++; if(completo(l)) t.c++;
-      if(l.hp != null){ t.dif += l.hp - l.hr; t.temDif = true; }
-      if(l.nota != null) t.notas.push(l.nota);
+      var t = o[l.mat] || (o[l.mat] = { mat: l.mat, nome: l.nome, L: [], n:0, f:0, c:0 });
+      t.L.push(l); t.n++; if(l.falta) t.f++; if(completo(l)) t.c++;
     });
     var lista = Object.keys(o).map(function(k){
       var t = o[k], e = erros(t.L); t.freq = pct(t.n - t.f, t.n); t.assid = pct(t.c, t.n);
-      t.nota = media(t.notas); if(!t.temDif) t.dif = null; t.hor = e.hor; t.lugar = e.lugar; t.dif20 = e.dif20; return t;
+      t.hor = e.hor; t.lugar = e.lugar; t.dif20 = e.dif20; return t;
     });
     lista.sort(function(a, b){
       var x = a[ORDEM.col], y = b[ORDEM.col];
       if(x == null) return 1; if(y == null) return -1;
       return (typeof x === 'string' ? x.localeCompare(y) : x - y) * ORDEM.dir || a.nome.localeCompare(b.nome);
     });
-    return lista.map(function(t){
+    return '<table class="tec">' + cab + '<tbody>' + lista.map(function(t){
       return '<tr class="t"><td class="nm" title="' + esc(t.nome) + '">' + esc(curto(t.nome)) + '</td><td>' + esc(t.mat) + '</td><td>' + t.n +
-        '</td><td>' + (t.f || '') + '</td><td>' + (t.at || '') + '</td><td>' + (t.an || '') + '</td><td>' + (t.inc || '') +
-        '</td><td>' + fpct(t.freq) + '</td><td>' + selo(t.assid) + '</td><td>' + fh(t.dif) + '</td><td>' + fnota(t.nota) +
+        '</td><td>' + (t.f || '') + '</td><td>' + fpct(t.freq) + '</td><td>' + selo(t.assid) +
         '</td><td class="err err-ini">' + fpct(t.hor) + '</td><td class="err">' + fpct(t.lugar) + '</td><td class="err">' + fpct(t.dif20) + '</td></tr>';
-    }).join('');
+    }).join('') + '</tbody></table>';
   }
-  function resumo(cls, rot, Lg){
+  function inds(Lg){
     var e = erros(Lg), n = Lg.length, f = Lg.filter(function(l){ return l.falta; }).length, c = Lg.filter(completo).length;
-    return '<tr class="' + cls + '"><td colspan="2">' + rot + '</td><td>' + n + '</td><td colspan="4"></td><td>' + fpct(pct(n - f, n)) +
-      '</td><td>' + fpct(pct(c, n)) + '</td><td colspan="2"></td><td class="err err-ini">' + fpct(e.hor) + '</td><td class="err">' + fpct(e.lugar) +
-      '</td><td class="err">' + fpct(e.dif20) + '</td></tr>';
+    return '<span class="ind"><b>' + n + '</b> dias no RDO</span>' +
+      '<span class="ind">Frequência <b>' + fpct(pct(n - f, n)) + '</b></span>' +
+      '<span class="ind">Assiduidade <b>' + fpct(pct(c, n)) + '</b></span>' +
+      '<span class="ind err">Horário errado <b>' + fpct(e.hor) + '</b></span>' +
+      '<span class="ind err">Local errado <b>' + fpct(e.lugar) + '</b></span>' +
+      '<span class="ind err">Dif. RDO &gt; 20 min <b>' + fpct(e.dif20) + '</b></span>';
   }
   var porPq = {};
-  L.forEach(function(l){ var p = projeto(l.pq); (porPq[p] = porPq[p] || {})[l.pq] = ((porPq[p] || {})[l.pq] || []).concat([l]); });
-  var corpo = Object.keys(porPq).sort().map(function(p){
+  L.forEach(function(l){ var p = projeto(l.pq); porPq[p] = porPq[p] || {}; (porPq[p][l.pq] = porPq[p][l.pq] || []).push(l); });
+  var h = Object.keys(porPq).sort().map(function(p){
     var eqs = porPq[p], todas = [].concat.apply([], Object.keys(eqs).map(function(k){ return eqs[k]; }));
-    return resumo('g-pq', esc(p) + (semRef(p) ? ' <small title="Subestação de referência em confirmação">(local em revisão)</small>' : ''), todas) +
-      Object.keys(eqs).sort().map(function(eq){
-        return (Object.keys(eqs).length > 1 || eq !== p ? resumo('g-eq', 'Equipe ' + esc(eq), eqs[eq]) : '') + linhasTec(eqs[eq]);
-      }).join('');
+    return '<section class="pj-caixa"><div class="pj-topo"><h3>' + esc(p) + '</h3>' + inds(todas) +
+      (semRef(p) ? '<span class="ind" title="Subestação de referência em confirmação">· local em revisão</span>' : '') + '</div>' +
+      '<div class="eq-grade">' + Object.keys(eqs).sort().map(function(eq){
+        return '<div class="eq-caixa"><div class="eq-topo"><h4>Equipe ' + esc(eq) + '</h4>' + inds(eqs[eq]) + '</div>' + tabela(eqs[eq]) + '</div>';
+      }).join('') + '</div></section>';
   }).join('');
-  var h = '<table class="tec"><thead><tr>' + COLS.map(function(c){
-    return '<th data-col="' + c.k + '"' + (c.esq ? ' class="esq"' : c.ini ? ' class="err-ini"' : '') +
-           (ORDEM.col === c.k ? ' aria-sort="' + (ORDEM.dir > 0 ? 'ascending' : 'descending') + '"' : '') + '>' + c.t + '</th>'; }).join('') +
-    '</tr></thead><tbody>' + corpo + resumo('g-pq', 'Geral', L) + '</tbody></table>';
   var cx = document.getElementById('tabTec');
   cx.innerHTML = h;
   cx.querySelectorAll('th[data-col]').forEach(function(th){

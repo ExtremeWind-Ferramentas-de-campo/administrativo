@@ -21,7 +21,7 @@
    Ao publicar mudanças, incremente o número abaixo.
    ───────────────────────────────────────────────────────────── */
 const PREFIXO = 'ew-portal-';
-const CACHE = PREFIXO + 'v17';
+const CACHE = PREFIXO + 'v18';
 
 /* Melhor esforço, arquivo por arquivo: um 404 aqui não pode impedir a
    instalação do app inteiro (addAll é tudo-ou-nada). */

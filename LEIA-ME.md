@@ -643,6 +643,10 @@ dia.
 
 ## Histórico de versões
 
+### v1.14.1 — 10/12/2026
+- **Frequência e Assiduidade — "Por técnico" em caixas:** uma caixa por projeto (com dias no RDO, frequência, assiduidade, horário errado, local errado e dif. RDO > 20 min do projeto) e, dentro dela, uma caixa por equipe (lado a lado na tela larga), cada uma com os mesmos indicadores e a tabela dos seus técnicos: matrícula, dias no RDO, faltas, frequência, assiduidade e as três porcentagens. Atrasos, saídas antecipadas, batida sem saída, horas e nota de local continuam no placar e no PDF.
+- `sw.js` v18.
+
 ### v1.14.0 — 10/12/2026
 - **Frequência e Assiduidade — "Por técnico" dividido por parque e equipe:** cada parque tem uma linha de resumo; dentro dele, uma linha por equipe (a do RDO de cada dia) e os técnicos dessa equipe. Quem passou por mais de uma equipe aparece em cada uma, com os dias daquela equipe. A ordenação pelo título da coluna vale dentro de cada equipe. Nome curto na tabela (nome completo ao passar o mouse); última linha = geral.
 - **Três porcentagens novas** (no placar, nas linhas de parque/equipe e por técnico): **Horário errado** (entrada depois do início do RDO ou saída antes do fim, sobre as batidas), **Local errado** (marcação a mais de 10 km da subestação ou na hospedagem, sobre as marcações com local) e **Dif. RDO > 20 min** (entrada ou saída mais de 20 min antes/depois do RDO). Tucano: local "—" até confirmar a subestação de referência (`LOCAL_SEM_REF`).
