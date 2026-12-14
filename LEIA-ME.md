@@ -659,6 +659,25 @@ dia.
   CHAMADOS e CHAMADOS_MSG na planilha do portal e a pasta "Extreme Wind — Anexos de Chamados" no Drive.
 - `sw.js` v27.
 
+### v1.19.0 — 14/12/2026
+- **Mobilização: o start vem da Reunião Diária.** A mobilização só nasce quando a Reunião Diária avança o projeto
+  para o Bloco 2 (Mobilização). O portal confere a Reunião a cada 15 minutos (e ao abrir a tela) e cria o card
+  sozinho, com parque, cliente, datas (Data + Duração), supervisor, cidade, as vagas e as pessoas da equipe montada
+  lá (achadas pelo nome na VAGAS MESTRE). O botão "Novo pedido" saiu; entrou "Puxar da Reunião Diária".
+  - O portal só **lê** a Reunião (mesmo endereço público que o site dela usa). Nada é gravado na planilha nem no
+    Apps Script da Reunião, que são de outro setor.
+  - Se a Reunião voltar o projeto para o Bloco 3 ou apagá-lo depois do start, o card ganha a etiqueta
+    "Reunião: ..." e a Coordenação recebe aviso no sino. O card não é cancelado sozinho.
+  - Card cancelado não volta a nascer da Reunião.
+- **Troca de integrante.** O botão **Trocar** na pessoa tira ela do card e abre um card de troca (ex.: MOB-0003-T1)
+  só para a vaga dela. A coluna **Troca** aparece no quadro só quando há troca esperando substituto. Escolhido o
+  substituto, o card de troca anda pelo fluxo (Seleção → Convocação → EHS → Logística) e, quando alcança a etapa do
+  card original (ou passa da Logística), o substituto entra no original e o card de troca some.
+  - Enquanto a troca anda, a vaga não conta como faltando no original. Cancelar o original cancela as trocas dele.
+- Apps Script: `MobilizacaoEquipes.gs` atualizado + 2 linhas no `doPost` (`mobTrocar`, `mobPuxarRD`). A aba MOB_CARDS
+  ganha 7 colunas no fim (sozinha). Rodar de novo `configurarMobilizacao` para ligar a leitura a cada 15 minutos.
+- `sw.js` v28. (Publicada depois da v1.20.0, que subiu antes por pedido.)
+
 ### v1.18.1 — 14/12/2026
 - **Sino de notificações liberado para todos**, com a faixa "🧪 Em testes" no topo da lista, igual à da Frequência e Assiduidade.
 - A **Mobilização de Equipes** continua só para a matrícula 166 (`MOB_TESTE_MATRICULAS` em `config/config.js`).
