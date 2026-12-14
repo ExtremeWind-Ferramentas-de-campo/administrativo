@@ -98,6 +98,19 @@ const MODULOS = [
     novaAba:  false,
     icone:    'fas fa-user-clock',
     cor:      '#2b7fd0'
+  },
+
+  {
+    cod:      'MOB',
+    nome:     'Mobilização de Equipes',
+    desc:     'Do pedido até a equipe no parque: cada setor marca a sua parte',
+    url:      'modulos/mobilizacao.html',
+    perfis:   ['ADMIN','SUPERVISOR','DIRETORIA','USUARIO'],
+    // EM TESTE: só quem está em MOB_TESTE_MATRICULAS (config/config.js); lista vazia = todos
+    matriculas: (typeof MOB_TESTE_MATRICULAS !== 'undefined' && MOB_TESTE_MATRICULAS.length) ? MOB_TESTE_MATRICULAS : undefined,
+    novaAba:  false,
+    icone:    'fas fa-people-arrows',
+    cor:      '#0f8a8a'
   }
 
   /* ---------------------------------------------------------------------------

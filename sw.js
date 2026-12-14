@@ -21,7 +21,7 @@
    Ao publicar mudanças, incremente o número abaixo.
    ───────────────────────────────────────────────────────────── */
 const PREFIXO = 'ew-portal-';
-const CACHE = PREFIXO + 'v23';
+const CACHE = PREFIXO + 'v24';
 
 /* Melhor esforço, arquivo por arquivo: um 404 aqui não pode impedir a
    instalação do app inteiro (addAll é tudo-ou-nada). */
@@ -35,6 +35,7 @@ const ARQUIVOS = [
   'icon-maskable-512.png',
   'assets/base.css',
   'assets/base.js',
+  'assets/notificacoes.js',
   'config/config.js',
   'config/modulos.js',
   'modulos/solicitacao-materiais.html',
@@ -53,7 +54,8 @@ const ARQUIVOS = [
   'modulos/timesheet-nordex.html',
   'modulos/assinaturas-requisicoes.html',
   'modulos/frota.html',
-  'modulos/frota-atividades.html'
+  'modulos/frota-atividades.html',
+  'modulos/mobilizacao.html'
 ];
 
 const NUNCA_CACHE = [

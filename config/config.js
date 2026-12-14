@@ -14,6 +14,10 @@ const MODO_DEMO = false;
 const API_URL = 'https://script.google.com/macros/s/AKfycbyIT6qWi8CXQog8eQ6EHg65_CDVc1JPevbCGUj9wziNuhHDhyWXmOXvk-9shPrNwuxe/exec';
 
 
+/* EM TESTE (v1.18.0, 14/12/2026): Mobilização de Equipes e o sino de notificações
+   aparecem só para estas matrículas. Para liberar para todos, deixe a lista vazia: [] */
+const MOB_TESTE_MATRICULAS = ['166'];
+
 /* ----------------------------------------------------------------------------
    CAMPOS DO PERFIL
    'edita' define quem altera pela tela:

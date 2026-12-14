@@ -278,6 +278,7 @@
 </style>
 <script src="config/config.js"></script>
 <script src="config/modulos.js"></script>
+<script src="assets/notificacoes.js"></script>
 <!-- Para voltar ao modo demonstração, recrie config/demo.js e descomente a linha:
 <script src="config/demo.js"></script> -->
 </head>
@@ -490,6 +491,7 @@
     </div>
 
     <div class="sessao">
+      <span data-sino hidden></span>
       <button class="avatar" id="b-avatar" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Conta">
         <span id="avatar-iniciais"></span>
         <span class="avatar__alerta" id="avatar-alerta" hidden></span>
@@ -924,6 +926,7 @@ function abrirApp(recemLogado){
   const h = new Date().getHours();
   $('#saudacao').textContent = (h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite') + ', ' + primeiro;
   $('#ano').textContent = new Date().getFullYear();
+  if (window.SinoPortal) window.SinoPortal.iniciar();   // sino de notificações (assets/notificacoes.js)
 
   $('#bar-nome').textContent  = usuario.nome || 'Matrícula ' + usuario.matricula;
   $('#bar-setor').textContent = (usuario.setor || 'Setor não informado') + ' · ' + usuario.perfil;

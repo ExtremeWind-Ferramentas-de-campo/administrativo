@@ -643,6 +643,47 @@ dia.
 
 ## Histórico de versões
 
+### v1.18.0 — 14/12/2026
+- Novo módulo **Mobilização de Equipes** (`modulos/mobilizacao.html`, card verde-água "MOB" no menu). Leva um pedido
+  ("X pessoas de tal perfil no parque Y") até a equipe no parque, em 7 etapas: Pedido → Seleção → Convocação →
+  Documentação/EHS → Logística → Mobilizado → Desmobilização.
+  - Cada etapa tem itens por pessoa, e cada item é de um setor (ex.: ASO = RH, Integração = Segurança,
+    Veículo = Frota). Só quem é do setor marca. Bloquear exige motivo. O card só avança com tudo OK nesta etapa
+    e nas anteriores. Quem entra no meio, numa substituição, aparece com as pendências das etapas que já passaram.
+  - Coordenam (criar pedido, escolher pessoas, avançar, voltar, cancelar): perfis ADMIN e SUPERVISOR, setor
+    Coordenação e a matrícula 166. ADMIN e 166 podem marcar qualquer item, para destravar.
+  - Número **MOB-0001** dado pelo servidor.
+  - A mesma pessoa não entra em duas mobilizações em andamento. Exceção: quem já está na Desmobilização da anterior.
+  - **Pessoas vêm da VAGAS MESTRE** (RH & DP/8 - VAGAS, aba BANCO DE DADOS). Todo dia às 6h o portal baixa a
+    planilha do Dropbox e copia para a aba MOB_BASE, só leitura: a VAGAS MESTRE nunca é alterada. Há também o
+    botão "Atualizar VAGAS MESTRE". Disponível = RESUMO GESTAO A VISTA em RESERVAS ou AGUARDANDO CONVOCAÇÃO.
+  - Verificações automáticas ao incluir a pessoa (sublinhado azul; o setor pode corrigir):
+    - perfil (RESUMO IGOR; LÍDER = PERFIL "LIDER");
+    - treinamentos que o perfil pede (ART/BST/BRT/BTT);
+    - no México, passaporte e visto válidos até o fim;
+    - TDOC do parque (colunas "SIE - SÃO VITOR - BA" etc.).
+    A VAGAS MESTRE não tem validade de certificação: "Certificações válidas" é marcado pela Segurança.
+  - Ao chegar em Mobilizado, a tela mostra a lista para montar a equipe na **Reunião Diária**, que continua sendo
+    a fonte única das equipes. O portal não grava na planilha da Reunião.
+- Novo **sino de notificações** (`assets/notificacoes.js`) no portal e no módulo de Mobilização. Cada pessoa vê
+  o que é dela, do seu setor (campo "setor" do cadastro) ou do seu perfil.
+  - Avisos da mobilização:
+    - "N itens para a Segurança";
+    - bloqueios;
+    - "pronta para avançar";
+    - "começa em N dias e ainda não está no parque".
+  - Os avisos somem sozinhos quando resolvidos. Clicar no aviso abre o card.
+  - Qualquer módulo pode usar o sino com `notifSincronizar_()` / `notificar_()` (Notificacoes.gs).
+- Apps Script (Supervisorio): arquivos novos `Notificacoes.gs` e `MobilizacaoEquipes.gs` + 14 rotas no `doPost`
+  do `Codigo.gs`.
+  - Abas novas na planilha do portal: NOTIFICACOES, MOB_CARDS, MOB_PESSOAS, MOB_LOG e MOB_BASE.
+  - Rodar `configurarMobilizacao()` uma vez. Ela cria as abas, faz a primeira cópia e liga a rotina das 6h.
+  - Testes: `testarMobilizacao()` e `testarNotificacoes()`, que mostra quem cai em cada setor.
+  - Passo a passo: Dropbox `17 - SITE E APP (DASHBOARDS)/_scripts/mobilizacao_equipes/INSTALAR.md`.
+- **Em teste:** card, tela e sino aparecem só para a matrícula 166 (`MOB_TESTE_MATRICULAS` em `config/config.js`).
+  Para liberar para todos, deixe a lista vazia (`[]`).
+- `sw.js` v24.
+
 ### v1.17.1 — 10/12/2026
 - **Frequência e Assiduidade:** escolha do **Mês** passou para o cartão "Por técnico", na ponta direita (ao lado de Projeto e Técnico). Em cima fica só o **Baixar PDF**. Sem dados no mês, o cartão continua aparecendo com a escolha do mês.
 
