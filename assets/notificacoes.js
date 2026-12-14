@@ -8,6 +8,7 @@
    notifMarcarLidas). Cada pessoa vê o que é dela, do seu setor ou do seu perfil.
    O contador é conferido a cada 2 minutos e quando a aba volta a ficar visível.
    Um módulo pode pedir conferência na hora com  window.SinoPortal.atualizar().
+   EM TESTE: aberto para todos, com a faixa "Em testes" no topo da lista.
    ============================================================================ */
 (function () {
   'use strict';
@@ -15,15 +16,22 @@
   var raiz = /\/modulos\//.test(location.pathname) ? '../' : '';
   var estado = { naoLidas: 0, itens: [], aberto: false, timer: null, montados: [] };
 
-  function token() {
+  function sessao() {
     try {
       var s = JSON.parse(localStorage.getItem('ew_sessao') || 'null');
       if (!s || !s.token || (s.expira && Date.now() > s.expira)) return null;
-      // Em teste: só as matrículas de MOB_TESTE_MATRICULAS (config/config.js) veem o sino.
-      if (typeof MOB_TESTE_MATRICULAS !== 'undefined' && MOB_TESTE_MATRICULAS.length &&
-          MOB_TESTE_MATRICULAS.indexOf(String(s.matricula)) < 0) return null;
-      return s.token;
+      return s;
     } catch (e) { return null; }
+  }
+  function token() { var s = sessao(); return s ? s.token : null; }
+
+  /* Enquanto a Mobilização estiver em teste (MOB_TESTE_MATRICULAS em config/config.js),
+     os avisos dela só aparecem para quem está na lista: os outros não abrem a tela. */
+  function visivel(item) {
+    if (item.modulo !== 'Mobilização') return true;
+    if (typeof MOB_TESTE_MATRICULAS === 'undefined' || !MOB_TESTE_MATRICULAS.length) return true;
+    var s = sessao();
+    return !!s && MOB_TESTE_MATRICULAS.indexOf(String(s.matricula)) > -1;
   }
 
   function chamar(acao, dados) {
@@ -72,6 +80,7 @@
     'border-radius:14px;box-shadow:0 18px 44px rgba(9,34,64,.22);text-align:left;font-size:14px;font-weight:400}' +
     '.sino__cab{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px;border-bottom:1px solid var(--linha,#dbe6f0)}' +
     '.sino__cab b{font-size:15px}' +
+    '.sino__teste{margin:0;padding:9px 14px;font-size:12.5px;line-height:1.4;color:var(--alerta,#c26a12);background:var(--alerta-fraco,rgba(194,106,18,.14));border-bottom:1px solid var(--linha,#dbe6f0)}' +
     '.sino__lidas{border:0;background:none;color:var(--azul,#2b7fd0);font-weight:600;font-size:13px;cursor:pointer;padding:6px 4px;font-family:inherit}' +
     '.sino__lista{overflow-y:auto;flex:1}' +
     '.sino__item{display:grid;grid-template-columns:10px 1fr;gap:10px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--linha,#dbe6f0);' +
@@ -98,6 +107,7 @@
       '<span class="sino__n" hidden></span></button>' +
       '<div class="sino__painel" role="dialog" aria-label="Notificações" hidden>' +
       '<div class="sino__cab"><b>Notificações</b><button type="button" class="sino__lidas">Marcar todas como lidas</button></div>' +
+      '<p class="sino__teste"><strong>🧪 Em testes.</strong> Os avisos ainda estão sendo ajustados e podem mudar. Na dúvida, confirme com o Administrativo.</p>' +
       '<div class="sino__lista"><p class="sino__vazio">Carregando…</p></div></div>';
     var bt = el.querySelector('.sino__bt');
     bt.addEventListener('click', function (e) { e.stopPropagation(); alternar(el); });
@@ -168,7 +178,7 @@
 
   function carregarLista() {
     chamar('notifListar').then(function (r) {
-      estado.itens = r.itens || [];
+      estado.itens = (r.itens || []).filter(visivel);
       estado.naoLidas = estado.itens.filter(function (i) { return !i.lida && !i.resolvida; }).length;
       desenhar();
     }).catch(function () {
@@ -180,9 +190,10 @@
 
   function conferir() {
     if (document.hidden) return;
-    chamar('notifResumo').then(function (r) {
-      estado.naoLidas = r.naoLidas || 0;
-      if (estado.aberto) carregarLista(); else desenhar();
+    chamar('notifListar').then(function (r) {
+      estado.itens = (r.itens || []).filter(visivel);
+      estado.naoLidas = estado.itens.filter(function (i) { return !i.lida && !i.resolvida; }).length;
+      desenhar();
     }).catch(function (e) {
       if (e && (e.motivo === 'SESSAO' || e.motivo === 'SEM_SESSAO')) {
         estado.montados.forEach(function (m) { m.hidden = true; });

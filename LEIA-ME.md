@@ -643,6 +643,14 @@ dia.
 
 ## Histórico de versões
 
+### v1.18.1 — 14/12/2026
+- **Sino de notificações liberado para todos**, com a faixa "🧪 Em testes" no topo da lista, igual à da Frequência e Assiduidade.
+- A **Mobilização de Equipes** continua só para a matrícula 166 (`MOB_TESTE_MATRICULAS` em `config/config.js`).
+  Os avisos da Mobilização também só aparecem para quem está nessa lista, porque os outros ainda não abrem a tela.
+- O contador do sino passa a vir da própria lista (`notifListar`), para não contar avisos escondidos.
+  Nada mudou no Apps Script.
+- `sw.js` v25.
+
 ### v1.18.0 — 14/12/2026
 - Novo módulo **Mobilização de Equipes** (`modulos/mobilizacao.html`, card verde-água "MOB" no menu). Leva um pedido
   ("X pessoas de tal perfil no parque Y") até a equipe no parque, em 7 etapas: Pedido → Seleção → Convocação →
