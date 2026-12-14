@@ -643,6 +643,22 @@ dia.
 
 ## Histórico de versões
 
+### v1.20.0 — 14/12/2026
+- **Chamados TI/DEV (card CHM).** Quem precisa de algo de TI (computador, celular, internet, e-mail, acessos,
+  impressora, programas) ou de DEV (portal, Ferramenta de campo, dashboards, planilhas, sistema novo) abre o
+  pedido em `modulos/chamados.html`: tipo, categoria, prioridade (Baixa, Média, Alta, Urgente), título, descrição
+  e até 3 prints ou PDFs (o print pode ser colado com Ctrl+V; imagens são reduzidas antes de subir).
+  - Status: Aberto → Em atendimento → Aguardando solicitante → Concluído (ou Cancelado). Cada chamado tem a
+    conversa e o histórico das mudanças. Código no formato CHM-0001.
+  - Quem abriu vê só os próprios chamados, responde, cancela e reabre (explicando o motivo).
+  - Quem atende (matrículas em `CHAMADOS_ATENDENTES`, hoje a 166) vê todos, com contadores, assume, pede
+    informação, muda status e prioridade e conclui (descrevendo a solução).
+  - Avisos no sino: chamado novo e resposta de quem abriu (para quem atende); "precisa de você", resposta e
+    conclusão (para quem abriu). Link direto: `chamados.html?id=7`.
+- Apps Script: arquivo novo `Chamados.gs` + 5 linhas no `doPost`. Rodar `configurarChamados` uma vez: cria as abas
+  CHAMADOS e CHAMADOS_MSG na planilha do portal e a pasta "Extreme Wind — Anexos de Chamados" no Drive.
+- `sw.js` v27.
+
 ### v1.18.1 — 14/12/2026
 - **Sino de notificações liberado para todos**, com a faixa "🧪 Em testes" no topo da lista, igual à da Frequência e Assiduidade.
 - A **Mobilização de Equipes** continua só para a matrícula 166 (`MOB_TESTE_MATRICULAS` em `config/config.js`).

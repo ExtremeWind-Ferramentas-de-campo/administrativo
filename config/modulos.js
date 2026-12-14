@@ -111,6 +111,17 @@ const MODULOS = [
     novaAba:  false,
     icone:    'fas fa-people-arrows',
     cor:      '#0f8a8a'
+  },
+
+  {
+    cod:      'CHM',
+    nome:     'Chamados TI/DEV',
+    desc:     'Peça suporte de TI ou uma melhoria/correção nos sistemas',
+    url:      'modulos/chamados.html',
+    perfis:   ['ADMIN','SUPERVISOR','DIRETORIA','USUARIO'],
+    novaAba:  false,
+    icone:    'fas fa-headset',
+    cor:      '#4f46e5'
   }
 
   /* ---------------------------------------------------------------------------

@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chamados TI/DEV — Extreme Wind</title>
+<link rel="manifest" href="../manifest.json">
+<meta name="theme-color" content="#2b7fd0">
+<!--
+  CHAMADOS DE TI / DEV (v1.20.0, 14/12/2026)
+  Quem precisa de algo de TI ou de desenvolvimento abre o pedido aqui; quem
+  atende responde, muda o status e conclui. Servidor: apps-script/Chamados.gs.
+  Quem abriu vê os próprios chamados; quem atende (CHAMADOS_ATENDENTES no
+  Apps Script) vê todos. Avisos vão para o sino (assets/notificacoes.js).
+  Link direto para um chamado: chamados.html?id=7
+-->
+<link rel="stylesheet" href="../assets/base.css">
+<style>
+.cab{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:18px}
+.cab h1{font-size:1.45rem;font-weight:800;letter-spacing:-.01em}
+.cab p{color:var(--muted);font-size:.9rem;margin-top:2px}
+
+/* contadores (quem atende) */
+.kpis{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-bottom:16px}
+.kpi{background:var(--card);border:1px solid var(--linha);border-radius:12px;padding:12px 14px;text-align:left;cursor:pointer;font-family:inherit;color:var(--ink)}
+.kpi:hover{border-color:var(--azul)}
+.kpi.ativo{border-color:var(--azul);box-shadow:0 0 0 2px var(--azul-fraco)}
+.kpi b{display:block;font-size:1.5rem;font-variant-numeric:tabular-nums;line-height:1.1}
+.kpi span{font-size:.76rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.kpi[data-tom="novo"] b{color:var(--azul)}
+.kpi[data-tom="espera"] b{color:var(--alerta)}
+.kpi[data-tom="ok"] b{color:var(--ok)}
+
+/* filtros */
+.filtros{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+.seg{display:inline-flex;border:1px solid var(--linha);border-radius:10px;overflow:hidden;background:var(--card)}
+.seg button{border:0;background:none;padding:8px 13px;font:inherit;font-size:.84rem;font-weight:600;color:var(--muted);cursor:pointer}
+.seg button+button{border-left:1px solid var(--linha)}
+.seg button.ativo{background:var(--azul);color:#fff}
+.filtros select,.filtros input{background:var(--card);color:var(--ink);border:1px solid var(--linha);border-radius:10px;padding:8px 11px;font:inherit;font-size:.86rem;min-height:38px}
+.filtros input{flex:1;min-width:180px}
+
+/* lista */
+.lista{display:flex;flex-direction:column;gap:8px}
+.item{display:grid;grid-template-columns:1fr auto;gap:6px 14px;align-items:center;background:var(--card);border:1px solid var(--linha);
+  border-left:4px solid var(--cor,var(--linha));border-radius:12px;padding:12px 14px;cursor:pointer;text-align:left;font:inherit;color:var(--ink);width:100%}
+.item:hover{border-color:var(--azul);border-left-color:var(--cor,var(--azul))}
+.item-tit{font-weight:700;font-size:.95rem;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item-cod{font-family:var(--mono);font-size:.78rem;color:var(--faint);font-weight:500;margin-right:6px}
+.item-meta{grid-column:1/2;font-size:.8rem;color:var(--muted);display:flex;gap:6px 12px;flex-wrap:wrap}
+.item-tags{grid-row:1/3;grid-column:2;display:flex;flex-direction:column;align-items:flex-end;gap:5px}
+.ponto{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--erro);margin-right:4px;vertical-align:middle}
+
+.st{display:inline-flex;align-items:center;font-size:.72rem;font-weight:700;padding:3px 9px;border-radius:20px;white-space:nowrap}
+.st[data-s="Aberto"]{background:var(--azul-fraco);color:var(--azul)}
+.st[data-s="Em atendimento"]{background:rgba(124,58,237,.13);color:#7c3aed}
+.st[data-s="Aguardando solicitante"]{background:var(--alerta-fraco);color:var(--alerta)}
+.st[data-s="Concluído"]{background:var(--ok-fraco);color:var(--ok)}
+.st[data-s="Cancelado"]{background:var(--card-2);color:var(--faint);border:1px solid var(--linha)}
+:root[data-theme="dark"] .st[data-s="Em atendimento"]{color:#b79cff}
+.pr{font-size:.72rem;font-weight:700;color:var(--muted)}
+.pr[data-p="Alta"]{color:var(--alerta)}
+.pr[data-p="Urgente"]{color:var(--erro)}
+
+/* janela de novo chamado */
+.tipos{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+.tipo{border:2px solid var(--linha);border-radius:12px;padding:12px 14px;background:var(--card-2);cursor:pointer;text-align:left;font:inherit;color:var(--ink)}
+.tipo b{display:block;font-size:1rem}
+.tipo span{font-size:.8rem;color:var(--muted)}
+.tipo.ativo{border-color:var(--azul);background:var(--azul-fraco)}
+.prios{display:flex;gap:6px;flex-wrap:wrap}
+.prios button{flex:1;min-width:80px;border:1px solid var(--linha);background:var(--card-2);border-radius:10px;padding:9px 8px;font:inherit;font-size:.85rem;font-weight:700;color:var(--muted);cursor:pointer}
+.prios button.ativo{background:var(--azul);border-color:var(--azul);color:#fff}
+.prios button[data-p="Urgente"].ativo{background:var(--erro);border-color:var(--erro)}
+.prios button[data-p="Alta"].ativo{background:var(--alerta);border-color:var(--alerta)}
+
+/* anexos */
+.anexar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.anexar label.btn{display:inline-flex;align-items:center}
+.anexar input[type=file]{display:none}
+.previas{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.previa{position:relative;width:78px;height:78px;border-radius:10px;border:1px solid var(--linha);background:var(--card-2) center/cover no-repeat;display:flex;align-items:center;justify-content:center;font-size:.7rem;color:var(--muted);text-align:center;padding:4px;overflow:hidden}
+.previa button{position:absolute;top:2px;right:2px;border:0;background:rgba(0,0,0,.6);color:#fff;border-radius:50%;width:22px;height:22px;cursor:pointer;line-height:1;font-size:14px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--linha);background:var(--card-2);border-radius:20px;padding:4px 11px;font:inherit;font-size:.78rem;color:var(--ink);cursor:pointer}
+.chip:hover{border-color:var(--azul)}
+
+/* detalhe */
+.janela--larga{max-width:760px}
+.det-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.det-meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 14px;background:var(--card-2);border:1px solid var(--linha);border-radius:12px;padding:12px 14px;margin-bottom:14px}
+.det-meta div{font-size:.8rem;color:var(--muted)}
+.det-meta b{display:block;color:var(--ink);font-size:.88rem}
+.texto-livre{white-space:pre-wrap;word-wrap:break-word;font-size:.92rem}
+.desc{border-left:3px solid var(--azul);padding:4px 0 4px 12px;margin-bottom:16px}
+.linha-tempo{display:flex;flex-direction:column;gap:10px;margin:6px 0 16px}
+.msg{border:1px solid var(--linha);border-radius:12px;padding:10px 12px;background:var(--card)}
+.msg[data-papel="ATENDENTE"]{background:var(--azul-fraco);border-color:transparent}
+.msg-cab{display:flex;justify-content:space-between;gap:10px;font-size:.76rem;color:var(--muted);margin-bottom:4px}
+.msg-cab b{color:var(--ink)}
+.sis{font-size:.78rem;color:var(--faint);text-align:center}
+.resposta{border-top:1px solid var(--linha);padding-top:14px}
+.acoes-at{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.acoes-at select{background:var(--card-2);color:var(--ink);border:1px solid var(--linha);border-radius:10px;padding:7px 10px;font:inherit;font-size:.84rem}
+.acoes-at label{font-size:.78rem;font-weight:700;color:var(--muted)}
+
+.visor{position:fixed;inset:0;z-index:120;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;padding:20px;cursor:zoom-out}
+.visor img{max-width:100%;max-height:100%;border-radius:8px}
+.carregando{color:var(--muted);text-align:center;padding:30px}
+.titulo-sec{font-size:.78rem;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin:4px 0 8px}
+@media(max-width:600px){
+  #quemSou{display:none}
+  .item{grid-template-columns:1fr}
+  .item-tags{grid-row:auto;grid-column:1;flex-direction:row;align-items:center;justify-content:flex-start}
+  .tipos{grid-template-columns:1fr}
+}
+</style>
+<script>
+  (function(){ try{ var t = localStorage.getItem('ew_theme'); if(t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t); }catch(e){} })();
+</script>
+</head>
+<body>
+
+<header class="topo">
+  <div class="topo-marca">
+    <span class="topo-titulo">Chamados TI/DEV</span>
+    <span class="topo-sub">Tecnologia</span>
+  </div>
+  <div class="topo-espaco"></div>
+  <span class="topo-sub" id="quemSou"></span>
+  <span data-sino hidden></span>
+  <a class="topo-btn" href="../index.html">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+    <span class="rotulo">Voltar</span>
+  </a>
+</header>
+
+<main class="conteudo">
+  <div class="cab">
+    <div>
+      <h1 id="titulo">Meus chamados</h1>
+      <p id="subtitulo">Peça aqui o que precisar de TI (equipamento, acesso, internet) ou de DEV (portal, app, dashboards, planilhas).</p>
+    </div>
+    <button class="btn" id="btnNovo" type="button">+ Abrir chamado</button>
+  </div>
+
+  <div class="kpis" id="kpis" hidden></div>
+
+  <div class="filtros">
+    <div class="seg" id="segSituacao">
+      <button type="button" data-v="andamento" class="ativo">Em andamento</button>
+      <button type="button" data-v="encerrados">Encerrados</button>
+      <button type="button" data-v="todos">Todos</button>
+    </div>
+    <select id="fTipo" aria-label="Tipo"><option value="">TI e DEV</option><option value="TI">Só TI</option><option value="DEV">Só DEV</option></select>
+    <select id="fQuem" aria-label="Atendente" hidden></select>
+    <input id="fBusca" type="search" placeholder="Buscar por código, título ou nome" aria-label="Buscar">
+  </div>
+
+  <div class="lista" id="lista"><p class="carregando">Carregando chamados…</p></div>
+</main>
+
+<div id="modal"></div>
+<div id="visor"></div>
+
+<div class="bloqueio" id="bloqueio" hidden>
+  <div class="bloqueio-cx">
+    <p class="bloqueio-msg" id="bloqueioMsg"></p>
+    <button class="btn" id="bloqueioAcao" type="button">Ir para o portal</button>
+  </div>
+</div>
+<div class="recado" id="recado" hidden></div>
+
+<script src="../config/config.js"></script>
+<script src="../assets/base.js"></script>
+<script src="../assets/notificacoes.js"></script>
+<script>
+(function () {
+  'use strict';
+  if (!iniciarModulo()) return;
+
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+
+  MENSAGENS_MODULO.DADOS_INVALIDOS = 'Escolha o tipo e a categoria e preencha o título e a descrição.';
+  MENSAGENS_MODULO.NAO_ENCONTRADO = 'Não achei este chamado (ou o anexo dele).';
+  MENSAGENS_MODULO.FECHADO = 'Este chamado está encerrado. Reabra para responder.';
+  MENSAGENS_MODULO.MOTIVO_REABRIR = 'Escreva o motivo para reabrir o chamado.';
+  MENSAGENS_MODULO.ANEXOS_DEMAIS = 'No máximo 3 anexos por vez.';
+  MENSAGENS_MODULO.ANEXO_TIPO = 'Anexe só imagens (JPG, PNG) ou PDF.';
+  MENSAGENS_MODULO.ANEXO_GRANDE = 'Arquivo grande demais (máximo 6 MB).';
+  MENSAGENS_MODULO.ACAO_DESCONHECIDA = 'O servidor ainda não tem os Chamados instalados. Avise o Administrativo.';
+
+  var FECHADOS = ['Concluído', 'Cancelado'];
+  var COR_STATUS = { 'Aberto': 'var(--azul)', 'Em atendimento': '#7c3aed', 'Aguardando solicitante': 'var(--alerta)',
+                     'Concluído': 'var(--ok)', 'Cancelado': 'var(--linha)' };
+  var DICA_PRIO = {
+    'Baixa': 'Pode esperar: melhoria, dúvida, algo que não atrapalha o trabalho.',
+    'Média': 'Atrapalha, mas dá para seguir trabalhando enquanto isso.',
+    'Alta': 'Está travando o meu trabalho ou o da equipe.',
+    'Urgente': 'Parou tudo: campo sem sistema, ninguém consegue trabalhar.'
+  };
+  var DICA_TIPO = {
+    TI: 'Computador, celular, internet, e-mail, acessos, impressora, programas.',
+    DEV: 'Portal, Ferramenta de campo, dashboards, planilhas e automações, sistema novo.'
+  };
+  var MAX_ANEXOS = 3, MAX_BYTES = 6 * 1024 * 1024, LADO_MAX = 1600;
+
+  var D = { chamados: [], tipos: { TI: [], DEV: [] }, prioridades: ['Baixa', 'Média', 'Alta', 'Urgente'],
+            status: [], souAtendente: false, eu: {} };
+  var F = { situacao: 'andamento', tipo: '', quem: '', busca: '', kpi: '' };
+  var aberto = null;           // id do chamado aberto na janela
+  var ocupado = false;
+
+  /* ---------- datas ---------- */
+  function dataDe(s) { if (!s) return null; var p = s.split(/[-T:]/); return new Date(+p[0], +p[1] - 1, +p[2], +p[3] || 0, +p[4] || 0); }
+  function quando(s) {
+    var d = dataDe(s); if (!d) return '';
+    var min = Math.round((Date.now() - d.getTime()) / 60000);
+    if (min < 1) return 'agora';
+    if (min < 60) return 'há ' + min + ' min';
+    if (min < 1440) return 'há ' + Math.round(min / 60) + ' h';
+    if (min < 1440 * 7) return 'há ' + Math.round(min / 1440) + ' d';
+    return dataHora(s, true);
+  }
+  function dataHora(s, soData) {
+    var d = dataDe(s); if (!d) return '—';
+    var p = function (n) { return ('0' + n).slice(-2); };
+    return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear() + (soData ? '' : ' ' + p(d.getHours()) + ':' + p(d.getMinutes()));
+  }
+  function tamanho(b) { return b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
+
+  /* ---------- carga ---------- */
+  function carregar(silencioso) {
+    return chamar('chamadosCarregar', {}).then(function (r) {
+      if (!r || !r.ok) throw r || {};
+      D = r;
+      montarCabecalho();
+      desenhar();
+    }).catch(function (e) {
+      if (e && e.motivo === 'SESSAO') return;
+      if (!silencioso) $('#lista').innerHTML = '<div class="vazio">' + esc(traduzirErro(e)) + '</div>';
+    });
+  }
+
+  function montarCabecalho() {
+    $('#titulo').textContent = D.souAtendente ? 'Chamados TI/DEV' : 'Meus chamados';
+    $('#subtitulo').textContent = D.souAtendente
+      ? 'Você atende os chamados: veja os novos, assuma, responda e conclua.'
+      : 'Peça aqui o que precisar de TI (equipamento, acesso, internet) ou de DEV (portal, app, dashboards, planilhas).';
+    var fq = $('#fQuem');
+    fq.hidden = !D.souAtendente;
+    if (D.souAtendente) {
+      var nomes = {};
+      D.chamados.forEach(function (c) { if (c.atendenteMat) nomes[c.atendenteMat] = c.atendente; });
+      var atual = F.quem;
+      fq.innerHTML = '<option value="">Qualquer atendente</option><option value="eu">Comigo</option><option value="ninguem">Sem atendente</option>' +
+        Object.keys(nomes).filter(function (m) { return m !== D.eu.matricula; })
+          .map(function (m) { return '<option value="' + esc(m) + '">' + esc(nomes[m]) + '</option>'; }).join('');
+      fq.value = atual;
+    }
+  }
+
+  /* ---------- lista ---------- */
+  function precisaDeMim(c) {
+    if (FECHADOS.indexOf(c.status) > -1) return false;
+    if (D.souAtendente) return (c.status === 'Aberto' && !c.atendenteMat) ||
+      (c.ultimaPor === 'SOLICITANTE' && c.status !== 'Aguardando solicitante' && (!c.atendenteMat || c.atendenteMat === D.eu.matricula));
+    return c.status === 'Aguardando solicitante';
+  }
+
+  function filtrar() {
+    var b = F.busca.toLowerCase();
+    return D.chamados.filter(function (c) {
+      var fechado = FECHADOS.indexOf(c.status) > -1;
+      if (F.kpi) {
+        if (F.kpi === 'novo' && !(c.status === 'Aberto' && !c.atendenteMat)) return false;
+        if (F.kpi === 'atend' && c.status !== 'Em atendimento' && !(c.status === 'Aberto' && c.atendenteMat)) return false;
+        if (F.kpi === 'espera' && c.status !== 'Aguardando solicitante') return false;
+        if (F.kpi === 'ok' && !(c.status === 'Concluído' && dias(c.concluidoEm) <= 30)) return false;
+      } else {
+        if (F.situacao === 'andamento' && fechado) return false;
+        if (F.situacao === 'encerrados' && !fechado) return false;
+      }
+      if (F.tipo && c.tipo !== F.tipo) return false;
+      if (F.quem === 'eu' && c.atendenteMat !== D.eu.matricula) return false;
+      if (F.quem === 'ninguem' && c.atendenteMat) return false;
+      if (F.quem && F.quem !== 'eu' && F.quem !== 'ninguem' && c.atendenteMat !== F.quem) return false;
+      if (b && (c.codigo + ' ' + c.titulo + ' ' + c.solicitante + ' ' + c.categoria + ' ' + c.atendente).toLowerCase().indexOf(b) < 0) return false;
+      return true;
+    });
+  }
+  function dias(s) { var d = dataDe(s); return d ? (Date.now() - d.getTime()) / 864e5 : 9999; }
+
+  var PESO_PRIO = { 'Urgente': 0, 'Alta': 1, 'Média': 2, 'Baixa': 3 };
+  function desenhar() {
+    if (D.souAtendente) desenharKpis();
+    var lista = filtrar();
+    // Primeiro o que depende de mim, depois por prioridade e pelo mais recente.
+    lista.sort(function (a, b) {
+      var fa = FECHADOS.indexOf(a.status) > -1, fb = FECHADOS.indexOf(b.status) > -1;
+      if (fa !== fb) return fa ? 1 : -1;
+      if (fa) return b.id - a.id;
+      var ma = precisaDeMim(a), mb = precisaDeMim(b);
+      if (ma !== mb) return ma ? -1 : 1;
+      var pa = PESO_PRIO[a.prioridade], pb = PESO_PRIO[b.prioridade];
+      if (pa !== pb) return pa - pb;
+      return b.id - a.id;
+    });
+    if (!lista.length) {
+      var msg = D.chamados.length ? 'Nenhum chamado com estes filtros.'
+        : (D.souAtendente ? 'Nenhum chamado aberto ainda.' : 'Você ainda não abriu nenhum chamado. Precisa de algo? Clique em “Abrir chamado”.');
+      $('#lista').innerHTML = '<div class="vazio">' + msg + '</div>';
+      return;
+    }
+    $('#lista').innerHTML = lista.map(function (c) {
+      var meta = [esc(c.tipo) + ' · ' + esc(c.categoria)];
+      if (D.souAtendente) meta.push(esc(c.solicitante));
+      meta.push('aberto ' + quando(c.abertoEm));
+      if (c.atendente) meta.push('com ' + esc(c.atendente));
+      else if (FECHADOS.indexOf(c.status) < 0) meta.push('sem atendente');
+      if (c.temAnexo) meta.push('📎');
+      return '<button type="button" class="item" data-id="' + c.id + '" style="--cor:' + COR_STATUS[c.status] + '">' +
+        '<span class="item-tit">' + (precisaDeMim(c) ? '<span class="ponto" title="Depende de você"></span>' : '') +
+          '<span class="item-cod">' + esc(c.codigo) + '</span>' + esc(c.titulo) + '</span>' +
+        '<span class="item-tags"><span class="st" data-s="' + esc(c.status) + '">' + esc(c.status) + '</span>' +
+          '<span class="pr" data-p="' + esc(c.prioridade) + '">' + esc(c.prioridade) + '</span></span>' +
+        '<span class="item-meta">' + meta.map(function (m) { return '<span>' + m + '</span>'; }).join('') + '</span>' +
+      '</button>';
+    }).join('');
+  }
+
+  function desenharKpis() {
+    var cx = $('#kpis'); cx.hidden = false;
+    var n = { novo: 0, atend: 0, espera: 0, ok: 0 };
+    D.chamados.forEach(function (c) {
+      if (c.status === 'Aberto' && !c.atendenteMat) n.novo++;
+      else if (c.status === 'Em atendimento' || c.status === 'Aberto') n.atend++;
+      else if (c.status === 'Aguardando solicitante') n.espera++;
+      else if (c.status === 'Concluído' && dias(c.concluidoEm) <= 30) n.ok++;
+    });
+    var k = [['novo', 'Novos, sem atendente'], ['atend', 'Em atendimento'], ['espera', 'Aguardando solicitante'], ['ok', 'Concluídos em 30 dias']];
+    cx.innerHTML = k.map(function (x) {
+      return '<button type="button" class="kpi' + (F.kpi === x[0] ? ' ativo' : '') + '" data-kpi="' + x[0] + '" data-tom="' + x[0] + '"><b>' + n[x[0]] + '</b><span>' + x[1] + '</span></button>';
+    }).join('');
+  }
+
+  /* ---------- eventos da página ---------- */
+  $('#lista').addEventListener('click', function (e) {
+    var it = e.target.closest('.item'); if (it) abrirChamado(+it.getAttribute('data-id'));
+  });
+  $('#kpis').addEventListener('click', function (e) {
+    var k = e.target.closest('.kpi'); if (!k) return;
+    var v = k.getAttribute('data-kpi');
+    F.kpi = F.kpi === v ? '' : v;
+    $$('#segSituacao button').forEach(function (b) { b.classList.toggle('ativo', !F.kpi && b.getAttribute('data-v') === F.situacao); });
+    desenhar();
+  });
+  $('#segSituacao').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    F.situacao = b.getAttribute('data-v'); F.kpi = '';
+    $$('#segSituacao button').forEach(function (x) { x.classList.toggle('ativo', x === b); });
+    desenhar();
+  });
+  $('#fTipo').addEventListener('change', function () { F.tipo = this.value; desenhar(); });
+  $('#fQuem').addEventListener('change', function () { F.quem = this.value; desenhar(); });
+  $('#fBusca').addEventListener('input', function () { F.busca = this.value.trim(); desenhar(); });
+  $('#btnNovo').addEventListener('click', novoChamado);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && !$('#modal').innerHTML) carregar(true); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    if ($('#visor').innerHTML) { $('#visor').innerHTML = ''; return; }
+    if ($('#modal').innerHTML && !ocupado) fecharJanela();
+  });
+
+  /* ---------- janela ---------- */
+  function janela(html, larga) {
+    $('#modal').innerHTML = '<div class="veu" id="veu"><div class="janela' + (larga ? ' janela--larga' : '') + '" role="dialog" aria-modal="true">' + html + '</div></div>';
+    $('#veu').addEventListener('mousedown', function (e) { if (e.target.id === 'veu' && !ocupado) fecharJanela(); });
+    $$('[data-fechar]').forEach(function (b) { b.addEventListener('click', function () { if (!ocupado) fecharJanela(); }); });
+  }
+  function fecharJanela() {
+    $('#modal').innerHTML = ''; aberto = null;
+    if (/[?&]id=/.test(location.search)) history.replaceState(null, '', location.pathname);
+  }
+  function aviso(id, msg, tipo) { var el = $(id); if (!el) return; el.textContent = msg || ''; el.setAttribute('data-tipo', msg ? (tipo || 'erro') : ''); }
+
+  /* ---------- anexos (comuns às duas janelas) ---------- */
+  function caixaAnexos(prefixo) {
+    var lista = [];
+    var input = $('#' + prefixo + 'Arq'), previas = $('#' + prefixo + 'Previas');
+    function desenhar() {
+      previas.innerHTML = lista.map(function (a, i) {
+        var fundo = a.url ? ' style="background-image:url(' + a.url + ')"' : '';
+        return '<div class="previa"' + fundo + ' title="' + esc(a.nome) + '">' + (a.url ? '' : '📄 ' + esc(a.nome)) +
+          '<button type="button" data-tirar="' + i + '" aria-label="Tirar anexo">×</button></div>';
+      }).join('');
+    }
+    previas.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-tirar]'); if (!b) return;
+      lista.splice(+b.getAttribute('data-tirar'), 1); desenhar();
+    });
+    function acrescentar(arquivos) {
+      arquivos = Array.prototype.slice.call(arquivos || []);
+      arquivos.forEach(function (f) {
+        if (lista.length >= MAX_ANEXOS) { recado('No máximo ' + MAX_ANEXOS + ' anexos por vez.', 'erro'); return; }
+        if (!/^image\/|application\/pdf/.test(f.type)) { recado('Anexe só imagens ou PDF.', 'erro'); return; }
+        var item = { nome: f.name || 'print.png', tipo: f.type, pronto: null };
+        lista.push(item);
+        item.pronto = prepararArquivo(f).then(function (r) {
+          item.tipo = r.tipo; item.base64 = r.base64; item.nome = r.nome; item.url = r.url;
+          if (r.bytes > MAX_BYTES) { lista.splice(lista.indexOf(item), 1); recado('“' + f.name + '” passa de 6 MB.', 'erro'); }
+          desenhar();
+        }).catch(function () { lista.splice(lista.indexOf(item), 1); recado('Não consegui ler “' + f.name + '”.', 'erro'); desenhar(); });
+      });
+      desenhar();
+    }
+    input.addEventListener('change', function () { acrescentar(input.files); input.value = ''; });
+    return {
+      acrescentar: acrescentar,
+      colar: function (e) {
+        var arqs = [];
+        Array.prototype.forEach.call((e.clipboardData && e.clipboardData.items) || [], function (it) {
+          if (it.kind === 'file') { var f = it.getAsFile(); if (f) arqs.push(f); }
+        });
+        if (arqs.length) { e.preventDefault(); acrescentar(arqs); }
+      },
+      pegar: function () {
+        return Promise.all(lista.map(function (a) { return a.pronto; })).then(function () {
+          return lista.filter(function (a) { return a.base64; }).map(function (a) { return { nome: a.nome, tipo: a.tipo, base64: a.base64 }; });
+        });
+      },
+      quantos: function () { return lista.length; }
+    };
+  }
+
+  /* Imagem: reduz para no máximo 1600 px e salva em JPEG (print de 3 MB vira ~250 KB). */
+  function prepararArquivo(f) {
+    return new Promise(function (ok, falha) {
+      var leitor = new FileReader();
+      leitor.onerror = falha;
+      leitor.onload = function () {
+        var dataUrl = leitor.result;
+        if (!/^image\/(jpeg|png|webp)$/.test(f.type)) {
+          var b64 = dataUrl.split(',')[1] || '';
+          return ok({ tipo: f.type, base64: b64, nome: f.name, bytes: Math.round(b64.length * 0.75),
+                      url: /^image\//.test(f.type) ? dataUrl : '' });
+        }
+        var img = new Image();
+        img.onerror = falha;
+        img.onload = function () {
+          var esc_ = Math.min(1, LADO_MAX / Math.max(img.width, img.height));
+          var cv = document.createElement('canvas');
+          cv.width = Math.round(img.width * esc_); cv.height = Math.round(img.height * esc_);
+          var cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+          cx.drawImage(img, 0, 0, cv.width, cv.height);
+          var jpg = cv.toDataURL('image/jpeg', 0.85);
+          var b64 = jpg.split(',')[1];
+          var nome = (f.name && f.name !== 'image.png' ? f.name.replace(/\.[^.]+$/, '') : 'print-' + Date.now().toString(36)) + '.jpg';
+          ok({ tipo: 'image/jpeg', base64: b64, nome: nome, bytes: Math.round(b64.length * 0.75), url: jpg });
+        };
+        img.src = dataUrl;
+      };
+      leitor.readAsDataURL(f);
+    });
+  }
+
+  function htmlAnexar(prefixo) {
+    return '<div class="anexar"><label class="btn btn--vazado btn--pequeno" for="' + prefixo + 'Arq">📎 Anexar print ou PDF</label>' +
+      '<input type="file" id="' + prefixo + 'Arq" accept="image/*,application/pdf" multiple>' +
+      '<span class="dica" style="font-size:.74rem;color:var(--faint)">Até 3. Dá para colar o print com Ctrl+V no texto.</span></div>' +
+      '<div class="previas" id="' + prefixo + 'Previas"></div>';
+  }
+
+  function chipsAnexos(lista, idChamado) {
+    if (!lista || !lista.length) return '';
+    return '<div class="chips">' + lista.map(function (a) {
+      return '<button type="button" class="chip" data-anexo="' + esc(a.id) + '" data-chamado="' + idChamado + '" data-nome="' + esc(a.nome) + '">' +
+        (/^image\//.test(a.tipo) ? '🖼️' : '📄') + ' ' + esc(a.nome) + (a.tamanho ? ' <span style="color:var(--faint)">' + tamanho(a.tamanho) + '</span>' : '') + '</button>';
+    }).join('') + '</div>';
+  }
+
+  $('#modal').addEventListener('click', function (e) {
+    var ch = e.target.closest('[data-anexo]'); if (!ch) return;
+    var nome = ch.getAttribute('data-nome');
+    ch.disabled = true;
+    chamar('chamadosAnexo', { id: +ch.getAttribute('data-chamado'), arquivo: ch.getAttribute('data-anexo') }).then(function (r) {
+      ch.disabled = false;
+      if (!r || !r.ok) throw r || {};
+      var url = 'data:' + r.tipo + ';base64,' + r.base64;
+      if (/^image\//.test(r.tipo)) {
+        $('#visor').innerHTML = '<div class="visor" title="Clique para fechar"><img alt="' + esc(nome) + '" src="' + url + '"></div>';
+        $('#visor .visor').addEventListener('click', function () { $('#visor').innerHTML = ''; });
+      } else {
+        var bin = atob(r.base64), arr = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([arr], { type: r.tipo }));
+        a.download = r.nome || nome; document.body.appendChild(a); a.click(); a.remove();
+      }
+    }).catch(function (err) { ch.disabled = false; recado(traduzirErro(err), 'erro'); });
+  });
+
+  /* ---------- novo chamado ---------- */
+  function novoChamado() {
+    var N = { tipo: '', prioridade: 'Média' };
+    janela(
+      '<div class="janela-cab"><div><p class="topo-sub">Novo pedido</p><h2 class="janela-tit">Abrir chamado</h2></div>' +
+        '<button class="fechar" type="button" data-fechar aria-label="Fechar">×</button></div>' +
+      '<div class="aviso" id="nAviso"></div>' +
+      '<p class="titulo-sec">É para quem?</p>' +
+      '<div class="tipos">' + ['TI', 'DEV'].map(function (t) {
+        return '<button type="button" class="tipo" data-tipo="' + t + '"><b>' + (t === 'TI' ? 'TI — suporte' : 'DEV — sistemas') + '</b><span>' + DICA_TIPO[t] + '</span></button>';
+      }).join('') + '</div>' +
+      '<div class="campo"><label for="nCat">Categoria</label><select id="nCat" disabled><option value="">Escolha primeiro TI ou DEV</option></select></div>' +
+      '<div class="campo"><label>Prioridade</label><div class="prios" id="nPrios">' + D.prioridades.map(function (p) {
+        return '<button type="button" data-p="' + esc(p) + '"' + (p === N.prioridade ? ' class="ativo"' : '') + '>' + esc(p) + '</button>';
+      }).join('') + '</div><span class="dica" id="nDicaPrio">' + DICA_PRIO[N.prioridade] + '</span></div>' +
+      '<div class="campo"><label for="nTit">Título</label><input id="nTit" maxlength="140" placeholder="Ex.: Notebook não liga / Erro ao enviar RDO"></div>' +
+      '<div class="campo"><label for="nDesc">Descrição</label><textarea id="nDesc" rows="6" maxlength="5000" placeholder="O que aconteceu ou o que você precisa? Desde quando? Em qual equipamento, tela ou parque? Se apareceu mensagem de erro, copie ou cole o print aqui."></textarea></div>' +
+      htmlAnexar('n') +
+      '<div class="janela-rodape"><button class="btn btn--vazado" type="button" data-fechar>Cancelar</button>' +
+        '<button class="btn" type="button" id="nEnviar">Enviar chamado</button></div>'
+    );
+    var anexos = caixaAnexos('n');
+    $('#nDesc').addEventListener('paste', anexos.colar);
+    $$('.tipo').forEach(function (b) {
+      b.addEventListener('click', function () {
+        N.tipo = b.getAttribute('data-tipo');
+        $$('.tipo').forEach(function (x) { x.classList.toggle('ativo', x === b); });
+        var sel = $('#nCat');
+        sel.disabled = false;
+        sel.innerHTML = '<option value="">Escolha…</option>' + (D.tipos[N.tipo] || []).map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('');
+        sel.focus();
+      });
+    });
+    $('#nPrios').addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      N.prioridade = b.getAttribute('data-p');
+      $$('#nPrios button').forEach(function (x) { x.classList.toggle('ativo', x === b); });
+      $('#nDicaPrio').textContent = DICA_PRIO[N.prioridade] || '';
+    });
+    $('#nEnviar').addEventListener('click', function () {
+      var dados = { tipo: N.tipo, categoria: $('#nCat').value, prioridade: N.prioridade,
+                    titulo: $('#nTit').value.trim(), descricao: $('#nDesc').value.trim() };
+      if (!dados.tipo) return aviso('#nAviso', 'Escolha se o pedido é de TI ou de DEV.');
+      if (!dados.categoria) return aviso('#nAviso', 'Escolha a categoria.');
+      if (!dados.titulo) return aviso('#nAviso', 'Dê um título curto ao chamado.');
+      if (dados.descricao.length < 10) return aviso('#nAviso', 'Conte um pouco mais na descrição.');
+      var btn = this; btn.disabled = true; btn.textContent = 'Enviando…'; ocupado = true; aviso('#nAviso', '');
+      anexos.pegar().then(function (lista) {
+        dados.anexos = lista;
+        return chamar('chamadosCriar', dados);
+      }).then(function (r) {
+        ocupado = false;
+        if (!r || !r.ok) throw r || {};
+        fecharJanela();
+        recado('Chamado ' + r.codigo + ' aberto. Você será avisado pelo sino.');
+        F.situacao = 'andamento'; F.kpi = '';
+        return carregar(true);
+      }).catch(function (e) {
+        ocupado = false; btn.disabled = false; btn.textContent = 'Enviar chamado';
+        if (e && e.motivo === 'SESSAO') return;
+        aviso('#nAviso', traduzirErro(e));
+      });
+    });
+  }
+
+  /* ---------- detalhe ---------- */
+  function abrirChamado(id) {
+    aberto = id;
+    if (history.replaceState) history.replaceState(null, '', location.pathname + '?id=' + id);
+    janela('<div class="janela-cab"><h2 class="janela-tit">Chamado</h2><button class="fechar" type="button" data-fechar aria-label="Fechar">×</button></div><p class="carregando">Carregando…</p>', true);
+    chamar('chamadosAbrir', { id: id }).then(function (r) {
+      if (aberto !== id) return;
+      if (!r || !r.ok) throw r || {};
+      desenharDetalhe(r.chamado, r.mensagens || []);
+      if (window.SinoPortal && window.SinoPortal.atualizar) window.SinoPortal.atualizar();
+    }).catch(function (e) {
+      if (e && e.motivo === 'SESSAO') return;
+      janela('<div class="janela-cab"><h2 class="janela-tit">Chamado</h2><button class="fechar" type="button" data-fechar aria-label="Fechar">×</button></div>' +
+        '<div class="aviso" data-tipo="erro">' + esc(traduzirErro(e)) + '</div>', true);
+    });
+  }
+
+  function desenharDetalhe(c, msgs) {
+    var fechado = FECHADOS.indexOf(c.status) > -1;
+    var at = D.souAtendente;
+    var tempo = msgs.map(function (m) {
+      if (m.papel === 'SISTEMA') return '<p class="sis">' + esc(m.texto) + ' · ' + dataHora(m.quando) + '</p>';
+      return '<div class="msg" data-papel="' + esc(m.papel) + '"><div class="msg-cab"><span><b>' + esc(m.nome) + '</b>' +
+        (m.papel === 'ATENDENTE' ? ' · TI/DEV' : '') + '</span><span>' + dataHora(m.quando) + '</span></div>' +
+        (m.texto ? '<div class="texto-livre">' + esc(m.texto) + '</div>' : '') + chipsAnexos(m.anexos, c.id) + '</div>';
+    }).join('');
+
+    var controles = '';
+    if (at) {
+      controles = '<div class="acoes-at">' +
+        (c.atendenteMat !== D.eu.matricula && !fechado ? '<button class="btn btn--pequeno" type="button" id="dAssumir">Assumir</button>' : '') +
+        '<label for="dStatus">Status</label><select id="dStatus">' + D.status.map(function (s) {
+          return '<option' + (s === c.status ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select>' +
+        '<label for="dPrio">Prioridade</label><select id="dPrio">' + D.prioridades.map(function (p) {
+          return '<option' + (p === c.prioridade ? ' selected' : '') + '>' + esc(p) + '</option>'; }).join('') + '</select>' +
+      '</div>';
+    }
+
+    var resposta;
+    if (!at && fechado) {
+      resposta = '<div class="resposta"><p class="titulo-sec">Não resolveu?</p>' +
+        '<div class="campo"><textarea id="dTexto" rows="3" placeholder="Explique o que ainda falta para reabrir o chamado."></textarea></div>' +
+        '<div class="janela-rodape"><button class="btn btn--vazado" type="button" data-fechar>Fechar</button>' +
+        '<button class="btn" type="button" id="dReabrir">Reabrir chamado</button></div></div>';
+    } else {
+      resposta = '<div class="resposta">' + controles +
+        '<div class="campo"><textarea id="dTexto" rows="3" placeholder="' + (at ? 'Resposta para ' + esc(c.solicitante.split(' ')[0]) + ' (ou a solução, ao concluir)…' : 'Escreva uma mensagem para o TI/DEV…') + '"></textarea></div>' +
+        htmlAnexar('d') +
+        '<div class="janela-rodape">' +
+          (!at && !fechado ? '<button class="btn btn--perigo esquerda" type="button" id="dCancelar">Cancelar chamado</button>' : '') +
+          (at && !fechado ? '<button class="btn btn--vazado esquerda" type="button" id="dPedir" title="Muda para Aguardando solicitante">Pedir informação</button>' : '') +
+          (at && !fechado ? '<button class="btn btn--vazado" type="button" id="dConcluir">Concluir</button>' : '') +
+          '<button class="btn" type="button" id="dEnviar">' + (at ? 'Salvar' : 'Enviar') + '</button>' +
+        '</div></div>';
+    }
+
+    janela(
+      '<div class="janela-cab"><div><p class="topo-sub mono">' + esc(c.codigo) + '</p><h2 class="janela-tit">' + esc(c.titulo) + '</h2>' +
+        '<div class="det-tags"><span class="st" data-s="' + esc(c.status) + '">' + esc(c.status) + '</span>' +
+        '<span class="etiqueta">' + esc(c.tipo) + ' · ' + esc(c.categoria) + '</span>' +
+        '<span class="etiqueta pr" data-p="' + esc(c.prioridade) + '">Prioridade ' + esc(c.prioridade) + '</span></div></div>' +
+        '<button class="fechar" type="button" data-fechar aria-label="Fechar">×</button></div>' +
+      '<div class="aviso" id="dAviso"></div>' +
+      (!at && c.status === 'Aguardando solicitante' ? '<div class="aviso" data-tipo="info">O TI/DEV está esperando uma resposta sua para continuar.</div>' : '') +
+      '<div class="det-meta">' +
+        '<div>Aberto por<b>' + esc(c.solicitante) + '</b></div>' +
+        (c.setor ? '<div>Setor<b>' + esc(c.setor) + '</b></div>' : '') +
+        '<div>Aberto em<b>' + dataHora(c.abertoEm) + '</b></div>' +
+        '<div>Atendente<b>' + (c.atendente ? esc(c.atendente) : '—') + '</b></div>' +
+        (c.concluidoEm ? '<div>' + (c.status === 'Cancelado' ? 'Cancelado' : 'Concluído') + ' em<b>' + dataHora(c.concluidoEm) + '</b></div>' : '') +
+      '</div>' +
+      '<div class="desc"><div class="texto-livre">' + esc(c.descricao) + '</div>' + chipsAnexos(c.anexos, c.id) + '</div>' +
+      (tempo ? '<p class="titulo-sec">Conversa</p><div class="linha-tempo">' + tempo + '</div>' : '') +
+      resposta, true);
+
+    var anexos = $('#dArq') ? caixaAnexos('d') : null;
+    var txt = $('#dTexto');
+    if (anexos) txt.addEventListener('paste', anexos.colar);
+
+    function salvar(extra, btn, exigeTexto) {
+      var dados = { id: c.id, texto: txt.value.trim() };
+      for (var k in extra) dados[k] = extra[k];
+      if (exigeTexto && !dados.texto) { aviso('#dAviso', exigeTexto); txt.focus(); return; }
+      if (at) {
+        var st = $('#dStatus'), pr = $('#dPrio');
+        if (st && !('status' in dados) && st.value !== c.status) dados.status = st.value;
+        if (pr && pr.value !== c.prioridade) dados.prioridade = pr.value;
+        if (dados.status === 'Aguardando solicitante' && !dados.texto) { aviso('#dAviso', 'Escreva o que você precisa que a pessoa responda.'); txt.focus(); return; }
+      }
+      if (!dados.texto && !(anexos && anexos.quantos()) && !dados.status && !dados.prioridade && !dados.assumir) {
+        aviso('#dAviso', 'Escreva uma mensagem.'); txt.focus(); return;
+      }
+      var rotulo = btn.textContent;
+      $$('.resposta .btn').forEach(function (b) { b.disabled = true; }); btn.textContent = 'Salvando…'; ocupado = true;
+      (anexos ? anexos.pegar() : Promise.resolve([])).then(function (lista) {
+        dados.anexos = lista;
+        return chamar('chamadosSalvar', dados);
+      }).then(function (r) {
+        ocupado = false;
+        if (!r || !r.ok) throw r || {};
+        recado('Chamado ' + c.codigo + ' atualizado.');
+        carregar(true);
+        abrirChamado(c.id);
+      }).catch(function (e) {
+        ocupado = false; $$('.resposta .btn').forEach(function (b) { b.disabled = false; }); btn.textContent = rotulo;
+        if (e && e.motivo === 'SESSAO') return;
+        aviso('#dAviso', traduzirErro(e));
+      });
+    }
+
+    var b;
+    if ((b = $('#dEnviar'))) b.addEventListener('click', function () { salvar({}, this); });
+    if ((b = $('#dAssumir'))) b.addEventListener('click', function () { salvar({ assumir: true }, this); });
+    if ((b = $('#dPedir'))) b.addEventListener('click', function () {
+      salvar({ status: 'Aguardando solicitante' }, this, 'Escreva o que você precisa que a pessoa responda.');
+    });
+    if ((b = $('#dConcluir'))) b.addEventListener('click', function () {
+      salvar({ status: 'Concluído' }, this, 'Descreva o que foi feito para resolver, antes de concluir.');
+    });
+    if ((b = $('#dCancelar'))) b.addEventListener('click', function () {
+      if (!confirm('Cancelar o chamado ' + c.codigo + '? Use isto se não precisar mais dele.')) return;
+      salvar({ status: 'Cancelado' }, this);
+    });
+    if ((b = $('#dReabrir'))) b.addEventListener('click', function () {
+      salvar({ status: 'Aberto' }, this, 'Explique o que ainda falta para reabrir o chamado.');
+    });
+  }
+
+  /* ---------- início ---------- */
+  carregar().then(function () {
+    var m = /[?&]id=(\d+)/.exec(location.search);
+    if (m) abrirChamado(+m[1]);
+  });
+})();
+</script>
+</body>
+</html>
