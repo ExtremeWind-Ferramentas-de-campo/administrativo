@@ -28,7 +28,8 @@
   /* Enquanto a Mobilização estiver em teste (MOB_TESTE_MATRICULAS em config/config.js),
      os avisos dela só aparecem para quem está na lista: os outros não abrem a tela. */
   function visivel(item) {
-    if (item.modulo !== 'Mobilização') return true;
+    if (item.modulo === 'Mobilização') return false;   // Mobilização retirada do portal (v1.20.1)
+    return true;
     if (typeof MOB_TESTE_MATRICULAS === 'undefined' || !MOB_TESTE_MATRICULAS.length) return true;
     var s = sessao();
     return !!s && MOB_TESTE_MATRICULAS.indexOf(String(s.matricula)) > -1;

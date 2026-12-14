@@ -8,12 +8,9 @@
 <meta name="theme-color" content="#2b7fd0">
 <link rel="stylesheet" href="../assets/base.css">
 <!--
-  MOBILIZAÇÃO DE EQUIPES (v1.18.0, 14/12/2026; v1.19.0 no mesmo dia)
+  MOBILIZAÇÃO DE EQUIPES (v1.18.0, 14/12/2026)
   Do pedido até a equipe no parque, em 7 etapas. Cada setor marca a sua parte
   e o card só avança quando tudo da etapa (e das anteriores) estiver OK.
-  v1.19.0: a mobilização só nasce quando a Reunião Diária avança o projeto para
-  o Bloco 2 (Mobilização); e "Trocar" numa pessoa abre um card de troca, que
-  aparece na coluna Troca, anda pelo fluxo e junta no card original.
   Servidor: apps-script/MobilizacaoEquipes.gs (+ Notificacoes.gs para o sino).
   Pessoas: cópia diária da VAGAS MESTRE (aba MOB_BASE), só leitura.
 -->
@@ -30,12 +27,7 @@
 .tab[aria-selected="true"]{color:var(--ink);border-color:var(--azul)}
 .so-meu{display:flex;align-items:center;gap:8px;font-size:.86rem;color:var(--muted);cursor:pointer;padding:8px 0}
 .so-meu input{width:18px;height:18px;accent-color:var(--azul)}
-.quadro{display:grid;grid-template-columns:repeat(var(--n,7),minmax(215px,1fr));gap:10px;overflow-x:auto;padding-bottom:10px}
-.col--troca{background:var(--alerta-fraco);border-color:var(--alerta)}
-.card--troca{border-left:4px solid var(--alerta)}
-.origem{font-size:.74rem;color:var(--muted);margin-top:4px}
-.ligacao{border-left:4px solid var(--alerta);background:var(--alerta-fraco)}
-.etiqueta--alerta{background:var(--alerta);color:#fff;border-color:transparent}
+.quadro{display:grid;grid-template-columns:repeat(7,minmax(215px,1fr));gap:10px;overflow-x:auto;padding-bottom:10px}
 .col{background:var(--card-2);border:1px solid var(--linha);border-radius:var(--raio);padding:9px;min-height:360px}
 .col-t{display:flex;align-items:center;gap:7px;font-weight:700;font-size:.86rem;padding:3px 4px 2px}
 .col-t i{width:9px;height:9px;border-radius:50%;background:var(--c);flex:none}
@@ -176,7 +168,7 @@ th .todos{margin-top:4px}
 
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var CORES = ['#6b7c8f', '#2b7fd0', '#7a5af0', '#c26a12', '#0f8a8a', '#15803d', '#4f6273'];
-  var QUEM = { TROCA: 'Coordenação escolhe o substituto', PEDIDO: 'Coordenação', SELECAO: 'Coordenação, Segurança e RH', CONVOCACAO: 'RH',
+  var QUEM = { PEDIDO: 'Coordenação', SELECAO: 'Coordenação, Segurança e RH', CONVOCACAO: 'RH',
     EHS: 'RH e Segurança', LOGISTICA: 'Logística e Frota', MOBILIZADO: 'RH e Coordenação', DESMOB: 'Logística e RH' };
 
   Object.assign(MENSAGENS_MODULO, {
@@ -187,11 +179,7 @@ th .todos{margin-top:4px}
     MOTIVO_OBRIGATORIO: 'Escreva o motivo do bloqueio.',
     NADA: 'Essas pessoas já estão nesta mobilização.',
     DROPBOX: 'Não consegui baixar a VAGAS MESTRE do Dropbox agora. Tente de novo em instantes.',
-    EM_OUTRA: 'Essas pessoas já estão em outra mobilização em andamento.',
-    SO_PELA_RD: 'A mobilização nasce sozinha quando a Reunião Diária avança o projeto para o Bloco 2 (Mobilização).',
-    TROCA_NAO_CABE: 'Não dá para abrir troca aqui: num card de troca, tire a pessoa e escolha outra; antes da Seleção ou na Desmobilização não há troca.',
-    TROCA_ABERTA: 'Há uma troca andando para esta mobilização. Termine ou cancele a troca antes de encerrar.',
-    REUNIAO: 'Não consegui ler a Reunião Diária agora. Tente de novo em instantes.'
+    EM_OUTRA: 'Essas pessoas já estão em outra mobilização em andamento.'
   });
 
   var S = { carregado: false, aberto: null, view: 'quadro', soMeu: false };
@@ -202,7 +190,6 @@ th .todos{margin-top:4px}
       if (!r.ok) throw r;
       S.eu = r.eu; S.etapas = r.etapas; S.itens = r.itens; S.setores = r.setores;
       S.cards = r.cards; S.base = r.base; S.perfis = r.perfis; S.encerradas = r.encerradas;
-      S.etapaTroca = r.etapaTroca || { id: 'TROCA', nome: 'Troca' }; S.rd = r.rd || {}; S.blocosRD = r.blocosRD || {};
       S.carregado = true;
       tudo();
     }).catch(function (e) { if (e && e.motivo !== 'SESSAO') recado(traduzirErro(e), 'erro'); });
@@ -214,16 +201,7 @@ th .todos{margin-top:4px}
         var i = S.cards.map(function (c) { return c.id; }).indexOf(r.card.id);
         if (i > -1) S.cards[i] = r.card; else S.cards.unshift(r.card);
       }
-      if (r.encerrada || r.cancelada) {
-        var fora = r.canceladas || [dados.id];
-        S.cards = S.cards.filter(function (c) { return fora.indexOf(c.id) < 0; }); fecharGaveta();
-      }
-      if (r.juntou) {                     // a troca alcançou o original: o substituto entrou nele
-        S.cards = S.cards.filter(function (c) { return c.id !== r.juntou.saiu; });
-        recado(r.juntou.troca + ' concluída: o substituto entrou na ' + r.card.codigo + '.', 'ok');
-        msgOk = null;
-        abrir(r.card.id);
-      }
+      if (r.encerrada || r.cancelada) { S.cards = S.cards.filter(function (c) { return c.id !== dados.id; }); fecharGaveta(); }
       if (msgOk) recado(msgOk, 'ok');
       tudo();
       if (window.SinoPortal) window.SinoPortal.atualizar();
@@ -247,10 +225,9 @@ th .todos{margin-top:4px}
     }
     return out;
   }
-  function inicial(c) { return c.etapa === 'PEDIDO' || c.etapa === 'TROCA'; }
   function temMeuSetor(c) {
     return Object.keys(c.pendenciasPorSetor || {}).some(function (s) { return S.eu.setores.indexOf(s) > -1; }) ||
-      (S.eu.coordena && (inicial(c) || c.pendentes === 0));
+      (S.eu.coordena && (c.etapa === 'PEDIDO' || c.pendentes === 0));
   }
   function codigo(c) { return esc(c.codigo); }
   function total(c) { return c.necessidade.reduce(function (s, n) { return s + n.qtd; }, 0); }
@@ -268,29 +245,22 @@ th .todos{margin-top:4px}
     var b = S.base || {};
     var t = b.total ? 'Pessoas: VAGAS MESTRE copiada em ' + esc(dataHora(b.atualizada)) + ' · ' + b.total + ' cadastradas · ' + b.disponiveis + ' disponíveis (Reservas + Aguardando convocação)'
                     : 'A cópia da VAGAS MESTRE ainda não foi feita.';
-    var rd = S.rd || {};
-    $('#baseInfo').innerHTML = t + (b.erro ? ' · <strong>Última cópia automática falhou</strong>' : '') +
-      '<br>Reunião Diária: ' + (rd.lida ? 'conferida em ' + esc(dataHora(rd.lida)) : 'ainda não conferida') +
-      (rd.erro ? ' · <strong>a última leitura falhou</strong>' : '') + ' · a mobilização nasce quando o projeto é avançado para o Bloco 2 (Mobilização).';
-    $('#baseInfo').className = 'base-info' + (b.erro || rd.erro ? ' erro' : '');
+    $('#baseInfo').innerHTML = t + (b.erro ? ' · <strong>Última cópia automática falhou</strong>' : '');
+    $('#baseInfo').className = 'base-info' + (b.erro ? ' erro' : '');
     $('#acoesTopo').innerHTML = S.eu.coordena
-      ? '<button class="btn btn--vazado" id="btBase" type="button">Atualizar VAGAS MESTRE</button><button class="btn" id="btPuxar" type="button">Puxar da Reunião Diária</button>' : '';
+      ? '<button class="btn btn--vazado" id="btBase" type="button">Atualizar VAGAS MESTRE</button><button class="btn" id="btNovo" type="button">+ Novo pedido</button>' : '';
     $('#soMeuRot').hidden = !S.eu.setores.length && !S.eu.coordena;
   }
 
   function quadro() {
     var cards = S.cards.filter(function (c) { return !S.soMeu || temMeuSetor(c); });
-    // A coluna Troca só aparece quando alguém precisa ser substituído.
-    var temTroca = S.cards.some(function (c) { return c.etapa === 'TROCA'; });
-    var cols = (temTroca ? [{ et: S.etapaTroca, cor: 'var(--alerta)', classe: ' col--troca' }] : [])
-      .concat(S.etapas.map(function (et, i) { return { et: et, cor: CORES[i], classe: '' }; }));
-    $('#vQuadro').innerHTML = '<div class="quadro" style="--n:' + cols.length + '">' + cols.map(function (k) {
-      var cs = cards.filter(function (c) { return c.etapa === k.et.id; });
-      return '<div class="col' + k.classe + '" style="--c:' + k.cor + '"><div class="col-t"><i></i>' + esc(k.et.nome) + '<span class="col-n">' + cs.length + '</span></div>' +
-        '<p class="col-q">' + esc(QUEM[k.et.id] || '') + '</p>' +
+    $('#vQuadro').innerHTML = '<div class="quadro">' + S.etapas.map(function (et, i) {
+      var cs = cards.filter(function (c) { return c.etapa === et.id; });
+      return '<div class="col" style="--c:' + CORES[i] + '"><div class="col-t"><i></i>' + esc(et.nome) + '<span class="col-n">' + cs.length + '</span></div>' +
+        '<p class="col-q">' + esc(QUEM[et.id] || '') + '</p>' +
         (cs.map(cardHtml).join('') || '<p class="vazio-col">Nada aqui.</p>') + '</div>';
     }).join('') + '</div>' +
-    (S.cards.length ? '' : '<p class="vazio" style="margin-top:14px">Nenhuma mobilização em andamento. Elas nascem sozinhas quando a Reunião Diária avança um projeto para o Bloco 2 (Mobilização).</p>');
+    (S.cards.length ? '' : '<p class="vazio" style="margin-top:14px">Nenhuma mobilização em andamento.' + (S.eu.coordena ? ' Use “+ Novo pedido” para começar.' : '') + '</p>');
   }
 
   function cardHtml(c) {
@@ -298,20 +268,15 @@ th .todos{margin-top:4px}
     for (var e = 1; e <= i; e++) S.etapas[e].itens.forEach(function (it) { at.forEach(function (p) { tot++; if (valor(p, it) === 's') ok++; }); });
     var meus = Object.keys(c.pendenciasPorSetor || {}).filter(function (s) { return S.eu.setores.indexOf(s) > -1; })
       .reduce(function (s, k) { return s + c.pendenciasPorSetor[k].total; }, 0);
-    var rdFora = c.rd_park_id && c.rd_bloco && c.rd_bloco !== 'b2';
-    return '<button class="card' + (c.origem === 'TROCA' ? ' card--troca' : '') + '" data-id="' + c.id + '" type="button"><div class="card-id">' + codigo(c) + '</div>' +
+    return '<button class="card" data-id="' + c.id + '" type="button"><div class="card-id">' + codigo(c) + '</div>' +
       '<div class="card-t">' + esc(c.parque) + '</div>' +
       '<div class="card-m">' + esc(c.cliente) + ' · ' + (at.length || total(c)) + ' pessoa(s) · ' + esc(dataBonita(c.inicio)) + '</div>' +
       (tot ? '<div class="barrinha"><span style="width:' + Math.round(ok / tot * 100) + '%"></span></div><div class="card-m">' + ok + '/' + tot + ' itens OK</div>' : '') +
-      (c.etapa === 'PEDIDO' ? '<span class="etiqueta etiqueta--neutra">' + (total(c) ? 'escolher pessoas' : 'completar o pedido') + '</span>' : '') +
-      (c.etapa === 'TROCA' ? '<span class="etiqueta etiqueta--alerta">escolher substituto</span>' : '') +
-      (c.origem === 'TROCA' && c.pai ? '<span class="etiqueta etiqueta--alerta">troca na ' + esc(c.pai.codigo) + '</span>' : '') +
-      (c.trocas && c.trocas.length ? '<span class="etiqueta etiqueta--alerta">' + c.trocas.length + ' troca(s) andando</span>' : '') +
-      (rdFora ? '<span class="etiqueta etiqueta--falta">Reunião: ' + esc(S.blocosRD[c.rd_bloco] || c.rd_bloco) + '</span>' : '') +
+      (c.etapa === 'PEDIDO' ? '<span class="etiqueta etiqueta--neutra">escolher pessoas</span>' : '') +
       (c.bloqueios ? '<span class="etiqueta etiqueta--falta">' + c.bloqueios + ' bloqueio(s)</span>' : '') +
       (meus ? '<span class="etiqueta etiqueta--azul">' + meus + ' do meu setor</span>' : '') +
-      (!inicial(c) && !c.pendentes ? '<span class="etiqueta etiqueta--ok">pronta p/ avançar</span>' : '') +
-      (c.faltam.length && idx(c.etapa) <= idx('CONVOCACAO') && !inicial(c) ? '<span class="etiqueta etiqueta--neutra">faltam ' + c.faltam.reduce(function (s, f) { return s + f.qtd; }, 0) + ' vaga(s)</span>' : '') +
+      (c.etapa !== 'PEDIDO' && !c.pendentes ? '<span class="etiqueta etiqueta--ok">pronta p/ avançar</span>' : '') +
+      (c.faltam.length && idx(c.etapa) <= idx('CONVOCACAO') && c.etapa !== 'PEDIDO' ? '<span class="etiqueta etiqueta--neutra">faltam ' + c.faltam.reduce(function (s, f) { return s + f.qtd; }, 0) + ' vaga(s)</span>' : '') +
       '</button>';
   }
 
@@ -379,37 +344,21 @@ th .todos{margin-top:4px}
     if (!c) { fecharGaveta(); return; }
     var i = idx(c.etapa), et = S.etapas[i], at = ativos(c), co = S.eu.coordena;
     var cols = colunas(c);
-    var ehTroca = c.origem === 'TROCA', naTroca = c.etapa === 'TROCA';
-    var trilha = (ehTroca ? [S.etapaTroca] : []).concat(S.etapas.slice(ehTroca ? 1 : 0, ehTroca ? idx('MOBILIZADO') : S.etapas.length));
     var html = '<div class="g-cab"><div><div class="card-id">' + codigo(c) + ' · criada por ' + esc(c.criado_por) + '</div>' +
-      '<h2>' + esc(c.parque) + '</h2><div class="card-m">' + esc(c.cliente) + ' · ' + (c.inicio ? esc(dataBonita(c.inicio)) : 'início a definir') + ' a ' + (c.fim ? esc(dataBonita(c.fim)) : 'fim a definir') +
-      (c.supervisor ? ' · Supervisor: ' + esc(c.supervisor) : '') + (c.local ? ' · ' + esc(c.local) : '') + '</div>' +
-      (c.origem === 'RD' ? '<div class="origem">Nasceu da Reunião Diária · lá está em: <strong>' + esc(S.blocosRD[c.rd_bloco] || c.rd_bloco || '—') + '</strong></div>' : '') +
-      '</div><button class="fechar" type="button" data-a="fechar" aria-label="Fechar">×</button></div>' +
-      '<div class="trilha">' + trilha.map(function (x) {
-        var k = x.id === 'TROCA' ? -1 : idx(x.id), agora = naTroca ? -1 : i;
-        var cls = x.id === c.etapa ? 'agora' : (naTroca ? '' : (k < agora ? 'feito' : ''));
-        return '<span class="' + cls + '">' + esc(x.nome) + '</span>';
-      }).join('') + (ehTroca ? '<span>Junta na ' + esc(c.pai ? c.pai.codigo : 'original') + '</span>' : '') + '</div>' +
-      (ehTroca ? '<div class="bloco ligacao"><h3>Card de troca</h3><p class="secao-sub" style="margin:0">' + esc(c.observacoes) + '</p>' +
-        (c.pai ? '<p class="secao-sub" style="margin:6px 0 0">Quando alcançar a etapa da <a href="#mob-' + c.pai.id + '">' + esc(c.pai.codigo) + '</a> (hoje em ' + esc(S.etapas[idx(c.pai.etapa)].nome) +
-          ') ou passar da Logística, o substituto entra nela e este card some.</p>' : '<p class="secao-sub" style="margin:6px 0 0">O card original foi encerrado; esta troca segue sozinha.</p>') + '</div>' : '') +
-      (c.trocas && c.trocas.length ? '<div class="bloco ligacao"><h3>Troca andando</h3><p class="secao-sub" style="margin:0">' + c.trocas.map(function (t) {
-        return '<a href="#mob-' + t.id + '">' + esc(t.codigo) + '</a> em ' + esc(t.etapa === 'TROCA' ? 'Troca (escolher substituto)' : S.etapas[idx(t.etapa)].nome);
-      }).join('; ') + '. A vaga não conta como faltando enquanto a troca anda.</p></div>' : '') +
+      '<h2>' + esc(c.parque) + '</h2><div class="card-m">' + esc(c.cliente) + ' · ' + esc(dataBonita(c.inicio)) + ' a ' + esc(dataBonita(c.fim)) + '</div></div>' +
+      '<button class="fechar" type="button" data-a="fechar" aria-label="Fechar">×</button></div>' +
+      '<div class="trilha">' + S.etapas.map(function (x, k) { return '<span class="' + (k < i ? 'feito' : k === i ? 'agora' : '') + '">' + esc(x.nome) + '</span>'; }).join('') + '</div>' +
       '<div class="bloco"><h3>Pedido</h3><div class="chips">' + c.necessidade.map(function (n) {
         var f = c.faltam.filter(function (x) { return x.perfil === n.perfil; })[0];
         return '<span class="etiqueta ' + (f ? 'etiqueta--neutra' : 'etiqueta--ok') + '">' + n.qtd + '× ' + esc(n.perfil) + (f ? ' · faltam ' + f.qtd : '') + '</span>';
-      }).join('') + (c.necessidade.length ? '' : '<span class="etiqueta etiqueta--neutra">sem vagas: complete o pedido</span>') + '</div>' +
-      (c.observacoes && !ehTroca ? '<p class="secao-sub" style="margin:8px 0 0">' + esc(c.observacoes) + '</p>' : '') +
-      (co ? '<div class="rodape"><button class="btn btn--vazado btn--pequeno" type="button" data-a="editar">Editar pedido</button><button class="btn btn--perigo btn--pequeno" type="button" data-a="cancelar">' + (ehTroca ? 'Cancelar troca' : 'Cancelar mobilização') + '</button></div>' : '') + '</div>';
+      }).join('') + '</div>' + (c.observacoes ? '<p class="secao-sub" style="margin:8px 0 0">' + esc(c.observacoes) + '</p>' : '') +
+      (co ? '<div class="rodape"><button class="btn btn--vazado btn--pequeno" type="button" data-a="editar">Editar pedido</button><button class="btn btn--perigo btn--pequeno" type="button" data-a="cancelar">Cancelar mobilização</button></div>' : '') + '</div>';
 
-    if (inicial(c) || !at.length) {
-      html += '<div class="bloco"><h3>Próximo passo: ' + (naTroca ? 'escolher o substituto' : 'escolher as pessoas') + '</h3><p class="secao-sub">A lista vem da VAGAS MESTRE: quem está em Reservas ou Aguardando convocação, com o perfil pedido. O sistema já confere treinamentos, passaporte/visto (México) e TDOC do parque.</p>' +
-        (co ? '<button class="btn" type="button" data-a="escolher">' + (naTroca ? 'Escolher substituto' : 'Escolher pessoas') + '</button>' : '<p class="secao-sub">Só a Coordenação escolhe as pessoas.</p>') + '</div>';
+    if (c.etapa === 'PEDIDO' || !at.length) {
+      html += '<div class="bloco"><h3>Próximo passo: escolher as pessoas</h3><p class="secao-sub">A lista vem da VAGAS MESTRE: quem está em Reservas ou Aguardando convocação, com o perfil pedido. O sistema já confere treinamentos, passaporte/visto (México) e TDOC do parque.</p>' +
+        (co ? '<button class="btn" type="button" data-a="escolher">Escolher pessoas</button>' : '<p class="secao-sub">Só a Coordenação escolhe as pessoas.</p>') + '</div>';
     } else {
       var pend = Object.keys(c.pendenciasPorSetor || {});
-      var podeTrocar = !ehTroca && c.etapa !== 'DESMOB';
       html += '<div class="bloco"><h3>' + esc(et.nome) + (pend.length ? ' · falta: ' + pend.map(function (s) { return esc(S.setores[s] || s) + ' (' + c.pendenciasPorSetor[s].total + ')'; }).join(', ') : ' · tudo OK') + '</h3>' +
         '<div class="tabela"><table><thead><tr><th>Pessoa</th>' + cols.map(function (x) {
           var meta = S.itens[x.item], algumPend = at.some(function (p) { return valor(p, x.item) !== 's'; });
@@ -426,8 +375,7 @@ th .todos{margin-top:4px}
               return '<td' + (x.anterior ? ' class="anterior"' : '') + '><button type="button" class="chk ' + v + (it && it.por === 'AUTOMÁTICO' ? ' auto' : '') + '" data-a="marcar" data-item="' + x.item + '" data-mat="' + esc(p.matricula) + '" title="' + esc(tit) + '"' +
                 (podeMarcar(x.item) ? '' : ' disabled') + '>' + (v === 's' ? 'OK' : v === 'x' ? '✕' : '—') + '</button></td>';
             }).join('') +
-            (co ? '<td style="white-space:nowrap">' + (podeTrocar ? '<button class="btn btn--vazado btn--pequeno" type="button" data-a="trocar" data-mat="' + esc(p.matricula) + '" title="Abre um card de troca para a vaga desta pessoa">Trocar</button> ' : '') +
-              '<button class="btn btn--vazado btn--pequeno" type="button" data-a="remover" data-mat="' + esc(p.matricula) + '">Tirar</button></td>' : '') + '</tr>';
+            (co ? '<td><button class="btn btn--vazado btn--pequeno" type="button" data-a="remover" data-mat="' + esc(p.matricula) + '">Tirar</button></td>' : '') + '</tr>';
         }).join('') + '</tbody></table></div>' +
         '<p class="secao-sub" style="margin:8px 0 0">Clique num item para marcar. Sublinhado azul = conferido automaticamente pela VAGAS MESTRE. Passe o mouse para ver quem marcou e quando.</p></div>';
 
@@ -437,18 +385,17 @@ th .todos{margin-top:4px}
           '<div class="reuniao" id="txtReuniao">' + esc(texto) + '</div><button class="btn btn--vazado btn--pequeno" type="button" data-a="copiar">Copiar lista</button></div>';
       }
       var saiu = c.pessoas.filter(function (p) { return !p.ativo; });
-      if (co && !ehTroca && c.etapa !== 'DESMOB') html += '<p class="secao-sub" style="margin:8px 0 0">Alguém precisa ser substituído? Use <strong>Trocar</strong>: abre um card de troca na coluna Troca, que anda pelo fluxo e junta aqui.</p>';
       if (saiu.length) html += '<p class="saiu">Saíram: ' + saiu.map(function (p) { return esc(p.nome) + ' (' + esc(p.motivo_saida) + ')'; }).join('; ') + '</p>';
     }
 
     if (co) {
       var ult = i === S.etapas.length - 1;
       html += '<div class="rodape">' +
-        (!inicial(c) ? '<button class="btn btn--vazado" type="button" data-a="escolher">Incluir pessoa</button>' : '') +
+        (c.etapa !== 'PEDIDO' ? '<button class="btn btn--vazado" type="button" data-a="escolher">Incluir / substituir pessoa</button>' : '') +
         (at.length ? '<button class="btn btn--vazado" type="button" data-a="reconferir">Reconferir na VAGAS MESTRE</button>' : '') +
         (i > 1 ? '<button class="btn btn--vazado esq" type="button" data-a="voltar">Voltar etapa</button>' : '') +
-        (!inicial(c) ? '<button class="btn" type="button" data-a="avancar"' + (c.pendentes ? ' disabled' : '') + '>' +
-          (ult ? 'Encerrar mobilização' : ehTroca && i + 1 >= idx('MOBILIZADO') ? 'Concluir troca' : 'Avançar para ' + esc(S.etapas[i + 1].nome)) + '</button>' : '') +
+        (c.etapa !== 'PEDIDO' ? '<button class="btn" type="button" data-a="avancar"' + (c.pendentes ? ' disabled' : '') + '>' +
+          (ult ? 'Encerrar mobilização' : 'Avançar para ' + esc(S.etapas[i + 1].nome)) + '</button>' : '') +
         (c.pendentes ? '<span class="dica">' + c.pendentes + ' item(ns) pendente(s).</span>' : '') + '</div>';
     }
     $('#gaveta').innerHTML = html;
@@ -467,10 +414,7 @@ th .todos{margin-top:4px}
 
   function janelaPedido(c) {
     c = c || { cliente: '', parque: '', inicio: '', fim: '', necessidade: [{ perfil: '', qtd: 1 }], observacoes: '' };
-    var lista = S.perfis.slice();
-    c.necessidade.forEach(function (n) { if (n.perfil && lista.indexOf(n.perfil) < 0) lista.push(n.perfil); });
-    if (!c.necessidade.length) c.necessidade = [{ perfil: '', qtd: 1 }];
-    var opts = function (sel) { return '<option value="">Perfil…</option>' + lista.map(function (p) { return '<option' + (p === sel ? ' selected' : '') + '>' + esc(p) + '</option>'; }).join(''); };
+    var opts = function (sel) { return '<option value="">Perfil…</option>' + S.perfis.map(function (p) { return '<option' + (p === sel ? ' selected' : '') + '>' + esc(p) + '</option>'; }).join(''); };
     var linha = function (n) { return '<div class="nec-linha"><select aria-label="Perfil">' + opts(n.perfil) + '</select><input type="number" min="1" max="99" value="' + (n.qtd || 1) + '" aria-label="Quantidade"><button class="btn btn--vazado" type="button" data-j="tirarVaga" aria-label="Tirar">×</button></div>'; };
     janela(c.id ? 'Editar ' + c.codigo : 'Novo pedido de mobilização',
       '<div class="linha-campos"><div class="campo"><label for="pCli">Cliente</label><input id="pCli" list="clientes" value="' + esc(c.cliente) + '" maxlength="80"><datalist id="clientes"><option>Siemens Gamesa<option>Nordex<option>Nordex MX<option>GE Vernova<option>Vestas</datalist></div>' +
@@ -554,16 +498,7 @@ th .todos{margin-top:4px}
     var card = t.closest('.card');
     if (card) { abrir(+card.getAttribute('data-id')); return; }
     if (t.id === 'fundo') { fecharGaveta(); return; }
-    if (t.id === 'btPuxar') {
-      t.disabled = true; t.textContent = 'Lendo a Reunião…';
-      chamar('mobPuxarRD', {}).then(function (r) {
-        if (!r.ok) throw r;
-        recado(r.criadas.length ? r.criadas.length + ' mobilização(ões) nova(s): ' + r.criadas.map(function (x) { return x.codigo + ' ' + x.parque; }).join(', ') + '.'
-                                : 'Nada novo: ' + r.noBloco2 + ' projeto(s) no Bloco 2 da Reunião, todos já com mobilização.', 'ok');
-        return carregar();
-      }).catch(function (er) { recado(traduzirErro(er), 'erro'); tudo(); });
-      return;
-    }
+    if (t.id === 'btNovo') { janelaPedido(); return; }
     if (t.id === 'btBase') {
       t.disabled = true; t.textContent = 'Copiando…';
       chamar('mobAtualizarBase', {}).then(function (r) { if (!r.ok) throw r; S.base = r.base; recado('VAGAS MESTRE copiada: ' + r.base.total + ' pessoas.', 'ok'); tudo(); })
@@ -576,16 +511,10 @@ th .todos{margin-top:4px}
       if (act === 'fechar') fecharGaveta();
       else if (!c) return;
       else if (act === 'editar') janelaPedido(c);
-      else if (act === 'cancelar') janelaMotivo('Cancelar ' + c.codigo, c.origem === 'TROCA' ? 'A troca sai do quadro; a vaga volta a contar como faltando no card original.' :
-        'A mobilização sai do quadro e os avisos dela somem do sino. Fica guardada na planilha.' + (c.trocas && c.trocas.length ? ' As trocas dela também são canceladas.' : ''), 'Cancelar', 'confCancelar');
+      else if (act === 'cancelar') janelaMotivo('Cancelar ' + c.codigo, 'A mobilização sai do quadro e os avisos dela somem do sino. Fica guardada na planilha.', 'Cancelar mobilização', 'confCancelar');
       else if (act === 'escolher') janelaCandidatos(c);
       else if (act === 'marcar') janelaMarcar(c, a.getAttribute('data-item'), a.getAttribute('data-mat'));
       else if (act === 'todos') janelaMarcar(c, a.getAttribute('data-item'), '*');
-      else if (act === 'trocar') {
-        var pt = c.pessoas.filter(function (x) { return x.matricula === a.getAttribute('data-mat') && x.ativo; })[0];
-        janelaMotivo('Trocar ' + (pt ? pt.nome : ''), 'A pessoa sai deste card e nasce um card de troca na coluna Troca, só para a vaga de ' + esc(pt ? pt.perfil : '') +
-          '. O substituto passa por Seleção, Convocação, EHS e Logística e entra aqui quando alcançar esta etapa.', 'Abrir troca', 'confTrocar', ' data-mat="' + esc(a.getAttribute('data-mat')) + '"');
-      }
       else if (act === 'remover') janelaMotivo('Tirar da mobilização', 'A pessoa sai do card, mas fica no histórico. Se for substituir, inclua a outra pessoa depois.', 'Tirar', 'confRemover', ' data-mat="' + esc(a.getAttribute('data-mat')) + '"');
       else if (act === 'reconferir') acao('mobReconferir', { id: c.id }).then(function (r) { recado(r.alteradas ? r.alteradas + ' pessoa(s) com verificação atualizada.' : 'Nada mudou na VAGAS MESTRE para estas pessoas.', 'ok'); }).catch(function (er) { recado(traduzirErro(er), 'erro'); });
       else if (act === 'voltar') acao('mobVoltar', { id: c.id }, 'Voltou uma etapa.').catch(function (er) { recado(traduzirErro(er), 'erro'); });
@@ -611,7 +540,6 @@ th .todos{margin-top:4px}
       acao('mobIncluir', { id: +j.getAttribute('data-id'), matriculas: mats }).then(function (r) {
         fecharJanela();
         var fora = r.emOutra || [];
-        if (r.juntou) return;
         recado((mats.length - fora.length) + ' pessoa(s) incluída(s).' + (fora.length ? ' Ficaram de fora (já em outra mobilização): ' + fora.join(', ') : ''), fora.length ? 'erro' : 'ok');
       })
         .catch(function (er) { j.disabled = false; avisoJanela(traduzirErro(er)); });
@@ -633,16 +561,6 @@ th .todos{margin-top:4px}
       pr.then(fecharJanela).catch(function (er) { j.disabled = false; avisoJanela(traduzirErro(er)); });
     }
     else if (jj === 'forcar' && cc) { fecharJanela(); avancar(cc, true); }
-    else if (jj === 'confTrocar' && cc) {
-      var mt = $('#jMotivo').value.trim();
-      if (!mt) { avisoJanela('Escreva o motivo.'); return; }
-      j.disabled = true;
-      acao('mobTrocar', { id: cc.id, matricula: j.getAttribute('data-mat'), motivo: mt }).then(function (r) {
-        fecharJanela();
-        recado('Abriu ' + r.troca.codigo + ' na coluna Troca.', 'ok');
-        return carregar();
-      }).catch(function (er) { j.disabled = false; avisoJanela(traduzirErro(er)); });
-    }
   });
 
   document.addEventListener('change', function (e) {
@@ -671,13 +589,12 @@ th .todos{margin-top:4px}
     if (!ped.cliente || !ped.parque || !ped.inicio || !ped.fim || !nec.length) { avisoJanela('Preencha cliente, parque, datas e pelo menos uma vaga.'); return; }
     if (ped.fim < ped.inicio) { avisoJanela('O fim precisa ser depois do início.'); return; }
     bt.disabled = true;
-    acao('mobSalvarPedido', { pedido: ped }, 'Pedido atualizado.').then(function () { fecharJanela(); })
+    acao('mobSalvarPedido', { pedido: ped }, ped.id ? 'Pedido atualizado.' : 'Pedido criado.').then(function (r) { fecharJanela(); if (!ped.id && r.card) abrir(r.card.id); })
       .catch(function (er) { bt.disabled = false; avisoJanela(traduzirErro(er)); });
   }
 
   function avancar(c, forcar) {
     acao('mobAvancar', { id: c.id, forcar: forcar }, null).then(function (r) {
-      if (r.juntou) return;
       recado(r.encerrada ? c.codigo + ' encerrada.' : 'Avançou para ' + S.etapas[idx(r.card.etapa)].nome + '.', 'ok');
     }).catch(function (er) {
       if (er && er.motivo === 'FALTA_GENTE') {
