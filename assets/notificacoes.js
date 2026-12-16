@@ -6,7 +6,8 @@
 
    Servidor: apps-script/Notificacoes.gs (ações notifResumo, notifListar,
    notifMarcarLidas). Cada pessoa vê o que é dela, do seu setor ou do seu perfil.
-   O contador é conferido a cada 2 minutos e quando a aba volta a ficar visível.
+   O contador é conferido a cada 2 minutos e quando a tela volta a ficar à vista
+   (aba do navegador ou aba do Painel). Precisa de assets/tela.js antes.
    Um módulo pode pedir conferência na hora com  window.SinoPortal.atualizar().
    EM TESTE: aberto para todos, com a faixa "Em testes" no topo da lista.
    ============================================================================ */
@@ -190,7 +191,7 @@
   }
 
   function conferir() {
-    if (document.hidden) return;
+    if (!telaVisivel()) return;
     chamar('notifListar').then(function (r) {
       estado.itens = (r.itens || []).filter(visivel);
       estado.naoLidas = estado.itens.filter(function (i) { return !i.lida && !i.resolvida; }).length;
@@ -218,7 +219,7 @@
 
   document.addEventListener('click', function () { if (estado.aberto) fechar(); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && estado.aberto) fechar(); });
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) conferir(); });
+  aoVoltarATela(conferir);
 
   window.SinoPortal = { iniciar: iniciar, atualizar: conferir };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar);

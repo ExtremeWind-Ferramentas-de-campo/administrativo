@@ -350,6 +350,7 @@
 <div class="recado" id="recado" hidden></div>
 
 <script src="../config/config.js"></script>
+<script src="../assets/tela.js"></script>
 <script src="../assets/base.js"></script>
 <script>
 /* ============================================================================
@@ -1530,13 +1531,16 @@ if(iniciarModulo()){
       if(!podeEditar){
         avisoTopo('Seu perfil acompanha os projetos, mas não altera. Criar e editar é do supervisor.', 'info');
       }
-      /* Aba escondida não precisa de atualização: cada rodada é uma execução do
-         Apps Script, e elas entram na fila na frente do próximo clique de quem
-         está com a tela aberta de verdade. */
-      setInterval(function(){
-        if(document.hidden) return;
+      /* Tela fora de vista (aba escondida ou outra aba do Painel) não precisa de
+         atualização: cada rodada é uma execução do Apps Script, e elas entram na
+         fila na frente do próximo clique de quem está com a tela aberta de verdade.
+         Ao voltar, atualiza na hora. */
+      function atualizarSePuder(){
+        if(!telaVisivel()) return;
         carregar(false).catch(function(){});
-      }, 20000);
+      }
+      setInterval(atualizarSePuder, 20000);
+      aoVoltarATela(atualizarSePuder);
     })
     .catch(function(err){
       if(err && err.motivo === 'SESSAO') return;

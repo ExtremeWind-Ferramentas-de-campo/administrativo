@@ -643,6 +643,21 @@ dia.
 
 ## Histórico de versões
 
+### v1.21.1 — 16/12/2026
+- **Portal fora de vista não consulta o Apps Script.** Dentro do Painel Geral o portal é um iframe que fica
+  escondido quando a pessoa troca de aba no Painel, mas para ele a aba continuava "visível" (`document.hidden`
+  falso). Com isso a Solicitação de Materiais (20 s), Projetos em Andamento (20 s), Gantt de Campo (60 s),
+  Frota — Atividades (90 s) e o sino (2 min) seguiam buscando dados sem ninguém olhando: até ~210 execuções
+  por hora por pessoa. Agora todos param com a tela fora de vista e atualizam na hora ao voltar.
+  - Novo `assets/tela.js`: `telaVisivel()` (aba escondida ou iframe escondido, que mede 0 × 0) e
+    `aoVoltarATela(fn)`. Na dúvida conta como visível, para nunca deixar de atualizar quem está olhando.
+  - Carregado logo depois de `config/config.js` no `index.html`, em `chamados`, `frota-atividades`,
+    `gantt-campo`, `mobilizacao`, `projetos-andamento` e `solicitacao-materiais`. Toda página que usar
+    `assets/notificacoes.js` precisa carregar o `tela.js` antes.
+  - Solicitação de Materiais, Frota — Atividades e Projetos em Andamento passam também a atualizar ao voltar
+    para a tela (antes, só no timer).
+- `sw.js` v31 (com `assets/tela.js` na lista).
+
 ### v1.21.0 — 16/12/2026
 - **Solicitação de Materiais, aba EPIs: kit padrão por cliente e função.** Além do **Cliente** (GE, Nordex,
   Siemens, Outros), agora há uma linha **Função** (Líder, N1 e N2, N3). Escolher os dois preenche de uma vez os

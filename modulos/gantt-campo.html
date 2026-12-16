@@ -361,6 +361,7 @@
 <div class="recado" id="recado" hidden></div>
 
 <script src="../config/config.js"></script>
+<script src="../assets/tela.js"></script>
 <script src="../assets/base.js"></script>
 <script>
 /* ============================================================================
@@ -1445,7 +1446,7 @@ function carregar(){
    posição da rolagem. */
 var ATUALIZAR_MS = 60000;
 function atualizarSeMudou(){
-  if(document.hidden || revAtual < 0) return;
+  if(!telaVisivel() || revAtual < 0) return;
   chamar('projetosCarregar', { rev: revAtual }).then(function(res){
     if(!res || !res.ok || !res.mudou) return;
     var quadro = document.getElementById('quadro');
@@ -1572,7 +1573,7 @@ document.getElementById('btHoje').addEventListener('click', function(){
       desenhar();
       verSemanaAtual(false);
       setInterval(atualizarSeMudou, ATUALIZAR_MS);
-      document.addEventListener('visibilitychange', atualizarSeMudou);
+      aoVoltarATela(atualizarSeMudou);
     })
     .catch(function(err){
       if(err && err.motivo === 'SESSAO') return;

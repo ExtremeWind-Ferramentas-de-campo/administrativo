@@ -276,6 +276,7 @@ select.pillsel option{background:var(--surface);color:var(--ink)}
 <div class="recado" id="recado" hidden></div>
 
 <script src="../config/config.js"></script>
+<script src="../assets/tela.js"></script>
 <script src="../assets/base.js"></script>
 <script>
 (function () {
@@ -810,14 +811,17 @@ select.pillsel option{background:var(--surface);color:var(--ink)}
   document.addEventListener('dragover', function (e) { var c = e.target.closest && e.target.closest('.col'); if (c && dragId) { e.preventDefault(); document.querySelectorAll('.col.over').forEach(function (n) { if (n !== c) n.classList.remove('over'); }); c.classList.add('over'); } });
   document.addEventListener('drop', function (e) { var c = e.target.closest && e.target.closest('.col'); if (c && dragId) { e.preventDefault(); moveTo(dragId, c.getAttribute('data-status')); dragId = null; } });
 
-  /* Atualiza sozinho a cada 90 s, para ver o que os outros mudaram.
-     Não atualiza com janela aberta, salvamento pendente ou alguém digitando. */
-  setInterval(function () {
-    if (document.visibilityState !== 'visible' || PENDENTES || $('#mform') || $('#wform')) return;
+  /* Atualiza sozinho a cada 90 s, e na hora ao voltar para a tela, para ver o que
+     os outros mudaram. Não atualiza com a tela fora de vista (inclusive outra aba
+     do Painel), janela aberta, salvamento pendente ou alguém digitando. */
+  function atualizarSePuder() {
+    if (!telaVisivel() || PENDENTES || $('#mform') || $('#wform')) return;
     var ae = document.activeElement;
     if (ae && ae.closest && ae.closest('#view') && /INPUT|SELECT|TEXTAREA/.test(ae.tagName)) return;
     carregar(true);
-  }, 90000);
+  }
+  setInterval(atualizarSePuder, 90000);
+  aoVoltarATela(atualizarSePuder);
 
   function route() {
     var h = (location.hash || '').replace('#', '');

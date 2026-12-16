@@ -886,6 +886,7 @@
   })();
   </script>
   <script src="../config/config.js"></script>
+  <script src="../assets/tela.js"></script>
   <script>
   (function(){
     "use strict";
@@ -1203,16 +1204,19 @@
     }
 
     var timerPolling = null;
+    // 8 s era uma execução do Apps Script a cada 8 s POR ABA aberta. Com a
+    // equipe toda no quadro, isso enfileirava requisições na frente dos
+    // cliques de quem estava mexendo. 20 s continua parecendo tempo real
+    // para um quadro de solicitações. Tela fora de vista (inclusive outra aba
+    // do Painel) não atualiza; ao voltar, atualiza na hora.
+    function atualizarSePuder(){
+      if(saveInFlight || !telaVisivel()) return;
+      carregar(false).catch(function(){ /* silencioso: a próxima rodada tenta de novo */ });
+    }
     function iniciarPolling(){
       if(timerPolling) clearInterval(timerPolling);
-      timerPolling = setInterval(function(){
-        // 8 s era uma execução do Apps Script a cada 8 s POR ABA aberta. Com a
-        // equipe toda no quadro, isso enfileirava requisições na frente dos
-        // cliques de quem estava mexendo. 20 s continua parecendo tempo real
-        // para um quadro de solicitações.
-        if(saveInFlight || document.hidden) return;
-        carregar(false).catch(function(){ /* silencioso: a próxima rodada tenta de novo */ });
-      }, 20000);
+      else aoVoltarATela(atualizarSePuder);   // só na primeira vez, depois da primeira carga
+      timerPolling = setInterval(atualizarSePuder, 20000);
     }
 
     /* ================= salvamento =================
