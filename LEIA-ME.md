@@ -643,6 +643,28 @@ dia.
 
 ## Histórico de versões
 
+### v1.21.0 — 16/12/2026
+- **Solicitação de Materiais, aba EPIs: kit padrão por cliente e função.** Além do **Cliente** (GE, Nordex,
+  Siemens, Outros), agora há uma linha **Função** (Líder, N1 e N2, N3). Escolher os dois preenche de uma vez os
+  EPIs do kit do formulário FM-14-CO (6 PDFs "Requisição-&lt;CLIENTE&gt; &lt;FUNÇÃO&gt;"). Siemens e Nordex usam o mesmo kit.
+  Trocar de cliente ou de função tira o kit anterior (só o que ninguém mexeu) e põe o novo.
+  - **Todos:** protetor auricular, óculos incolor e fumê, capacete, luva multitato, joelheira e balaclava.
+  - **GE:** mais a luva Impact Plus (713). Líder e N1/N2 levam respirador 6800 3M (653), cartucho 60926 (630) e película.
+  - **Siemens/Nordex:** mais luva vaqueta (641) e perneira. Líder e N1/N2 levam respirador 6800 (653), cartucho 6003
+    (630), filtro 5N11 (634), retentor (656) e película.
+  - **Líder:** mais Tyvek (66), protetor solar 1 L, 2 caixas de luva cirúrgica e pasta de documentos.
+  - **Calça, camisa e bota** continuam vindo do tamanho do técnico (MINI MASTER): 2 calças, 2 camisas e 1 bota. Na
+    Siemens/Nordex vêm também 1 calça RF e 1 camisa RF no mesmo tamanho. O ID segue a tabela de tamanhos do FM-14-CO
+    (`ID_TAMANHO_FM14`): calça M/G/GG/XXG = 613/611/612/613, camisa 623/621/622/623, calça RF M/G = 670/615,
+    camisa RF M/G = 671/625, bota 41/42/45 = 604/605/601 (41 na Siemens/Nordex Líder = 605). Tamanho fora da tabela
+    é achado pela descrição do catálogo, como antes. O 671 foi acrescentado no fim do catálogo de EPIs.
+  - **Película, pasta de documentos e perneira** não têm ID: entram sozinhas em "Itens que não estão na lista".
+  - A função fica gravada no card (`funcaoEpi`) e aparece na etiqueta do quadro ("NORDEX · N1 e N2").
+  - **"Outros"** continua com a lista antiga (Honeywell, sem quantidade) e sem função.
+- **Os IDs são os do FM-14-CO, sem "correção" pelo catálogo.** São códigos nossos e têm a interpretação deles
+  (ex.: 630 é o cartucho da GE e o da Siemens; 613/623 valem para M e XXG).
+- `sw.js` v30.
+
 ### v1.20.1 — 14/12/2026
 - **Mobilização de Equipes retirada do portal**, a pedido. O card MOB saiu do menu, e os avisos da Mobilização não
   aparecem mais no sino para ninguém. A v1.19.0 (start pela Reunião Diária e card de troca) foi desfeita no site.

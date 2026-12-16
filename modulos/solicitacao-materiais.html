@@ -494,6 +494,8 @@
   .client-btn:hover{ border-color: var(--brand-2); color: var(--ink); }
   .client-btn[aria-pressed="true"]{ background: var(--brand-deep); border-color: transparent; color:#fff; }
   .client-btn:disabled{ cursor:not-allowed; opacity:0.55; }
+  .funcao-row{ display:flex; align-items:center; gap:8px 10px; flex:1 1 100%; flex-wrap:wrap; }
+  .funcao-row[hidden]{ display:none; }
   .client-hint{ flex:1 1 100%; font-size:0.78rem; padding:7px 10px; border-radius:8px; background: rgba(46,160,67,0.14); color: var(--ink); }
   .client-hint.client-hint-falta{ background: rgba(224,168,62,0.16); }
   .catalog-row.kit-row{ box-shadow: inset 3px 0 0 var(--brand-2); }
@@ -717,6 +719,10 @@
                 <div class="catalog-client-row" id="catalogClientRow" role="group" aria-label="Cliente da solicitação de EPI">
                   <span class="client-label">Cliente</span>
                   <div class="client-btns" id="clientBtns"></div>
+                  <div class="funcao-row" id="funcaoRow" hidden>
+                    <span class="client-label">Função</span>
+                    <div class="client-btns" id="funcaoBtns"></div>
+                  </div>
                   <div class="client-hint" id="clientHint" hidden></div>
                 </div>
                 <div class="catalog-toggle-row">
@@ -1485,7 +1491,7 @@
         pillsHtml += '<span class="pill">' + card.itens.length + (card.itens.length === 1 ? ' item' : ' itens') + (card.tipoSolicitacao === 'epi' ? ' de EPI' : ' de material') + '</span>';
       }
       if(card.tipoProjeto){
-        pillsHtml += '<span class="pill">' + escapeHtml(card.tipoProjeto) + '</span>';
+        pillsHtml += '<span class="pill">' + escapeHtml(card.tipoProjeto) + (defFuncao(card.funcaoEpi) ? ' · ' + escapeHtml(defFuncao(card.funcaoEpi).nome) : '') + '</span>';
       }
       if(card.columnId === COLUNA_DESLOCAMENTO.id){
         var sit = situacaoComprovante(card);
@@ -1634,6 +1640,7 @@
         observacoes: fields.observacoes,
         itens: fields.itens || [],
         tipoProjeto: fields.tipoProjeto || '',
+        funcaoEpi: fields.funcaoEpi || '',
         tipoSolicitacao: fields.tipoSolicitacao || 'materiais',
         tecnicoMatricula: fields.tecnicoMatricula || '',
         tecnicoNome: fields.tecnicoNome || '',
@@ -1665,6 +1672,7 @@
       card.observacoes = fields.observacoes;
       card.itens = fields.itens || [];
       card.tipoProjeto = fields.tipoProjeto || '';
+      card.funcaoEpi = fields.funcaoEpi || '';
       card.tipoSolicitacao = fields.tipoSolicitacao || 'materiais';
       card.tecnicoMatricula = fields.tecnicoMatricula || '';
       card.tecnicoNome = fields.tecnicoNome || '';
@@ -2531,13 +2539,18 @@
 
     /* Lista de EPIs, fardamento e acessórios (planilha de saldo de químicos e EPIs de 08/12/2026). Solicitação feita pelo EHS.
        ATENÇÃO: os itens salvos guardam a posição (catIdx) nesta lista — só acrescente itens no fim. */
-    var EPI_CATALOG = [["200", "DUCHA OFTALMOLOGICA (LAVA OLHOS)", "UN", "EPI", null], ["201", "COMPRESSA DE GASES", "UN", "EPI", null], ["600", "BOTA DE SEGURANÇA (35)", "UN", "EPI", null], ["601", "BOTA DE SEGURANÇA (38)", "UN", "EPI", null], ["602", "BOTA DE SEGURANÇA (39)", "UN", "EPI", null], ["603", "BOTA DE SEGURANÇA (40)", "UN", "EPI", null], ["604", "BOTA DE SEGURANÇA (41)", "UN", "EPI", null], ["605", "BOTA DE SEGURANÇA (42)", "UN", "EPI", null], ["606", "BOTA DE SEGURANÇA (43)", "UN", "EPI", null], ["607", "BOTA DE SEGURANÇA (37)", "UN", "EPI", null], ["608", "BOTA DE SEGURANÇA (44)", "UN", "EPI", null], ["609", "BOTA DE SEGURANÇA (45)", "UN", "EPI", null], ["610", "BOTA DE SEGURANÇA (46)", "UN", "EPI", null], ["611", "CALÇA AZUL PRODUÇÃO (G)", "UN", "Fardamento", null], ["612", "CALÇA AZUL PRODUÇÃO (GG)", "UN", "Fardamento", null], ["613", "CALÇA AZUL PRODUÇÃO (M)", "UN", "Fardamento", null], ["614", "CALÇA AZUL PRODUÇÃO (XG)", "UN", "Fardamento", null], ["615", "CALÇA PRODUÇÃO AZUL RF (G)", "UN", "Fardamento", null], ["616", "CAMISA POLO ADM (G)", "UN", "Fardamento", null], ["617", "CAMISA POLO ADM (GG)", "UN", "Fardamento", null], ["618", "CAMISA POLO ADM (M)", "UN", "Fardamento", null], ["619", "CAMISA POLO ADM (P)", "UN", "Fardamento", null], ["620", "CAMISA POLO ADM (XXG)", "UN", "Fardamento", null], ["621", "CAMISA PRODUÇÃO AZUL (G)", "UN", "Fardamento", null], ["622", "CAMISA PRODUÇÃO AZUL (GG)", "UN", "Fardamento", null], ["623", "CAMISA PRODUÇÃO AZUL (M)", "UN", "Fardamento", null], ["624", "CAMISA PRODUÇÃO AZUL (XG)", "UN", "Fardamento", null], ["625", "CAMISA PRODUÇÃO AZUL RF (G)", "UN", "Fardamento", null], ["626", "CAMISA POLO ADM (PP)", "UN", "Fardamento", null], ["627", "CAPACETE DE PROTEÇÃO ULTRASAFE", "UN", "EPI", null], ["628", "CAPACETE DE SEGURANÇA TIPO CASQUETE", "UN", "EPI", null], ["629", "CARTÃO SOLIDES", "UN", "Outros", null], ["630", "CARTUCHO QUIMICO 3M 6003/07047", "PAR", "Acessórios", null], ["631", "CARTUCHO QUIMICO BLS 202 P3", "UN", "Acessórios", null], ["632", "COLETE FEFLETIVO VICSA TAM G", "UN", "Outros", null], ["633", "Filme Protetor 6885 para Respiradores 3M™ Série 6800", "UN", "EPI", null], ["634", "FILTRO QUIMICO P/MAS 3M 5N11", "UN", "Acessórios", null], ["635", "FILTRO QUIMICO P/MAS BLS 301 P2", "PAR", "Acessórios", null], ["636", "KIT CARNEIRA COMPLETO", "UN", "Acessórios", null], ["637", "KIT PARA PRIMEIRO SOCORROS", "UN", "Outros", null], ["638", "LENTES DE VIDRO TRANSPARENTE", "UN", "Acessórios", null], ["639", "LUVA MULTITATO SUPERSAFATY (G)", "PAR", "EPI", null], ["641", "LUVA VAQUETA CANO CURTO", "PAR", "EPI", null], ["642", "LUVA VAQUETA CANO LONGO", "PAR", "EPI", null], ["643", "OCULOS DE PROTEÇÃO INCOLOR COM LATERAL", "UN", "EPI", null], ["644", "OCULOS DE SEGURANÇA FUMÊ KALIPSO", "UN", "EPI", null], ["645", "OCULOS INCOLOR KALIPSO", "UN", "EPI", null], ["646", "PANTUFAS DE PROTEÇÃO PARA OS PÉS", "UN", "Acessórios", null], ["647", "PERNEIRA DE COURO", "UN", "EPI", null], ["648", "PROTETOR AUDITIVO TIPO CONCHA ULTRASAFE", "UN", "EPI", null], ["649", "PROTETOR AURICULAR TIPO PLUG", "UN", "EPI", null], ["650", "PROTETOR SOLAR NUTRIEX  120 ml", "UN", "Outros", null], ["651", "PROTETOR SOLAR NUTRIEX 1L", "UN", "Outros", null], ["652", "RESPIRADOR FACIAL COMPLETO BLS HIGIENIZADO", "UN", "EPI", null], ["653", "RESPIRADOR FACIAL INTEIRA SERIE 6800 3M (HIGIENIZADA)", "UN", "EPI", null], ["654", "RESPIRADOR FACIAL INTEIRA SERIE 6800 3M (LACRADO)", "UN", "EPI", null], ["655", "RESPIRADOR PFF2", "UN", "EPI", null], ["656", "RETENTOR P/ MASCARA 3M", "UN", "Outros", null], ["657", "TIRANTE PARA RESPIRADOR FACIAL COMPLETO 3M", "UN", "Acessórios", null], ["658", "TOUCA BALACLAVA NINJA AZUL", "UN", "EPI", null], ["659", "TYVEK 100% DUPONT BRANCO TAM XG", "UN", "EPI", null], ["660", "TYVEK 100% STELFLEX BRANCO TAM XG", "UN", "EPI", null], ["661", "TYVEK 100% VITORIA MARTINS BRANCO TAM G", "UN", "EPI", null], ["662", "TYVEK 60%   VITORIA MARTINS AZUL TAM XG", "UN", "EPI", null], ["663", "TYVEK 60% DUPONT TAM XG/XXG", "UN", "EPI", null], ["664", "CARTUCHO QUIMICO P/ MASCARA HONEYWELL (PAR)", "PAR", "EPI", null], ["665", "FILTRO QUIMICO P/MAS HONEYWELL  (PAR)", "PAR", "EPI", null], ["666", "RETENTOR P/ MASCARA HONEYWELL", "PAR", "EPI", null], ["667", "RESPIRADOR FACIAL INTEIRA HONEYWELL  (HIGIENIZADA)", "UN", "EPI", null], ["668", "CAMISA PRODUÇÃO AZUL RF (GG)", "UN", "Fardamento", null], ["669", "CALÇA PRODUÇÃO AZUL RF (GG)", "UN", "Fardamento", null], ["670", "CALÇA PRODUÇÃO AZUL RF (M)", "UN", "Fardamento", null], ["672", "CAMISA PRODUÇÃO AZUL (XXG)", "UN", "Fardamento", null], ["673", "CALÇA AZUL PRODUÇÃO (XXG)", "UN", "Fardamento", null], ["674", "JOELHEIRA", "UN", "EPI", null], ["678", "ROUPA TÉRMICA (CONJUNTO)", "UN", "EPI", null], ["681", "CAMISA PRODUÇÃO AZUL RF (M)", "UN", "Fardamento", null], ["690", "LUVA ANTICORTE  5D PU3 CA 48856", "UN", "EPI", null], ["694", "CASACO FRIO (G)", "UN", "Fardamento", null], ["711", "LUVAS CIRURGICAS 100 UND", "CX", "EPI", null], ["713", "LUVA DE SEGURANÇA IMPACT PLUS CA 45752", "UN", "EPI", null], ["717", "COPA NASAL 3M", "UN", "EPI", null], ["718", "TELA  VIVEIRO", "UN", "EPI", null], ["725", "CARTUCHO 3M - 60926", "UN", "EPI", null], ["801", "CALÇA PRODUÇÃO AZUL RF (XG)", "UN", "Fardamento", null], ["811", "CAMISA PRODUÇÃO AZUL RF (XG)", "UN", "Fardamento", null], ["902", "CAMISA BABY LOOK (PP)", "UN", "Fardamento", null], ["903", "CAMISA BABY LOOK (P)", "UN", "Fardamento", null], ["904", "CAMISA BABY LOOK (M)", "UN", "Fardamento", null], ["905", "CAMISA POLO ADM (XG)", "UN", "Fardamento", null]];
+    var EPI_CATALOG = [["200", "DUCHA OFTALMOLOGICA (LAVA OLHOS)", "UN", "EPI", null], ["201", "COMPRESSA DE GASES", "UN", "EPI", null], ["600", "BOTA DE SEGURANÇA (35)", "UN", "EPI", null], ["601", "BOTA DE SEGURANÇA (38)", "UN", "EPI", null], ["602", "BOTA DE SEGURANÇA (39)", "UN", "EPI", null], ["603", "BOTA DE SEGURANÇA (40)", "UN", "EPI", null], ["604", "BOTA DE SEGURANÇA (41)", "UN", "EPI", null], ["605", "BOTA DE SEGURANÇA (42)", "UN", "EPI", null], ["606", "BOTA DE SEGURANÇA (43)", "UN", "EPI", null], ["607", "BOTA DE SEGURANÇA (37)", "UN", "EPI", null], ["608", "BOTA DE SEGURANÇA (44)", "UN", "EPI", null], ["609", "BOTA DE SEGURANÇA (45)", "UN", "EPI", null], ["610", "BOTA DE SEGURANÇA (46)", "UN", "EPI", null], ["611", "CALÇA AZUL PRODUÇÃO (G)", "UN", "Fardamento", null], ["612", "CALÇA AZUL PRODUÇÃO (GG)", "UN", "Fardamento", null], ["613", "CALÇA AZUL PRODUÇÃO (M)", "UN", "Fardamento", null], ["614", "CALÇA AZUL PRODUÇÃO (XG)", "UN", "Fardamento", null], ["615", "CALÇA PRODUÇÃO AZUL RF (G)", "UN", "Fardamento", null], ["616", "CAMISA POLO ADM (G)", "UN", "Fardamento", null], ["617", "CAMISA POLO ADM (GG)", "UN", "Fardamento", null], ["618", "CAMISA POLO ADM (M)", "UN", "Fardamento", null], ["619", "CAMISA POLO ADM (P)", "UN", "Fardamento", null], ["620", "CAMISA POLO ADM (XXG)", "UN", "Fardamento", null], ["621", "CAMISA PRODUÇÃO AZUL (G)", "UN", "Fardamento", null], ["622", "CAMISA PRODUÇÃO AZUL (GG)", "UN", "Fardamento", null], ["623", "CAMISA PRODUÇÃO AZUL (M)", "UN", "Fardamento", null], ["624", "CAMISA PRODUÇÃO AZUL (XG)", "UN", "Fardamento", null], ["625", "CAMISA PRODUÇÃO AZUL RF (G)", "UN", "Fardamento", null], ["626", "CAMISA POLO ADM (PP)", "UN", "Fardamento", null], ["627", "CAPACETE DE PROTEÇÃO ULTRASAFE", "UN", "EPI", null], ["628", "CAPACETE DE SEGURANÇA TIPO CASQUETE", "UN", "EPI", null], ["629", "CARTÃO SOLIDES", "UN", "Outros", null], ["630", "CARTUCHO QUIMICO 3M 6003/07047", "PAR", "Acessórios", null], ["631", "CARTUCHO QUIMICO BLS 202 P3", "UN", "Acessórios", null], ["632", "COLETE FEFLETIVO VICSA TAM G", "UN", "Outros", null], ["633", "Filme Protetor 6885 para Respiradores 3M™ Série 6800", "UN", "EPI", null], ["634", "FILTRO QUIMICO P/MAS 3M 5N11", "UN", "Acessórios", null], ["635", "FILTRO QUIMICO P/MAS BLS 301 P2", "PAR", "Acessórios", null], ["636", "KIT CARNEIRA COMPLETO", "UN", "Acessórios", null], ["637", "KIT PARA PRIMEIRO SOCORROS", "UN", "Outros", null], ["638", "LENTES DE VIDRO TRANSPARENTE", "UN", "Acessórios", null], ["639", "LUVA MULTITATO SUPERSAFATY (G)", "PAR", "EPI", null], ["641", "LUVA VAQUETA CANO CURTO", "PAR", "EPI", null], ["642", "LUVA VAQUETA CANO LONGO", "PAR", "EPI", null], ["643", "OCULOS DE PROTEÇÃO INCOLOR COM LATERAL", "UN", "EPI", null], ["644", "OCULOS DE SEGURANÇA FUMÊ KALIPSO", "UN", "EPI", null], ["645", "OCULOS INCOLOR KALIPSO", "UN", "EPI", null], ["646", "PANTUFAS DE PROTEÇÃO PARA OS PÉS", "UN", "Acessórios", null], ["647", "PERNEIRA DE COURO", "UN", "EPI", null], ["648", "PROTETOR AUDITIVO TIPO CONCHA ULTRASAFE", "UN", "EPI", null], ["649", "PROTETOR AURICULAR TIPO PLUG", "UN", "EPI", null], ["650", "PROTETOR SOLAR NUTRIEX  120 ml", "UN", "Outros", null], ["651", "PROTETOR SOLAR NUTRIEX 1L", "UN", "Outros", null], ["652", "RESPIRADOR FACIAL COMPLETO BLS HIGIENIZADO", "UN", "EPI", null], ["653", "RESPIRADOR FACIAL INTEIRA SERIE 6800 3M (HIGIENIZADA)", "UN", "EPI", null], ["654", "RESPIRADOR FACIAL INTEIRA SERIE 6800 3M (LACRADO)", "UN", "EPI", null], ["655", "RESPIRADOR PFF2", "UN", "EPI", null], ["656", "RETENTOR P/ MASCARA 3M", "UN", "Outros", null], ["657", "TIRANTE PARA RESPIRADOR FACIAL COMPLETO 3M", "UN", "Acessórios", null], ["658", "TOUCA BALACLAVA NINJA AZUL", "UN", "EPI", null], ["659", "TYVEK 100% DUPONT BRANCO TAM XG", "UN", "EPI", null], ["660", "TYVEK 100% STELFLEX BRANCO TAM XG", "UN", "EPI", null], ["661", "TYVEK 100% VITORIA MARTINS BRANCO TAM G", "UN", "EPI", null], ["662", "TYVEK 60%   VITORIA MARTINS AZUL TAM XG", "UN", "EPI", null], ["663", "TYVEK 60% DUPONT TAM XG/XXG", "UN", "EPI", null], ["664", "CARTUCHO QUIMICO P/ MASCARA HONEYWELL (PAR)", "PAR", "EPI", null], ["665", "FILTRO QUIMICO P/MAS HONEYWELL  (PAR)", "PAR", "EPI", null], ["666", "RETENTOR P/ MASCARA HONEYWELL", "PAR", "EPI", null], ["667", "RESPIRADOR FACIAL INTEIRA HONEYWELL  (HIGIENIZADA)", "UN", "EPI", null], ["668", "CAMISA PRODUÇÃO AZUL RF (GG)", "UN", "Fardamento", null], ["669", "CALÇA PRODUÇÃO AZUL RF (GG)", "UN", "Fardamento", null], ["670", "CALÇA PRODUÇÃO AZUL RF (M)", "UN", "Fardamento", null], ["672", "CAMISA PRODUÇÃO AZUL (XXG)", "UN", "Fardamento", null], ["673", "CALÇA AZUL PRODUÇÃO (XXG)", "UN", "Fardamento", null], ["674", "JOELHEIRA", "UN", "EPI", null], ["678", "ROUPA TÉRMICA (CONJUNTO)", "UN", "EPI", null], ["681", "CAMISA PRODUÇÃO AZUL RF (M)", "UN", "Fardamento", null], ["690", "LUVA ANTICORTE  5D PU3 CA 48856", "UN", "EPI", null], ["694", "CASACO FRIO (G)", "UN", "Fardamento", null], ["711", "LUVAS CIRURGICAS 100 UND", "CX", "EPI", null], ["713", "LUVA DE SEGURANÇA IMPACT PLUS CA 45752", "UN", "EPI", null], ["717", "COPA NASAL 3M", "UN", "EPI", null], ["718", "TELA  VIVEIRO", "UN", "EPI", null], ["725", "CARTUCHO 3M - 60926", "UN", "EPI", null], ["801", "CALÇA PRODUÇÃO AZUL RF (XG)", "UN", "Fardamento", null], ["811", "CAMISA PRODUÇÃO AZUL RF (XG)", "UN", "Fardamento", null], ["902", "CAMISA BABY LOOK (PP)", "UN", "Fardamento", null], ["903", "CAMISA BABY LOOK (P)", "UN", "Fardamento", null], ["904", "CAMISA BABY LOOK (M)", "UN", "Fardamento", null], ["905", "CAMISA POLO ADM (XG)", "UN", "Fardamento", null], ["671", "CAMISA PRODUÇÃO AZUL RF (M)", "UN", "Fardamento", null]];
     var EPI_CATEGORIES = ["EPI", "Fardamento", "Acessórios", "Outros"];
 
-    /* Kits de EPI por cliente (botões "Cliente" da aba EPIs). Cada item é achado pelo ID do catálogo acima,
-       então reordenar o catálogo não quebra o kit. Com "qtd", a quantidade já vem preenchida ao escolher o
-       cliente (EPI obrigatório); sem "qtd", o item só fica disponível no kit e quem pede informa a quantidade.
-       O cliente escolhido é gravado em card.tipoProjeto: 'GE', 'NORDEX', 'SIEMENS' ou 'OUTROS'. */
+    /* Kits de EPI por cliente e função (botões "Cliente" e "Função" da aba EPIs).
+       v1.21.0: kits padrão de mobilização do formulário FM-14-CO (6 PDFs "Requisição-<CLIENTE> <FUNÇÃO>",
+       elaborados por Jeisimar Reis Costa, aprovados por Thayná de Sousa Lira). Siemens e Nordex usam o mesmo kit.
+       Cada item é achado pelo ID do catálogo acima (reordenar o catálogo não quebra o kit). Com "qtd", a quantidade
+       vem preenchida; sem "qtd", o item só fica marcado no kit e quem pede informa a quantidade.
+       Item sem ID no almoxarifado: { desc, um, cat, qtd } vira linha de "Itens que não estão na lista".
+       Calça, camisa e bota NÃO estão aqui: dependem do tamanho de cada pessoa e vêm do técnico escolhido
+       (MINI MASTER), em aplicarKitTec: 2 calças + 2 camisas + 1 bota, e mais 1 calça RF + 1 camisa RF na Siemens/Nordex.
+       O cliente vai em card.tipoProjeto ('GE', 'NORDEX', 'SIEMENS' ou 'OUTROS') e a função em card.funcaoEpi. */
     var EPI_KIT_PADRAO = [
       { id: '641' },   // LUVA VAQUETA CANO CURTO
       { id: '667' },   // RESPIRADOR FACIAL INTEIRA HONEYWELL (HIGIENIZADA)
@@ -2545,16 +2558,83 @@
       { id: '664' },   // CARTUCHO QUIMICO P/ MASCARA HONEYWELL (PAR)
       { id: '666' }    // RETENTOR P/ MASCARA HONEYWELL
     ];
+    var EPI_FUNCOES = [
+      { chave: 'LIDER', nome: 'Líder' },
+      { chave: 'N1N2', nome: 'N1 e N2' },
+      { chave: 'N3', nome: 'N3' }
+    ];
+    // Base de todas as funções: protetor auricular, os 2 óculos, capacete, luva multitato, joelheira e balaclava.
+    function kitBase(){
+      return [
+        { id: '649', qtd: 2 },   // PROTETOR AURICULAR TIPO PLUG
+        { id: '645', qtd: 1 },   // OCULOS INCOLOR
+        { id: '644', qtd: 1 },   // OCULOS DE SEGURANÇA FUMÊ
+        { id: '627', qtd: 1 },   // CAPACETE ULTRASAFE
+        { id: '639', qtd: 2 },   // LUVA MULTITATO SUPERSAFATY (G)
+        { id: '674', qtd: 1 },   // JOELHEIRA
+        { id: '658', qtd: 1 }    // TOUCA BALACLAVA NINJA AZUL
+      ];
+    }
+    var KIT_LIDER_EXTRA = [      // só o Líder (GE e Siemens/Nordex)
+      { id: '660', qtd: 66 },  // TYVEK 100% STELFLEX BRANCO TAM XG
+      { id: '651', qtd: 1 },   // PROTETOR SOLAR NUTRIEX 1L
+      { id: '711', qtd: 2 },   // LUVAS CIRURGICAS 100 UND (caixa)
+      { desc: 'PASTA DE DOCUMENTOS', um: 'UN', cat: 'Outros', qtd: 1 }   // sem ID no almoxarifado
+    ];
+    // IDs exatamente como no FM-14-CO (são os nossos e têm a interpretação deles; não "corrigir" pelo catálogo).
+    var PELICULA = { desc: 'PELÍCULA P/VISEIRA DA MÁSCARA', um: 'UN', cat: 'Outros', qtd: 2 };       // sem ID (classificação "-")
+    var PELICULA_EPI = { desc: 'PELÍCULA P/VISEIRA DA MÁSCARA', um: 'UN', cat: 'EPI', qtd: 2 };      // Siemens/Nordex Líder: "EPI"
+    var KIT_RESP_GE = [          // respirador GE: 6800 3M + cartucho 3M 60926 (ID 630) + película
+      { id: '653', qtd: 1 },   // RESPIRADOR FACIAL INTEIRA SERIE 6800 3M (HIGIENIZADA)
+      { id: '630', qtd: 2 },   // CARTUCHO 3M - 60926
+      PELICULA
+    ];
+    var KIT_RESP_SN = [          // respirador Siemens/Nordex: 6800 3M + filtro 5N11 + retentor (cartucho e película em cada função)
+      { id: '653', qtd: 1 },   // RESPIRADOR FACIAL INTEIRA SERIE 6800 3M (HIGIENIZADA)
+      { id: '634', qtd: 2 },   // FILTRO QUIMICO P/MAS 3M 5N11
+      { id: '656', qtd: 1 }    // RETENTOR P/ MASCARA 3M
+    ];
+    var PERNEIRA = { desc: 'PERNEIRA DE PROTEÇÃO CONTRA ANIMAIS PEÇONHENTOS', um: 'PAR', cat: 'EPI', qtd: 1 };   // sem ID
+    var KIT_GE = {
+      LIDER: kitBase().concat([{ id: '713', qtd: 1 }], KIT_RESP_GE, KIT_LIDER_EXTRA),   // 713 = LUVA IMPACT PLUS
+      N1N2:  kitBase().concat([{ id: '713', qtd: 1 }], KIT_RESP_GE),
+      N3:    kitBase().concat([{ id: '713', qtd: 1 }])
+    };
+    // Tabela de tamanhos → ID do FM-14-CO (usada no kit do técnico, aplicarKitTec). XGG/XXG usa os mesmos IDs do M.
+    var ID_TAMANHO_FM14 = {
+      calca:    { M: '613', G: '611', GG: '612', XXG: '613' },
+      camisa:   { M: '623', G: '621', GG: '622', XXG: '623' },
+      calcaRF:  { M: '670', G: '615' },
+      camisaRF: { M: '671', G: '625' },
+      bota:     { '41': '604', '42': '605', '45': '601' }   // Siemens/Nordex Líder: 41 = 605
+    };
+    var KIT_SIEMENS_NORDEX = {   // 641 = LUVA VAQUETA CANO CURTO; 630 = CARTUCHO 3M 6003 (par)
+      LIDER: kitBase().concat([{ id: '641', qtd: 1 }], KIT_RESP_SN, [{ id: '630', qtd: 1 }, PELICULA_EPI], KIT_LIDER_EXTRA, [PERNEIRA]),
+      N1N2:  kitBase().concat([{ id: '641', qtd: 1 }], KIT_RESP_SN, [{ id: '630', qtd: 2 }, PELICULA], [PERNEIRA]),
+      N3:    kitBase().concat([{ id: '641', qtd: 1 }], [PERNEIRA])
+    };
     var EPI_CLIENTES = [
-      { chave: 'GE', nome: 'GE', obrigatorio: true, itens: [
-        { id: '725', qtd: 1 },   // CARTUCHO 3M - 60926
-        { id: '652', qtd: 1 },   // RESPIRADOR FACIAL COMPLETO BLS HIGIENIZADO
-        { id: '713', qtd: 1 }    // LUVA DE SEGURANÇA IMPACT PLUS CA 45752
-      ] },
-      { chave: 'NORDEX', nome: 'Nordex', itens: EPI_KIT_PADRAO },
-      { chave: 'SIEMENS', nome: 'Siemens', itens: EPI_KIT_PADRAO },
+      { chave: 'GE', nome: 'GE', funcoes: KIT_GE },
+      { chave: 'NORDEX', nome: 'Nordex', funcoes: KIT_SIEMENS_NORDEX, rf: true },
+      { chave: 'SIEMENS', nome: 'Siemens', funcoes: KIT_SIEMENS_NORDEX, rf: true },
       { chave: 'OUTROS', nome: 'Outros', itens: EPI_KIT_PADRAO }
     ];
+    var funcaoEpi = '';             // função escolhida ('LIDER', 'N1N2', 'N3' ou '')
+    var clienteKitExtras = [];      // linhas de "fora da lista" criadas pelo kit (somem se ninguém mexer)
+    function defFuncao(chave){
+      for(var i = 0; i < EPI_FUNCOES.length; i++){ if(EPI_FUNCOES[i].chave === chave) return EPI_FUNCOES[i]; }
+      return null;
+    }
+    // Itens do kit em uso: cliente com funções precisa da função escolhida.
+    function itensKit(def){
+      if(!def) return [];
+      if(def.funcoes) return (funcaoEpi && def.funcoes[funcaoEpi]) || [];
+      return def.itens || [];
+    }
+    function nomeKit(def){
+      var f = def && def.funcoes ? defFuncao(funcaoEpi) : null;
+      return def ? def.nome + (f ? ' · ' + f.nome : '') : '';
+    }
     var clienteEpi = '';            // chave do cliente escolhido ('' = nenhum)
     var clienteKitAplicado = [];    // [[idx, qtd], ...] preenchidos pelo kit e ainda não mexidos
     function defCliente(chave){
@@ -2576,6 +2656,15 @@
         b.addEventListener('click', function(){ escolherClienteEpi(c.chave); });
         box.appendChild(b);
       });
+      var boxF = document.getElementById('funcaoBtns');
+      boxF.innerHTML = '';
+      EPI_FUNCOES.forEach(function(f){
+        var b = document.createElement('button');
+        b.type = 'button'; b.className = 'client-btn'; b.textContent = f.nome;
+        b.setAttribute('data-funcao', f.chave); b.setAttribute('aria-pressed', 'false');
+        b.addEventListener('click', function(){ escolherFuncaoEpi(f.chave); });
+        boxF.appendChild(b);
+      });
     }
     // Marca o botão do cliente, as linhas do kit (data-kit) e, no kit obrigatório, a etiqueta "obrigatório".
     function aplicarMarcasCliente(){
@@ -2583,12 +2672,17 @@
       document.querySelectorAll('#clientBtns .client-btn').forEach(function(b){
         b.setAttribute('aria-pressed', String(!!def && b.getAttribute('data-cliente') === def.chave));
       });
+      document.getElementById('funcaoRow').hidden = !(def && def.funcoes);
+      document.querySelectorAll('#funcaoBtns .client-btn').forEach(function(b){
+        b.setAttribute('aria-pressed', String(!!def && !!def.funcoes && b.getAttribute('data-funcao') === funcaoEpi));
+      });
       document.querySelectorAll('#catalogListContainer .catalog-row').forEach(function(r){
         r.classList.remove('kit-row'); r.removeAttribute('data-kit');
         var t = r.querySelector('.kit-tag'); if(t) t.parentNode.removeChild(t);
       });
       if(!def) return;
-      def.itens.forEach(function(it){
+      itensKit(def).forEach(function(it){
+        if(!it.id) return;
         var idx = idxEpiPorId(it.id), r = idx > -1 ? rowEpi(idx) : null;
         if(!r) return;
         r.classList.add('kit-row'); r.setAttribute('data-kit', '1');
@@ -2601,8 +2695,22 @@
     function mostrarHintCliente(def, feitos, faltas){
       var el = document.getElementById('clientHint');
       if(!def){ el.hidden = true; return; }
+      if(def.funcoes && !funcaoEpi){
+        el.textContent = 'Kit ' + def.nome + ': escolha a função (Líder, N1 e N2 ou N3) para preencher os EPIs do kit padrão.';
+        el.classList.remove('client-hint-falta');
+        el.hidden = false;
+        return;
+      }
+      // Kit por função: resumo curto (a lista aparece no filtro "Kit ... + selecionados").
+      var fora = feitos.filter(function(f){ return / \(fora da lista\)$/.test(f); }).map(function(f){
+        return f.replace(/^\d+ × /, '').replace(/ \(fora da lista\)$/, '').toLowerCase();
+      });
       var txt = feitos.length
-        ? 'Kit ' + def.nome + (def.obrigatorio ? ' (EPIs obrigatórios)' : '') + ' preenchido: ' + feitos.join('; ') + '.'
+        ? 'Kit ' + nomeKit(def) + ' preenchido' +
+          (def.funcoes ? ': ' + feitos.length + ' itens de EPI.' +
+            (fora.length ? ' Sem ID no almoxarifado, foram para "Itens que não estão na lista": ' + fora.join(' e ') + '.' : '') +
+            ' Calça, camisa e bota saem do tamanho do técnico escolhido acima.'
+          : ': ' + feitos.join('; ') + '.')
         : 'Kit ' + def.nome + ': itens disponíveis para este cliente.';
       txt += ' Clique em "Mostrar lista completa" para conferir, informar quantidades ou acrescentar outro item.';
       if(faltas.length) txt += ' Não está na lista de EPIs: ' + faltas.join(', ') + '.';
@@ -2612,25 +2720,48 @@
     }
     function escolherClienteEpi(chave){
       if(catalogTipo !== 'epi' || readOnly || saveInFlight) return;
-      var novo = (chave === clienteEpi) ? '' : chave;      // clicar de novo no cliente escolhido desmarca
-      clienteKitAplicado.forEach(function(p){              // tira as quantidades do kit anterior que ninguém mexeu
+      clienteEpi = (chave === clienteEpi) ? '' : chave;    // clicar de novo no cliente escolhido desmarca
+      aplicarKitEpi();
+    }
+    function escolherFuncaoEpi(chave){
+      if(catalogTipo !== 'epi' || readOnly || saveInFlight) return;
+      funcaoEpi = (chave === funcaoEpi) ? '' : chave;      // clicar de novo na função escolhida desmarca
+      aplicarKitEpi();
+    }
+    // Tira o kit anterior (só o que ninguém mexeu) e preenche o kit de cliente + função.
+    function aplicarKitEpi(){
+      clienteKitAplicado.forEach(function(p){
         var r = rowEpi(p[0]); if(!r) return;
         var inp = r.querySelector('.catalog-qty');
         if(parseFloat(inp.value) === p[1]){ inp.value = ''; r.classList.remove('has-qty'); }
       });
       clienteKitAplicado = [];
-      clienteEpi = novo;
-      var def = defCliente(novo), feitos = [], faltas = [];
-      if(def){
-        def.itens.forEach(function(it){
-          var idx = idxEpiPorId(it.id), r = idx > -1 ? rowEpi(idx) : null;
-          if(!r){ faltas.push('ID ' + it.id); return; }
-          if(!it.qtd) return;
-          var inp = r.querySelector('.catalog-qty');
-          if((parseFloat(inp.value) || 0) < it.qtd){ inp.value = it.qtd; r.classList.add('has-qty'); clienteKitAplicado.push([idx, it.qtd]); }
-          feitos.push(it.qtd + ' × ' + EPI_CATALOG[idx][1]);
-        });
-      }
+      clienteKitExtras.forEach(function(p){
+        var q = p[0].querySelector('.cx-qty'), d = p[0].querySelector('.cx-desc');
+        if(p[0].parentNode && parseFloat(q.value) === p[1] && d.value === p[2]) p[0].parentNode.removeChild(p[0]);
+      });
+      clienteKitExtras = [];
+      updateCatalogExtraEmpty();
+      var def = defCliente(clienteEpi), feitos = [], faltas = [];
+      itensKit(def).forEach(function(it){
+        if(!it.id){                                        // item sem ID: vai para "Itens que não estão na lista"
+          var ja = false;
+          document.querySelectorAll('#catalogExtraList .cx-desc').forEach(function(d){ if(tecNorm(d.value) === tecNorm(it.desc)) ja = true; });
+          if(!ja){
+            addCatalogExtraRow({ descricao: it.desc, um: it.um, categoria: it.cat, quantidade: it.qtd });
+            var linhas = document.querySelectorAll('#catalogExtraList .catalog-extra-row');
+            clienteKitExtras.push([linhas[linhas.length - 1], it.qtd, it.desc]);
+          }
+          feitos.push(it.qtd + ' × ' + it.desc + ' (fora da lista)');
+          return;
+        }
+        var idx = idxEpiPorId(it.id), r = idx > -1 ? rowEpi(idx) : null;
+        if(!r){ faltas.push('ID ' + it.id); return; }
+        if(!it.qtd) return;
+        var inp = r.querySelector('.catalog-qty');
+        if((parseFloat(inp.value) || 0) < it.qtd){ inp.value = it.qtd; r.classList.add('has-qty'); clienteKitAplicado.push([idx, it.qtd]); }
+        feitos.push(it.qtd + ' × ' + EPI_CATALOG[idx][1]);
+      });
       catalogDirty = true;
       updateCatalogSelectedCount();
       initCatalogFilters();                                // recria os filtros (com ou sem o chip "Kit ...")
@@ -2641,6 +2772,7 @@
       aplicarMarcasCliente();
       applyCatalogSearchFilter();
       mostrarHintCliente(def, feitos, faltas);
+      if(tecSel && (tecSel.f || tecSel.b)) aplicarKitTec(tecSel);   // fardamento RF depende do cliente
     }
 
     /* Lista oculta por padrão (Materiais e EPIs): nenhuma linha aparece, mas o que tem quantidade continua na
@@ -2682,6 +2814,8 @@
       // cliente do card (só existe em solicitação de EPI já salva); o kit só é preenchido ao clicar no botão
       clienteEpi = (catalogTipo === 'epi' && card && card.tipoSolicitacao === 'epi' && defCliente(card.tipoProjeto)) ? card.tipoProjeto : '';
       clienteKitAplicado = [];
+      funcaoEpi = (clienteEpi && card && defFuncao(card.funcaoEpi)) ? card.funcaoEpi : '';
+      clienteKitExtras = [];
       document.getElementById('clientHint').hidden = true;
       initCatalogFilters();
       var container = document.getElementById('catalogListContainer');
@@ -2842,20 +2976,29 @@
       });
       kitAplicado = [];
       var f = tamFarda(c.f), b = String(c.b || '').replace(/\D/g, '');
+      var defC = defCliente(clienteEpi);
+      // Tabela de tamanhos → ID do FM-14-CO (IDs nossos: valem mesmo quando o catálogo descreve outro tamanho).
+      // Tamanho fora da tabela: acha pela descrição do catálogo, como antes.
+      var idBota = ID_TAMANHO_FM14.bota[b] || '';
+      if(b === '41' && defC && defC.rf && funcaoEpi === 'LIDER') idBota = '605';   // Siemens/Nordex Líder: bota 41 = 605
       var pedidos = [
-        ['Bota', b, b ? 'BOTA DE SEGURANÇA (' + b + ')' : '', 1],
-        ['Calça', f, f ? 'CALÇA AZUL PRODUÇÃO (' + f + ')' : '', 2],
-        ['Camisa', f, f ? 'CAMISA PRODUÇÃO AZUL (' + f + ')' : '', 2]
+        ['Bota', b, b ? 'BOTA DE SEGURANÇA (' + b + ')' : '', 1, idBota],
+        ['Calça', f, f ? 'CALÇA AZUL PRODUÇÃO (' + f + ')' : '', 2, ID_TAMANHO_FM14.calca[f]],
+        ['Camisa', f, f ? 'CAMISA PRODUÇÃO AZUL (' + f + ')' : '', 2, ID_TAMANHO_FM14.camisa[f]]
       ];
+      if(defC && defC.rf){   // Siemens/Nordex: mais 1 calça RF e 1 camisa RF (kit FM-14-CO)
+        pedidos.push(['Calça RF', f, f ? 'CALÇA PRODUÇÃO AZUL RF (' + f + ')' : '', 1, ID_TAMANHO_FM14.calcaRF[f]]);
+        pedidos.push(['Camisa RF', f, f ? 'CAMISA PRODUÇÃO AZUL RF (' + f + ')' : '', 1, ID_TAMANHO_FM14.camisaRF[f]]);
+      }
       var feitos = [], faltas = [];
       pedidos.forEach(function(p){
         if(!p[1]){ faltas.push(p[0] + ': sem tamanho na MINI MASTER'); return; }
-        var idx = idxEpi(p[2]), r = idx > -1 ? rowEpi(idx) : null;
+        var idx = p[4] ? idxEpiPorId(p[4]) : idxEpi(p[2]), r = idx > -1 ? rowEpi(idx) : null;
         if(!r){ faltas.push(p[0] + ' ' + p[1] + ': não tem na lista'); return; }
         var inp = r.querySelector('.catalog-qty');
         var atual = parseFloat(inp.value) || 0;
         if(atual < p[3]){ inp.value = p[3]; r.classList.add('has-qty'); kitAplicado.push([idx, p[3]]); }
-        feitos.push(p[3] + ' ' + p[0].toLowerCase() + (p[3] > 1 ? 's' : '') + ' ' + p[1]);
+        feitos.push(p[3] + ' ' + (p[3] > 1 ? p[0].toLowerCase().replace(/^(\S+)/, '$1s') : p[0].toLowerCase()).replace(' rf', ' RF') + ' ' + p[1]);
       });
       catalogDirty = true;
       updateCatalogSelectedCount();
@@ -3047,7 +3190,7 @@
         var chip = document.createElement('button');
         chip.type = 'button';
         chip.className = 'catalog-filter-chip' + (cat === 'all' ? ' active' : '');
-        chip.textContent = cat === '__kit__' ? 'Kit ' + defKit.nome + ' + selecionados' : (cat === 'all' ? 'Todos' : cat);
+        chip.textContent = cat === '__kit__' ? 'Kit ' + nomeKit(defKit) + ' + selecionados' : (cat === 'all' ? 'Todos' : cat);
         chip.setAttribute('data-cat', cat);
         chip.addEventListener('click', function(){
           catalogActiveCategory = cat;
@@ -3341,7 +3484,7 @@
     }
 
     function applyFormDisabledState(){
-      document.querySelectorAll('#cardForm input, #cardForm textarea, #cardForm select, #useCatalogStandardsBtn, #catalogAddExtraBtn, #catalogExtraList .cx-del, #clientBtns .client-btn').forEach(function(f){ f.disabled = readOnly || saveInFlight; });
+      document.querySelectorAll('#cardForm input, #cardForm textarea, #cardForm select, #useCatalogStandardsBtn, #catalogAddExtraBtn, #catalogExtraList .cx-del, #clientBtns .client-btn, #funcaoBtns .client-btn').forEach(function(f){ f.disabled = readOnly || saveInFlight; });
       document.getElementById('catalogPdfBtn').hidden = !activeCardId;
       document.querySelectorAll('.sol-tab').forEach(function(b){ b.disabled = readOnly || saveInFlight; });
       document.getElementById('catalogSearchInput').disabled = false;
@@ -3744,6 +3887,7 @@
         observacoes: document.getElementById('f_obs').value.trim(),
         itens: collectCatalogItens(),
         tipoProjeto: catalogTipo === 'epi' ? clienteEpi : document.getElementById('catalogProjectType').value,
+        funcaoEpi: (catalogTipo === 'epi' && defCliente(clienteEpi) && defCliente(clienteEpi).funcoes) ? funcaoEpi : '',
         tipoSolicitacao: catalogTipo
       };
       var tec = catalogTipo === 'epi' ? lerTecnico() : { matricula: '', nome: '' };
