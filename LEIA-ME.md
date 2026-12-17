@@ -661,13 +661,17 @@ dia.
 
 ### v1.22.0 (prévia local, NÃO publicada) — 17/12/2026
 - Mobilização ganha duas etapas, a pedido do usuário:
-  - **Almoxarifado** (depois da Documentação/EHS): o supervisor faz a solicitação à mão, com itens e quantidades
-    para a equipe, e o almoxarifado marca a separação. Substitui o antigo item "Kit EPI (REQ)" da Logística.
+  - **Almoxarifado** (depois da Documentação/EHS). A requisição é feita **só na Solicitação de Materiais** (para não
+    ter dois lugares de pedir): o supervisor faz a REQ lá escrevendo o código da mobilização (ex.: MOB-0002) no
+    projeto ou nas observações, e ela aparece sozinha no card; ou a Coordenação vincula uma REQ que já existe.
+    A Mobilização só lê a coluna da REQ no quadro de Materiais: separação OK quando a REQ sai da coluna Separação
+    (Envio, Em deslocamento ou Concluído). Substitui o antigo item "Kit EPI (REQ)" da Logística.
   - **Integração** (antes de Mobilizado): integração no cliente (Segurança, por pessoa; saiu da EHS) e a coleta do
-    material, feita no dia da integração (almoxarifado). A data da integração vem da Reunião Diária.
+    material no dia da integração = REQ em Concluído no quadro de Materiais. A data da integração vem da Reunião Diária.
 - Novo setor **Almoxarifado** no sino (antes caía junto da Logística). "Devolução do material" na Desmobilização passa ao almoxarifado.
 - A troca agora junta no card original só depois da Integração.
-- Apps Script: ação `mobAlmox` (1 linha nova no `doPost`); a aba MOB_CARDS ganha as colunas `data_integracao` e `almox`.
+- Apps Script: ações `mobVincularReq` e `mobReqs` (2 linhas novas no `doPost`); a aba MOB_CARDS ganha as colunas `data_integracao`
+  e `almox` (REQs vinculadas). A Mobilização só lê a aba MAT_CARDS; o Materiais.gs não muda.
 
 ### v1.19.0 — 14/12/2026
 - **Mobilização: o start vem da Reunião Diária.** A mobilização só nasce quando a Reunião Diária avança o projeto

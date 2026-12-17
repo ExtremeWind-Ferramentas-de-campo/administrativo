@@ -20,12 +20,16 @@
  *     do card original (ou passa da Integração), o substituto entra no original.
  *
  * prévia v1.22.0 (17/12/2026, só local; regras do usuário):
- *   - etapa ALMOXARIFADO depois da EHS: o supervisor faz a solicitação à mão
- *     (itens e quantidades) e o almoxarifado marca a separação;
- *   - etapa INTEGRAÇÃO antes de Mobilizado: integração no cliente (Segurança,
- *     por pessoa) e coleta do material, feita no dia da integração (almoxarifado).
- *   Solicitação, separação e coleta são do CARD (uma lista de material por equipe),
- *   não de cada pessoa. A troca agora junta no original depois da Integração.
+ *   - etapa ALMOXARIFADO depois da EHS e etapa INTEGRAÇÃO antes de Mobilizado.
+ *   - A REQUISIÇÃO É FEITA SÓ NA SOLICITAÇÃO DE MATERIAIS (aba MAT_CARDS), nunca aqui:
+ *     o supervisor faz a REQ lá (catálogo, kits, quantidades) escrevendo o código
+ *     da mobilização (ex.: MOB-0002) no projeto ou nas observações, ou a Coordenação
+ *     vincula a REQ aqui. A Mobilização só LÊ a coluna da REQ no quadro de Materiais:
+ *       Solicitação = REQ vinculada (não cancelada)
+ *       Separação   = REQ já passou da coluna Separação (Envio, Em deslocamento ou Concluído)
+ *       Coleta      = REQ em Concluído (no dia da integração)  — conferida na etapa Integração
+ *   - Integração no cliente (Segurança, por pessoa) saiu da EHS e foi para Integração.
+ *   - A troca agora junta no original depois da Integração.
  *
  * FLUXO (um card por mobilização, MOB-0001, número dado pelo servidor):
  *   [Reunião Diária: Bloco 2] → Pedido → Seleção → Convocação → Documentação/EHS →
@@ -85,7 +89,10 @@ const MOB_ETAPAS = [
   { id: 'MOBILIZADO', nome: 'Mobilizado',       itens: ['checkin', 'reuniao'] },
   { id: 'DESMOB',     nome: 'Desmobilização',   itens: ['retorno', 'devolucao', 'banco_horas'] }
 ];
-/* Itens do CARD (um por equipe, não por pessoa): ficam na coluna "almox" do MOB_CARDS. */
+/* Itens do CARD (um por equipe, não por pessoa): vêm das REQs da Solicitação de Materiais. */
+const MOB_MAT_ABA = 'MAT_CARDS';
+const MOB_MAT_SEPARADO = ['envio', 'deslocamento', 'concluido'];   // colunas do quadro de Materiais
+const MOB_MAT_COLETADO = ['concluido'];
 
 const MOB_ITENS = {
   perfil:        { nome: 'Perfil',                setor: 'COORDENACAO' },
@@ -99,9 +106,9 @@ const MOB_ITENS = {
   passagem:      { nome: 'Passagem',              setor: 'LOGISTICA' },
   hospedagem:    { nome: 'Hospedagem',            setor: 'LOGISTICA' },
   veiculo:       { nome: 'Veículo',               setor: 'FROTA' },
-  almox_solicitacao: { nome: 'Solicitação de material', setor: 'COORDENACAO', doCard: true },
-  almox_separacao:   { nome: 'Separação do material',   setor: 'ALMOXARIFADO', doCard: true },
-  almox_coleta:      { nome: 'Coleta do material',      setor: 'ALMOXARIFADO', doCard: true },
+  almox_solicitacao: { nome: 'REQ na Solicitação de Materiais', setor: 'COORDENACAO', doCard: true },
+  almox_separacao:   { nome: 'Separação da REQ',                setor: 'ALMOXARIFADO', doCard: true },
+  almox_coleta:      { nome: 'Coleta da REQ',                   setor: 'ALMOXARIFADO', doCard: true },
   checkin:       { nome: 'Check-in no parque',    setor: 'RH' },
   reuniao:       { nome: 'Na Reunião Diária',     setor: 'COORDENACAO' },
   retorno:       { nome: 'Retorno',               setor: 'LOGISTICA' },
@@ -556,53 +563,104 @@ function acaoMobVoltar_(p) {
   });
 }
 
-/** Almoxarifado do card (prévia v1.22.0).
- *  { id, passo:'solicitacao', itens:[{item,qtd}], obs }  supervisor/coordenação: pede à mão
- *  { id, passo:'separacao' | 'coleta', obs }              almoxarifado: marca feito
- *  { id, passo, desfazer:true }                           volta o passo (e os seguintes) */
-function acaoMobAlmox_(p) {
+/** { id, code, desvincular? } -> liga (ou solta) uma REQ da Solicitação de Materiais ao card.
+ *  A requisição em si é feita só lá; aqui só se diz qual REQ é desta mobilização. */
+function acaoMobVincularReq_(p) {
   const eu = mobQuem_(p.token);
   if (!eu) return { ok: false, motivo: 'SESSAO' };
-  const passo = String(p.passo || '');
-  const item = { solicitacao: 'almox_solicitacao', separacao: 'almox_separacao', coleta: 'almox_coleta' }[passo];
-  if (!item) return { ok: false, motivo: 'DADOS_INVALIDOS' };
-  if (!(passo === 'solicitacao' ? eu.coordena || eu.destrava : mobPodeMarcar_(eu, item))) return { ok: false, motivo: 'SEM_PERMISSAO' };
+  if (!eu.coordena) return { ok: false, motivo: 'SEM_PERMISSAO' };
+  const code = mobTexto_(p.code, 40).toUpperCase();
+  if (!code) return { ok: false, motivo: 'DADOS_INVALIDOS' };
   return mobComTrava_(function () {
     const d = mobLerTudo_();
     const card = d.cards.filter(function (c) { return c.id === Number(p.id); })[0];
     if (!card) return { ok: false, motivo: 'NAO_ENCONTRADA' };
+    if (!p.desvincular && !d.reqs.porCode[code]) return { ok: false, motivo: 'REQ_NAO_EXISTE' };
     const a = card.almox || {};
-    const ordem = ['solicitacao', 'separacao', 'coleta'];
-    const i = ordem.indexOf(passo);
-    // Cada passo só abre na etapa dele: solicitação/separação a partir do Almoxarifado, coleta na Integração.
-    const etapaMin = passo === 'coleta' ? 'INTEGRACAO' : 'ALMOX';
-    if (mobIndiceEtapa_(card.etapa) < mobIndiceEtapa_(etapaMin)) return { ok: false, motivo: 'ALMOX_CEDO' };
-    if (p.desfazer) {
-      ordem.slice(i).forEach(function (k) { delete a[k]; });
-    } else {
-      if (i > 0 && !a[ordem[i - 1]]) return { ok: false, motivo: 'ALMOX_ORDEM' };
-      if (passo === 'solicitacao') {
-        if (a.separacao) return { ok: false, motivo: 'ALMOX_SEPARADO' };    // já separado: desfaça antes
-        const itens = (p.itens || []).map(function (x) {
-          return { item: mobTexto_(x.item, 120), qtd: Math.max(0, Math.min(9999, Math.round(Number(x.qtd) || 0))) };
-        }).filter(function (x) { return x.item && x.qtd > 0; }).slice(0, 80);
-        if (!itens.length) return { ok: false, motivo: 'DADOS_INVALIDOS' };
-        a.solicitacao = { itens: itens, por: eu.rotulo, em: mobAgora_(), obs: mobTexto_(p.obs, 300) };
-      } else {
-        a[passo] = { por: eu.rotulo, em: mobAgora_(), obs: mobTexto_(p.obs, 300) };
-      }
-    }
-    const aba = mobAba_(ABA_MOB_CARDS, COLUNAS_MOB_CARDS);
-    mobGravarCampos_(aba, card.linha, COLUNAS_MOB_CARDS, { almox: JSON.stringify(a), atualizado_por: eu.rotulo, atualizado_em: new Date() });
-    mobLog_(card.id, eu, 'ALMOX', MOB_ITENS[item].nome + (p.desfazer ? ' desfeita' : ' = OK') +
-      (passo === 'solicitacao' && !p.desfazer ? ' (' + a.solicitacao.itens.length + ' itens)' : ''));
+    a.reqs = (a.reqs || []).filter(function (c) { return c !== code; });
+    a.soltas = (a.soltas || []).filter(function (c) { return c !== code; });
+    if (p.desvincular) a.soltas.push(code);            // soltar vale também para a ligação automática
+    else a.reqs.push(code);
+    mobGravarCampos_(mobAba_(ABA_MOB_CARDS, COLUNAS_MOB_CARDS), card.linha, COLUNAS_MOB_CARDS,
+      { almox: JSON.stringify(a), atualizado_por: eu.rotulo, atualizado_em: new Date() });
+    mobLog_(card.id, eu, 'REQ', code + (p.desvincular ? ' desvinculada' : ' vinculada'));
     return mobResponderCard_(card.id);
   });
 }
 
+/** { id } -> REQs que podem ser vinculadas (não canceladas, ainda sem mobilização). */
+function acaoMobReqs_(p) {
+  const eu = mobQuem_(p.token);
+  if (!eu) return { ok: false, motivo: 'SESSAO' };
+  const d = mobLerTudo_();
+  const usadas = {};
+  d.cards.forEach(function (c) { (c.almoxStatus.reqs || []).forEach(function (r) { usadas[r.code] = c.codigo; }); });
+  const lista = d.reqs.lista.filter(function (r) { return r.coluna !== 'cancelado'; }).map(function (r) {
+    return { code: r.code, projeto: r.projeto, coluna: r.coluna, colunaNome: r.colunaNome, itens: r.itens.length,
+             criada: r.criada, solicitante: r.solicitante, emMob: usadas[r.code] || '' };
+  });
+  return { ok: true, reqs: lista };
+}
+
+/** Lê as REQs da Solicitação de Materiais (só leitura). */
+function mobLerReqs_() {
+  const out = { lista: [], porCode: {} };
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const aba = ss.getSheetByName(MOB_MAT_ABA);
+  if (!aba || aba.getLastRow() < 2) return out;
+  let nomes = {};
+  try {
+    const meta = ss.getSheetByName('MAT_META');
+    if (meta) meta.getDataRange().getValues().forEach(function (l) {
+      if (String(l[0]) === 'columns') mobJson_(l[1], []).forEach(function (c) { nomes[c.id] = c.name; });
+    });
+  } catch (e) { nomes = {}; }
+  aba.getRange(2, 1, aba.getLastRow() - 1, 5).getValues().forEach(function (l) {
+    if (!l[0]) return;
+    const c = mobJson_(l[4], null);
+    if (!c || !c.code) return;
+    const r = {
+      code: String(c.code).toUpperCase(), coluna: String(c.columnId || l[2] || ''), projeto: String(c.projeto || ''),
+      solicitante: String(c.solicitante || ''), criada: String(c.createdAt || '').slice(0, 10),
+      texto: [c.title, c.projeto, c.observacoes].join(' '),
+      itens: (c.itens || []).map(function (it) { return { item: String(it.descricao || it.item || ''), qtd: Number(it.quantidade || it.qtd) || 0, um: String(it.um || '') }; })
+    };
+    r.colunaNome = nomes[r.coluna] || { nova: 'Nova Solicitação', separacao: 'Separação (Almoxarifado)', envio: 'Envio (Logística)',
+      deslocamento: 'Em deslocamento', concluido: 'Concluído', cancelado: 'Cancelado' }[r.coluna] || r.coluna;
+    out.lista.push(r);
+    out.porCode[r.code] = r;
+  });
+  out.lista.reverse();                                   // mais novas primeiro
+  return out;
+}
+
+/** REQs do card (vinculadas + as que citam o código da MOB) e em que passo estão. */
+function mobAlmoxStatus_(card, reqs) {
+  const a = card.almox || {};
+  const soltas = a.soltas || [];
+  const codes = (a.reqs || []).slice();
+  const re = new RegExp('\\b' + card.codigo.replace(/[-]/g, '\\-') + '(?![\\w-])', 'i');   // MOB-0001 não pega MOB-0001-T1
+  reqs.lista.forEach(function (r) {
+    if (re.test(r.texto) && codes.indexOf(r.code) < 0 && soltas.indexOf(r.code) < 0) codes.push(r.code);
+  });
+  const lista = codes.map(function (code) {
+    const r = reqs.porCode[code];
+    return r ? { code: code, coluna: r.coluna, colunaNome: r.colunaNome, projeto: r.projeto, itens: r.itens,
+                 automatica: (a.reqs || []).indexOf(code) < 0 }
+             : { code: code, coluna: 'sumiu', colunaNome: 'não está mais no quadro de Materiais', projeto: '', itens: [] };
+  }).filter(function (r) { return r.coluna !== 'cancelado'; });
+  const validas = lista.filter(function (r) { return r.coluna !== 'sumiu'; });
+  return {
+    reqs: lista,
+    solicitacao: validas.length > 0,
+    separacao: validas.length > 0 && validas.every(function (r) { return MOB_MAT_SEPARADO.indexOf(r.coluna) > -1; }),
+    coleta: validas.length > 0 && validas.every(function (r) { return MOB_MAT_COLETADO.indexOf(r.coluna) > -1; })
+  };
+}
+
 function mobAlmoxFeito_(card, item) {
   const k = { almox_solicitacao: 'solicitacao', almox_separacao: 'separacao', almox_coleta: 'coleta' }[item];
-  return !!(card.almox && card.almox[k]);
+  return !!(card.almoxStatus && card.almoxStatus[k]);
 }
 
 /** { id, motivo } -> cancela a mobilização. */
@@ -929,8 +987,10 @@ function mobLerTudo_() {
       });
     });
   }
+  const reqs = mobLerReqs_();
+  cards.forEach(function (c) { c.almoxStatus = mobAlmoxStatus_(c, reqs); });
   return {
-    cards: cards, todos: todos, encerradas: encerradas,
+    cards: cards, todos: todos, encerradas: encerradas, reqs: reqs,
     pessoasDe: function (id) { return porCard[id] || []; },
     trocasDe: function (id) { return cards.filter(function (c) { return c.origem === 'TROCA' && c.troca_de === id; }); }
   };

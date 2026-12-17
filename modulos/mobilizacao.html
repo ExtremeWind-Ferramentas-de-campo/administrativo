@@ -14,8 +14,9 @@
   v1.19.0: a mobilização só nasce quando a Reunião Diária avança o projeto para
   o Bloco 2 (Mobilização); e "Trocar" numa pessoa abre um card de troca, que
   aparece na coluna Troca, anda pelo fluxo e junta no card original.
-  prévia v1.22.0 (17/12/2026, só local): etapas Almoxarifado (solicitação do
-  supervisor + separação) e Integração (integração no cliente + coleta).
+  prévia v1.22.0 (17/12/2026, só local): etapas Almoxarifado e Integração. A
+  requisição é feita só na Solicitação de Materiais; aqui a REQ é vinculada e a
+  separação/coleta vêm da coluna dela no quadro de Materiais.
   Servidor: apps-script/MobilizacaoEquipes.gs (+ Notificacoes.gs para o sino).
   Pessoas: cópia diária da VAGAS MESTRE (aba MOB_BASE), só leitura.
 -->
@@ -45,8 +46,6 @@
 .passo.feito b{color:var(--ok)}
 .passo.agora{border-color:var(--azul);box-shadow:inset 0 0 0 1px var(--azul)}
 .passo span{color:var(--muted);font-size:.76rem}
-.mat-linha{display:grid;grid-template-columns:1fr 100px 44px;gap:8px;margin-bottom:8px}
-.mat-linha input{min-height:44px;border:1px solid var(--linha);border-radius:10px;padding:0 10px;background:var(--card-2);color:var(--ink);font-size:16px;font-family:inherit}
 @media(max-width:600px){.passos{grid-template-columns:1fr}}
 .col{background:var(--card-2);border:1px solid var(--linha);border-radius:var(--raio);padding:9px;min-height:360px}
 .col-t{display:flex;align-items:center;gap:7px;font-weight:700;font-size:.86rem;padding:3px 4px 2px}
@@ -188,13 +187,10 @@ th .todos{margin-top:4px}
 
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var CORES = ['#6b7c8f', '#2b7fd0', '#7a5af0', '#c26a12', '#8a5a2b', '#0f8a8a', '#b4478a', '#15803d', '#4f6273'];
-  /* Sugestões para a solicitação (o supervisor pode escrever qualquer item). */
-  var MATERIAIS = ['Capacete com jugular', 'Cinto paraquedista', 'Talabarte Y', 'Trava-quedas', 'Luva de vaqueta', 'Luva nitrílica',
-    'Óculos de proteção', 'Protetor auricular', 'Botina de segurança', 'Uniforme (calça + camisa)', 'Máscara PFF2', 'Rádio comunicador',
-    'Kit de primeiros socorros', 'Lanterna de cabeça', 'Mochila de ferramentas'];
+
   var QUEM = { TROCA: 'Coordenação escolhe o substituto', PEDIDO: 'Coordenação', SELECAO: 'Coordenação, Segurança e RH', CONVOCACAO: 'RH',
-    EHS: 'RH e Segurança', ALMOX: 'Supervisor pede, Almoxarifado separa', LOGISTICA: 'Logística e Frota',
-    INTEGRACAO: 'Segurança e Almoxarifado (coleta)', MOBILIZADO: 'RH e Coordenação', DESMOB: 'Logística e RH' };
+    EHS: 'RH e Segurança', ALMOX: 'REQ na Solicitação de Materiais', LOGISTICA: 'Logística e Frota',
+    INTEGRACAO: 'Segurança e coleta da REQ', MOBILIZADO: 'RH e Coordenação', DESMOB: 'Logística e RH' };
 
   Object.assign(MENSAGENS_MODULO, {
     NAO_ENCONTRADA: 'Esta mobilização mudou ou foi encerrada por outra pessoa. O quadro foi atualizado.',
@@ -209,9 +205,7 @@ th .todos{margin-top:4px}
     TROCA_NAO_CABE: 'Não dá para abrir troca aqui: num card de troca, tire a pessoa e escolha outra; antes da Seleção ou na Desmobilização não há troca.',
     TROCA_ABERTA: 'Há uma troca andando para esta mobilização. Termine ou cancele a troca antes de encerrar.',
     REUNIAO: 'Não consegui ler a Reunião Diária agora. Tente de novo em instantes.',
-    ALMOX_CEDO: 'Esse passo do almoxarifado ainda não chegou: solicitação e separação na etapa Almoxarifado, coleta na Integração.',
-    ALMOX_ORDEM: 'Faça os passos na ordem: solicitação, separação e coleta.',
-    ALMOX_SEPARADO: 'O material já foi separado. Peça ao almoxarifado para desfazer a separação antes de mudar a solicitação.'
+    REQ_NAO_EXISTE: 'Não achei essa REQ no quadro da Solicitação de Materiais.'
   });
 
   var S = { carregado: false, aberto: null, view: 'quadro', soMeu: false };
@@ -267,7 +261,7 @@ th .todos{margin-top:4px}
     }
     return out;
   }
-  function almoxFeito(c, it) { var k = { almox_solicitacao: 'solicitacao', almox_separacao: 'separacao', almox_coleta: 'coleta' }[it]; return !!(c.almox && c.almox[k]); }
+  function almoxFeito(c, it) { var k = { almox_solicitacao: 'solicitacao', almox_separacao: 'separacao', almox_coleta: 'coleta' }[it]; return !!(c.almoxStatus && c.almoxStatus[k]); }
   function inicial(c) { return c.etapa === 'PEDIDO' || c.etapa === 'TROCA'; }
   function temMeuSetor(c) {
     return Object.keys(c.pendenciasPorSetor || {}).some(function (s) { return S.eu.setores.indexOf(s) > -1; }) ||
@@ -480,47 +474,48 @@ th .todos{margin-top:4px}
     $('#gaveta').innerHTML = html;
   }
 
-  /* Almoxarifado do card: solicitação (supervisor) → separação → coleta no dia da integração. */
+  /* Almoxarifado do card: a requisição é feita só na Solicitação de Materiais.
+     Aqui aparece a REQ da mobilização e em que coluna ela está lá. */
   function blocoAlmox(c) {
-    var a = c.almox || {}, i = idx(c.etapa);
-    var podeSol = S.eu.coordena || S.eu.destrava, podeAlm = podeMarcar('almox_separacao');
-    var passo = function (k, titulo, quem, ativo) {
-      var f = a[k];
-      return '<div class="passo' + (f ? ' feito' : ativo ? ' agora' : '') + '"><b>' + (f ? '✓ ' : '') + titulo + '</b><span>' +
-        (f ? esc(f.por) + ' · ' + esc(f.em) + (f.obs ? ' · ' + esc(f.obs) : '') : quem) + '</span></div>';
+    var st = c.almoxStatus || { reqs: [] }, i = idx(c.etapa);
+    var passo = function (feito, titulo, txtFeito, txtFalta, ativo) {
+      return '<div class="passo' + (feito ? ' feito' : ativo ? ' agora' : '') + '"><b>' + (feito ? '✓ ' : '') + titulo + '</b><span>' + (feito ? txtFeito : txtFalta) + '</span></div>';
     };
-    var sol = a.solicitacao;
     var h = '<div class="bloco"><h3>Almoxarifado</h3><div class="passos">' +
-      passo('solicitacao', 'Solicitação', 'Supervisor escolhe itens e quantidades', !sol) +
-      passo('separacao', 'Separação', 'Almoxarifado separa o material', sol && !a.separacao) +
-      passo('coleta', 'Coleta', 'No dia da integração' + (c.data_integracao ? ' (' + esc(dataBonita(c.data_integracao)) + ')' : ''), a.separacao && !a.coleta && i >= idx('INTEGRACAO')) +
-      '</div>';
-    if (sol) {
-      h += '<div class="tabela"><table><thead><tr><th>Item</th><th style="width:90px">Qtd.</th></tr></thead><tbody>' +
-        sol.itens.map(function (x) { return '<tr><td>' + esc(x.item) + '</td><td>' + x.qtd + '</td></tr>'; }).join('') + '</tbody></table></div>';
+      passo(st.solicitacao, 'Requisição', st.reqs.map(function (r) { return esc(r.code); }).join(', '), 'Supervisor faz a REQ na Solicitação de Materiais', !st.solicitacao) +
+      passo(st.separacao, 'Separação', 'REQ saiu da Separação no quadro de Materiais', 'Almoxarifado separa (coluna Separação)', st.solicitacao && !st.separacao) +
+      passo(st.coleta, 'Coleta', 'REQ em Concluído', 'No dia da integração' + (c.data_integracao ? ' (' + esc(dataBonita(c.data_integracao)) + ')' : '') + ': mover a REQ para Concluído',
+        st.separacao && !st.coleta && i >= idx('INTEGRACAO')) + '</div>';
+    if (st.reqs.length) {
+      h += '<div class="tabela"><table><thead><tr><th>REQ</th><th>No quadro de Materiais</th><th>Itens</th>' + (S.eu.coordena ? '<th></th>' : '') + '</tr></thead><tbody>' +
+        st.reqs.map(function (r) {
+          return '<tr><td><b>' + esc(r.code) + '</b>' + (r.automatica ? '<br><span class="secao-sub">ligada pelo código ' + esc(c.codigo) + '</span>' : '') + '</td>' +
+            '<td>' + esc(r.colunaNome) + '</td><td>' + (r.itens.length ? r.itens.map(function (x) { return esc(x.item) + ' · ' + x.qtd + (x.um ? ' ' + esc(x.um) : ''); }).join('<br>') : '—') + '</td>' +
+            (S.eu.coordena ? '<td><button class="btn btn--vazado btn--pequeno" type="button" data-a="soltarReq" data-code="' + esc(r.code) + '">Desvincular</button></td>' : '') + '</tr>';
+        }).join('') + '</tbody></table></div>';
+    } else {
+      h += '<p class="secao-sub" style="margin:0 0 6px">Nenhuma REQ ainda. Na Solicitação de Materiais, escreva <strong>' + esc(c.codigo) + '</strong> no projeto ou nas observações da requisição e ela aparece aqui sozinha.</p>';
     }
-    var bts = [];
-    if (!a.separacao && podeSol) bts.push('<button class="btn' + (sol ? ' btn--vazado' : '') + ' btn--pequeno" type="button" data-a="solicitar">' + (sol ? 'Editar solicitação' : 'Fazer solicitação') + '</button>');
-    if (sol && !a.separacao && podeAlm) bts.push('<button class="btn btn--pequeno" type="button" data-a="almox" data-passo="separacao">Marcar separado</button>');
-    if (a.separacao && !a.coleta && podeAlm) bts.push(i >= idx('INTEGRACAO')
-      ? '<button class="btn btn--pequeno" type="button" data-a="almox" data-passo="coleta">Confirmar coleta</button>'
-      : '<span class="dica">A coleta é confirmada na etapa Integração.</span>');
-    if (a.coleta && podeAlm) bts.push('<button class="btn btn--vazado btn--pequeno" type="button" data-a="desfazerAlmox" data-passo="coleta">Desfazer coleta</button>');
-    else if (a.separacao && podeAlm) bts.push('<button class="btn btn--vazado btn--pequeno" type="button" data-a="desfazerAlmox" data-passo="separacao">Desfazer separação</button>');
-    if (!sol && !podeSol) bts.push('<span class="dica">Aguardando a solicitação do supervisor.</span>');
-    return h + (bts.length ? '<div class="rodape">' + bts.join('') + '</div>' : '') + '</div>';
+    h += '<div class="rodape"><a class="btn btn--pequeno" href="solicitacao-materiais.html" target="_blank" rel="noopener">Abrir Solicitação de Materiais</a>' +
+      (S.eu.coordena ? '<button class="btn btn--vazado btn--pequeno" type="button" data-a="vincularReq">Vincular REQ que já existe</button>' : '') + '</div>';
+    return h + '</div>';
   }
 
-  function janelaSolicitar(c) {
-    var sol = (c.almox || {}).solicitacao || { itens: [{ item: '', qtd: 1 }], obs: '' };
-    var linha = function (x) { return '<div class="mat-linha"><input list="materiais" maxlength="120" placeholder="Item" aria-label="Item" value="' + esc(x.item) + '"><input type="number" min="1" max="9999" value="' + (x.qtd || 1) + '" aria-label="Quantidade"><button class="btn btn--vazado" type="button" data-j="tirarMat" aria-label="Tirar">×</button></div>'; };
-    S.linhaMat = linha;
-    janela('Solicitação de material · ' + c.codigo,
-      '<p class="secao-sub">Escolha os itens e as quantidades para a equipe (' + ativos(c).length + ' pessoa(s)). O almoxarifado separa e a coleta é feita no dia da integração.</p>' +
-      '<datalist id="materiais">' + MATERIAIS.map(function (m) { return '<option>' + esc(m) + '</option>'; }).join('') + '</datalist>' +
-      '<div id="sMat">' + sol.itens.map(linha).join('') + '</div><button class="btn btn--vazado btn--pequeno" type="button" data-j="maisMat">+ outro item</button>' +
-      '<div class="campo" style="margin-top:12px"><label for="sObs">Observação</label><textarea id="sObs" maxlength="300">' + esc(sol.obs || '') + '</textarea></div>',
-      '<button class="btn btn--vazado" type="button" data-j="fechar">Cancelar</button><button class="btn" type="button" data-j="salvarSolicitacao">Enviar ao almoxarifado</button>');
+  function janelaVincular(c) {
+    janela('Vincular REQ · ' + c.codigo, '<p class="vazio">Lendo o quadro da Solicitação de Materiais…</p>', '');
+    chamar('mobReqs', { id: c.id }).then(function (r) {
+      if (!r.ok) throw r;
+      var ja = (c.almoxStatus.reqs || []).map(function (x) { return x.code; });
+      var lista = r.reqs.filter(function (x) { return ja.indexOf(x.code) < 0; });
+      janela('Vincular REQ · ' + c.codigo,
+        '<p class="secao-sub">Escolha a requisição feita na Solicitação de Materiais para esta mobilização. Mais novas primeiro.</p>' +
+        '<div class="cand-lista">' + (lista.map(function (x) {
+          return '<label class="cand"' + (x.emMob ? ' style="opacity:.7"' : '') + '><input type="radio" name="reqEsc" value="' + esc(x.code) + '"' + (x.emMob ? ' disabled' : '') + '><span><b>' + esc(x.code) + '</b> <span class="m">' + esc(x.colunaNome) + '</span><br>' +
+            '<span class="m">' + esc(x.projeto || 'sem projeto') + ' · ' + x.itens + ' item(ns) · ' + esc(x.solicitante || '') + (x.criada ? ' · ' + esc(dataBonita(x.criada)) : '') + '</span>' +
+            (x.emMob ? '<br><span class="etiqueta etiqueta--neutra">já está na ' + esc(x.emMob) + '</span>' : '') + '</span></label>';
+        }).join('') || '<p class="vazio" style="margin:12px">Nenhuma REQ aberta no quadro de Materiais.</p>') + '</div>',
+        '<button class="btn btn--vazado" type="button" data-j="fechar">Cancelar</button><button class="btn" type="button" data-j="confVincular">Vincular</button>');
+    }).catch(function (e) { fecharJanela(); recado(traduzirErro(e), 'erro'); });
   }
 
   /* ---------------- janelas ---------------- */
@@ -655,10 +650,8 @@ th .todos{margin-top:4px}
         janelaMotivo('Trocar ' + (pt ? pt.nome : ''), 'A pessoa sai deste card e nasce um card de troca na coluna Troca, só para a vaga de ' + esc(pt ? pt.perfil : '') +
           '. O substituto passa por Seleção, Convocação, EHS e Logística e entra aqui quando alcançar esta etapa.', 'Abrir troca', 'confTrocar', ' data-mat="' + esc(a.getAttribute('data-mat')) + '"');
       }
-      else if (act === 'solicitar') janelaSolicitar(c);
-      else if (act === 'almox') acao('mobAlmox', { id: c.id, passo: a.getAttribute('data-passo') },
-        a.getAttribute('data-passo') === 'coleta' ? 'Coleta confirmada.' : 'Material separado.').catch(function (er) { recado(traduzirErro(er), 'erro'); });
-      else if (act === 'desfazerAlmox') acao('mobAlmox', { id: c.id, passo: a.getAttribute('data-passo'), desfazer: true }, 'Desfeito.').catch(function (er) { recado(traduzirErro(er), 'erro'); });
+      else if (act === 'vincularReq') janelaVincular(c);
+      else if (act === 'soltarReq') acao('mobVincularReq', { id: c.id, code: a.getAttribute('data-code'), desvincular: true }, a.getAttribute('data-code') + ' desvinculada.').catch(function (er) { recado(traduzirErro(er), 'erro'); });
       else if (act === 'remover') janelaMotivo('Tirar da mobilização', 'A pessoa sai do card, mas fica no histórico. Se for substituir, inclua a outra pessoa depois.', 'Tirar', 'confRemover', ' data-mat="' + esc(a.getAttribute('data-mat')) + '"');
       else if (act === 'reconferir') acao('mobReconferir', { id: c.id }).then(function (r) { recado(r.alteradas ? r.alteradas + ' pessoa(s) com verificação atualizada.' : 'Nada mudou na VAGAS MESTRE para estas pessoas.', 'ok'); }).catch(function (er) { recado(traduzirErro(er), 'erro'); });
       else if (act === 'voltar') acao('mobVoltar', { id: c.id }, 'Voltou uma etapa.').catch(function (er) { recado(traduzirErro(er), 'erro'); });
@@ -706,15 +699,11 @@ th .todos{margin-top:4px}
       pr.then(fecharJanela).catch(function (er) { j.disabled = false; avisoJanela(traduzirErro(er)); });
     }
     else if (jj === 'forcar' && cc) { fecharJanela(); avancar(cc, true); }
-    else if (jj === 'maisMat') $('#sMat').insertAdjacentHTML('beforeend', S.linhaMat({ item: '', qtd: 1 }));
-    else if (jj === 'tirarMat') { if ($('#sMat').children.length > 1) j.parentNode.remove(); }
-    else if (jj === 'salvarSolicitacao' && cc) {
-      var itens = Array.prototype.map.call(document.querySelectorAll('#sMat .mat-linha'), function (l) {
-        var ins = l.querySelectorAll('input'); return { item: ins[0].value.trim(), qtd: +ins[1].value };
-      }).filter(function (x) { return x.item && x.qtd > 0; });
-      if (!itens.length) { avisoJanela('Coloque pelo menos um item com quantidade.'); return; }
+    else if (jj === 'confVincular' && cc) {
+      var esc1 = document.querySelector('input[name=reqEsc]:checked');
+      if (!esc1) { avisoJanela('Escolha uma REQ.'); return; }
       j.disabled = true;
-      acao('mobAlmox', { id: cc.id, passo: 'solicitacao', itens: itens, obs: $('#sObs').value.trim() }, 'Solicitação enviada ao almoxarifado.').then(fecharJanela)
+      acao('mobVincularReq', { id: cc.id, code: esc1.value }, esc1.value + ' vinculada.').then(fecharJanela)
         .catch(function (er) { j.disabled = false; avisoJanela(traduzirErro(er)); });
     }
     else if (jj === 'confTrocar' && cc) {
