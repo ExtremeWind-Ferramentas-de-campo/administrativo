@@ -382,7 +382,13 @@ function resetarSenhaPeloAdmin(matricula) {
    requisição grande (um anexo de alguns MB, por exemplo), o GET pode cair aqui
    em vez de na resposta já calculada. Se esta função respondesse ok:true, a
    tela leria sucesso de uma operação que nunca rodou. */
-function doGet() {
+/* Leituras públicas por GET (só leitura, sem dado pessoal):
+     ?acao=ehsValidacoes  validação do EHS para a Reunião Diária (EhsValidacaoPublica.gs)
+     ?acao=rdoValidacoes  validação do RDO pelo Líder de HUB (ValidacaoRDO.gs) */
+function doGet(e) {
+  const acaoGet = e && e.parameter ? e.parameter.acao : '';
+  if (acaoGet === 'ehsValidacoes') return ehsValidacoesResposta_();
+  if (acaoGet === 'rdoValidacoes') return rdoValidacoesResposta_();
   return ContentService
     .createTextOutput(JSON.stringify({
       ok: false, motivo: 'USE_POST', servico: NOME_SISTEMA
@@ -421,6 +427,7 @@ function doPost(e) {
       case 'projetosSalvar':         resposta = acaoProjetosSalvar_(corpo);        break;
       case 'rdoStatus':              resposta = acaoRdoStatus_(corpo);             break;
       case 'rdoFiltros':             resposta = acaoRdoFiltrosCache_(corpo);       break;
+      case 'rdoValidar':             resposta = acaoRdoValidar_(corpo);            break;
       case 'tecnicosLista':          resposta = acaoTecnicosLista_(corpo);         break;
       case 'tiposReparoLista':       resposta = acaoTiposReparoLista_(corpo);      break;
       case 'supervisoresLista':      resposta = acaoSupervisoresLista_(corpo);     break;

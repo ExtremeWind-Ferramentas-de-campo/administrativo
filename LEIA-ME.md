@@ -643,6 +643,26 @@ dia.
 
 ## Histórico de versões
 
+### v1.22.0 — 17/12/2026
+- **Status RDO: validação do RDO pelo Líder de HUB.** Cada RDO enviado a partir de **18/12/2026** ganha, no card,
+  a linha "Aguardando validação do Líder de HUB" (bolinha amarela) ou "Validado por NOME · data hora" (verde).
+  Placar novo "Aguardando validação" quando houver pendente.
+  - **Quem valida:** só quem tem **Líder de HUB** na coluna FUNÇÃO da MINI MASTER **e** aparece como
+    **Supervisor** do card do parque na Reunião Diária (nome da RD casado com o nome completo da MINI MASTER:
+    primeiro nome igual e demais partes presentes). Só para essa pessoa aparecem os botões **Validar** /
+    **Desfazer**; a tela também lista os parques dela. ADMIN e DIRETORIA não validam.
+  - A conferência é refeita no servidor a cada clique (data e parque vêm da planilha do RDO, não da tela).
+  - Unidade = **um RDO** (ID da aba Relatorios), não parque + dia: um parque pode mandar mais de um por dia.
+  - Gravado na aba **RDO_VALIDACOES** da planilha do portal (nasce sozinha). Desfazer apaga a linha; o LOG
+    guarda o histórico (`RDO_VALIDAR`). Nada é escrito na planilha do RDO.
+  - Parque sem card na RD (hoje: Baixa do Feijão 1, Tucano 2, UDV 1 e 2) não tem quem valide: fica amarelo.
+- Novo `apps-script/ValidacaoRDO.gs` (supervisores lidos da API pública da RD, cache 10 min, com reserva da última
+  leitura boa). `SupervisaoCampo.gs`: o RDO passa a trazer o **ID** (cache `rdo_dados_v2`) e o `rdoStatus`
+  devolve `validacao`. `Codigo.gs`: ação `rdoValidar` e `doGet(e)` com `?acao=ehsValidacoes` e
+  `?acao=rdoValidacoes` (leitura pública para a Reunião Diária: só ID, data e parque dos últimos 21 dias).
+- Data de início: propriedade opcional `RDO_VALID_INICIO` (aaaa-mm-dd). Teste no editor: `testarValidacaoRdo()`.
+- `sw.js` v32.
+
 ### v1.21.1 — 16/12/2026
 - **Portal fora de vista não consulta o Apps Script.** Dentro do Painel Geral o portal é um iframe que fica
   escondido quando a pessoa troca de aba no Painel, mas para ele a aba continuava "visível" (`document.hidden`

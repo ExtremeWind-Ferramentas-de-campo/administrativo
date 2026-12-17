@@ -72,6 +72,15 @@
   .rdo-abrir{font-size:.82rem;font-weight:700;color:var(--azul);display:flex;align-items:center;gap:6px;margin-top:2px}
 
   .carregando{text-align:center;padding:40px;color:var(--muted);font-size:.9rem}
+
+  /* Validação do Líder de HUB (v1.22.0): só nos RDOs enviados a partir do início. */
+  .rdo-valid{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px dashed var(--linha);padding-top:9px;cursor:default}
+  .rdo-valid-txt{flex:1;min-width:0;font-size:.8rem;color:var(--muted)}
+  .rdo-valid .bolinha{width:10px;height:10px;border-radius:50%;flex:none;background:var(--alerta)}
+  .rdo-valid.ok .bolinha{background:var(--ok)}
+  .rdo-valid .btn{flex:none}
+  .meus-parques{font-size:.84rem;color:var(--muted);margin:-6px 0 18px}
+  .meus-parques strong{color:var(--ink)}
 </style>
 </head>
 <body>
@@ -193,10 +202,12 @@ function buscar(){
 }
 
 function desenhar(res){
+  ULTIMO_RES = res;
   var painel = document.getElementById('painel');
   var enviados = res.projetos.filter(function(p){ return p.estado === 'ENVIADO'; }).length;
   var faltam   = res.projetos.filter(function(p){ return p.estado === 'FALTA'; }).length;
   var pendentes = res.projetos.filter(function(p){ return p.estado !== 'ENVIADO'; });
+  var aguardando = res.relatorios.filter(function(r){ return r.novo && !r.validado; }).length;
 
   var html = '';
 
@@ -217,6 +228,8 @@ function desenhar(res){
       '<div class="placar-item" style="--c:' + (res.fimDeSemana ? 'var(--alerta)' : 'var(--erro)') + '">' +
         '<div class="placar-num">' + (res.fimDeSemana ? (res.projetos.length - enviados) : faltam) + '</div>' +
         '<div class="placar-rot">' + (res.fimDeSemana ? 'Sem RDO (livre)' : 'Falta enviar') + '</div></div>' +
+      (aguardando ? '<div class="placar-item" style="--c:var(--alerta)"><div class="placar-num">' + aguardando + '</div>' +
+        '<div class="placar-rot">Aguardando validação</div></div>' : '') +
     '</div>';
 
     html += '<h2 class="secao-tit">Cobrança do dia' + (pendentes.length ? ' (' + pendentes.length + ')' : '') + '</h2>';
@@ -254,6 +267,12 @@ function desenhar(res){
   }
 
   html += '<h2 class="secao-tit">Relatórios encontrados (' + res.total + ')</h2>';
+  var v = res.validacao || {};
+  if(v.souLider){
+    html += '<p class="meus-parques">Você valida os RDOs dos parques em que é supervisor na Reunião Diária: ' +
+      (v.meusParques && v.meusParques.length ? '<strong>' + v.meusParques.map(esc).join(', ') + '</strong>' : '<strong>nenhum parque encontrado com o seu nome</strong>') +
+      (v.erro ? ' <span style="color:var(--erro)">(' + esc(v.erro) + ')</span>' : '') + '</p>';
+  }
   html += '<p class="secao-sub">Clique no card para abrir o PDF.</p>';
   // legenda das cores fica FORA da grade: dentro dela ocupava uma célula
   // e empurrava o primeiro card para a segunda coluna
@@ -299,6 +318,7 @@ function desenhar(res){
           : '') +
         ((r.autorNome || r.autor)
           ? '<div class="rdo-cliente">Enviado por ' + esc(r.autorNome || r.autor) + '</div>' : '') +
+        blocoValidacao(r) +
         (temLink
           ? '<div class="rdo-abrir">Abrir PDF ' +
             '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6"/><path d="M15 3h6v6"/><path d="M10 14L21 3"/></svg></div>'
@@ -311,17 +331,63 @@ function desenhar(res){
   painel.innerHTML = html;
 }
 
+/* ---------- Validação do Líder de HUB (v1.22.0) ----------
+   Só nos RDOs "novos" (enviados a partir do início da validação). Quem pode
+   validar o servidor decide (Líder de HUB e supervisor do parque na Reunião
+   Diária) e manda pronto em r.podeValidar; aqui só desenha. */
+var ULTIMO_RES = null;
+var MSG_VALIDAR = {
+  SO_LIDER_HUB:       'Só o Líder de HUB valida RDO.',
+  OUTRO_SUPERVISOR:   'Você não é o supervisor deste parque na Reunião Diária.',
+  RDO_ANTIGO:         'Este RDO é anterior ao início da validação.',
+  RDO_NAO_ENCONTRADO: 'Não achei este RDO na planilha. Atualize a tela.',
+  RD_INDISPONIVEL:    'Não consegui ler a Reunião Diária para conferir o supervisor.'
+};
+function blocoValidacao(r){
+  if(!r.novo || !r.id) return '';
+  var ok = !!r.validado;
+  var txt = ok
+    ? 'Validado por <strong>' + esc(r.validado.nome || '') + '</strong>' + (r.validado.em ? ' · ' + esc(r.validado.em) : '')
+    : 'Aguardando validação do Líder de HUB';
+  var bt = r.podeValidar
+    ? '<button type="button" class="btn btn--pequeno' + (ok ? ' btn--vazado' : '') + '" data-validar="' + esc(r.id) + '" data-valor="' + (ok ? '' : 'SIM') + '">' +
+        (ok ? 'Desfazer' : 'Validar') + '</button>'
+    : '';
+  return '<div class="rdo-valid' + (ok ? ' ok' : '') + '" data-sem-pdf><span class="bolinha"></span><span class="rdo-valid-txt">' + txt + '</span>' + bt + '</div>';
+}
+function validarRdo(bt){
+  var id = bt.getAttribute('data-validar'), valor = bt.getAttribute('data-valor');
+  if(!valor && !confirm('Desfazer a validação deste RDO?')) return;
+  bt.disabled = true; bt.textContent = 'Salvando…';
+  chamar('rdoValidar', { id: id, valor: valor })
+    .then(function(res){
+      if(!res || !res.ok) throw { motivo: (res && res.motivo) || 'ERRO' };
+      (ULTIMO_RES ? ULTIMO_RES.relatorios : []).forEach(function(r){ if(r.id === id) r.validado = res.validado; });
+      if(ULTIMO_RES) desenhar(ULTIMO_RES);
+      recado(res.validado ? 'RDO validado.' : 'Validação desfeita.');
+    })
+    .catch(function(err){
+      if(err && err.motivo === 'SESSAO') return;
+      recado(MSG_VALIDAR[err && err.motivo] || traduzirErro(err), 'erro');
+      bt.disabled = false; bt.textContent = valor ? 'Validar' : 'Desfazer';
+    });
+}
+
 /* Um só ouvinte para todos os "abrir PDF", ligado UMA vez. Antes ficava dentro
    de desenhar(): o #painel não é recriado a cada busca, então cada busca
    somava mais um ouvinte e, depois de 3 buscas, um clique abria 3 abas. */
 (function(){
   var painel = document.getElementById('painel');
   painel.addEventListener('click', function(e){
+    var bt = e.target.closest('[data-validar]');
+    if(bt){ e.stopPropagation(); validarRdo(bt); return; }
+    if(e.target.closest('[data-sem-pdf]')) return;
     var alvo = e.target.closest('[data-link]');
     if(alvo) abrirPdf(alvo.getAttribute('data-link'));
   });
   painel.addEventListener('keydown', function(e){
     if(e.key !== 'Enter' && e.key !== ' ') return;
+    if(e.target.closest('[data-validar]')) return;   /* botão trata o próprio Enter */
     var alvo = e.target.closest('[data-link]');
     if(alvo){ e.preventDefault(); abrirPdf(alvo.getAttribute('data-link')); }
   });

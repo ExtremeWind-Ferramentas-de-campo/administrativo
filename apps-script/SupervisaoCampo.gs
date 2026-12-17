@@ -243,7 +243,7 @@ function menuConfigurarPlanilhas() {
     ABA_INPUTS: r6.getResponseText().trim() || abaNomeInputs_()
   }, false);
 
-  CacheService.getScriptCache().removeAll(['rdo_dados', 'minimaster_tecnicos', 'inputs_tipos_reparo']);
+  CacheService.getScriptCache().removeAll(['rdo_dados_v2_n', 'minimaster_tecnicos', 'inputs_tipos_reparo']);
 
   let msg = 'Salvo nas Propriedades do Script.\n\n';
   try {
@@ -488,7 +488,7 @@ function dataISO_(v) {
 
 /** Lê a planilha do RDO inteira, com cache curto. */
 function lerRDO_() {
-  const guardado = lerGrande_('rdo_dados');
+  const guardado = lerGrande_('rdo_dados_v2');
   if (guardado) {
     try { return JSON.parse(guardado); } catch (e) { /* cache ruim: relê */ }
   }
@@ -510,6 +510,9 @@ function lerRDO_() {
   };
 
   const mapa = detectarColunas_(dados[0]);
+  // ID do RDO ("AAAAMMDD-HHMMSS-MAT"): só cabeçalho exatamente "ID". Fica fora do
+  // COLUNAS_RDO porque lá vale "contém", e "proxima_atIViDade" contém "id".
+  const iId = dados[0].map(normalizarCab_).indexOf('id');
   const linhas = [];
   for (let l = 1; l < dados.length; l++) {
     const linha = dados[l];
@@ -528,6 +531,7 @@ function lerRDO_() {
     const parque = celulaParque.replace(/\s+/g, ' ');
 
     linhas.push({
+      id:      txt(l, iId),
       data: data,
       parque: parque,
       cliente: txt(l, mapa.cliente),
@@ -546,7 +550,7 @@ function lerRDO_() {
   // Em pedaços: numa chave só, o cache para de funcionar sem avisar assim que a
   // aba passa de umas 500 linhas — e aí toda abertura relê a planilha inteira
   // duas vezes (valores + exibidos).
-  guardarGrande_('rdo_dados', JSON.stringify(linhas), CACHE_RDO_SEGUNDOS);
+  guardarGrande_('rdo_dados_v2', JSON.stringify(linhas), CACHE_RDO_SEGUNDOS);
   return linhas;
 }
 
@@ -647,8 +651,12 @@ function acaoRdoStatus_(p) {
   relatorios.forEach(function (r) { r.autorNome = quemFez(r); });
   relatorios.sort(function (a, b) { return a.parque.localeCompare(b.parque); });
 
+  // Validação do Líder de HUB (ValidacaoRDO.gs): novo / validado / podeValidar.
+  const validacao = anotarValidacaoRdo_(relatorios, matricula);
+
   return {
     ok: true,
+    validacao: validacao,
     data: data,
     fimDeSemana: fds,
     projetos: projetos,
