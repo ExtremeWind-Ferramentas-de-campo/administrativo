@@ -90,9 +90,8 @@ function supervisoresPorParque_() {
 
   let mapa;
   try {
-    const r = UrlFetchApp.fetch(RD_API_URL + '?_=' + Date.now(), { muteHttpExceptions: true, followRedirects: true });
-    const d = JSON.parse(r.getContentText());
-    if (!d || !Array.isArray(d.parques)) throw new Error('RD sem a lista de parques');
+    const d = rdApiDados_();   // PercentuaisRDO.gs: uma leitura por execução
+    if (!Array.isArray(d.parques)) throw new Error('RD sem a lista de parques');
     mapa = {};
     d.parques.forEach(function (p) {
       if (!p || p.Placeholder === true || String(p.Placeholder).toLowerCase() === 'true') return;

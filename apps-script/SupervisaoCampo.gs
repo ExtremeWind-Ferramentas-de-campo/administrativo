@@ -653,6 +653,9 @@ function acaoRdoStatus_(p) {
 
   // Validação do Líder de HUB (ValidacaoRDO.gs): novo / validado / podeValidar.
   const validacao = anotarValidacaoRdo_(relatorios, matricula);
+  // Percentuais do quadro da RD (PercentuaisRDO.gs): r.pct.
+  const erroPct = anotarPercentuaisRdo_(relatorios);
+  if (erroPct) validacao.erroPct = erroPct;
 
   return {
     ok: true,

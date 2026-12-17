@@ -643,6 +643,22 @@ dia.
 
 ## Histórico de versões
 
+### v1.23.0 — 17/12/2026
+- **Status RDO: os números do quadro do RDO da Reunião Diária em cada card.** % Planejado e Avanço (com barras;
+  Avanço verde quando alcança o planejado, laranja quando está atrás), dias realizados, data início e prev. fim,
+  e Stand by / Produtivo / Setup / Garantia. "Sem histórico confiável" e "Sem atividades lançadas" como na RD.
+  Com os números, a barra antiga (Avanço digitado no RDO) sai do card, como já saiu da RD.
+  - **Mesma regra da RD, copiada e não reescrita:** `apps-script/PercentuaisRDO.gs` é gerado por
+    `apps-script/gerador-percentuais/gera_pct.js`, que recorta sem alterar as 21 funções e 7 tabelas do
+    `dashboard-reuniao-diaria.html` (RD v1.16.0). Mesmos dados também: API pública da RD + abas analise e
+    Reparos pelo mesmo gviz. Conferido em 17/12/2026: **540 de 540 RDOs** dos últimos 60 dias iguais aos da RD.
+  - Regra mudou na RD? Rodar o gerador (instruções no topo dele) e colar o `PercentuaisRDO.gs` novo.
+  - Custo: leitura da API da RD e das duas abas a cada 10 min (cache em pedaços), só com o Status RDO aberto;
+    RDO novo fora da conta força releitura, no máximo a cada 2 min. A Validação passa a usar a mesma leitura
+    da API (`rdApiDados_`, uma por execução). Falha = card sem números, o resto da tela segue.
+  - Só RDOs com Data_exp nos últimos 60 dias têm números. Teste no editor: `testarPercentuaisRdo()`.
+- `sw.js` v33.
+
 ### v1.22.0 — 17/12/2026
 - **Status RDO: validação do RDO pelo Líder de HUB.** Cada RDO enviado a partir de **18/12/2026** ganha, no card,
   a linha "Aguardando validação do Líder de HUB" (bolinha amarela) ou "Validado por NOME · data hora" (verde).
