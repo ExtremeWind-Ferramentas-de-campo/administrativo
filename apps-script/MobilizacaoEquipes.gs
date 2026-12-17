@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * MÓDULO: MOBILIZAÇÃO DE EQUIPES — v1.19.0, 14/12/2026 (criado na v1.18.0)
+ * MÓDULO: MOBILIZAÇÃO DE EQUIPES — prévia v1.22.0, 17/12/2026 (criado na v1.18.0)
  * Cole como novo arquivo (Arquivo > + > Script, nome "MobilizacaoEquipes") no
  * projeto do portal (Apps Script "Supervisorio"), junto com Notificacoes.gs.
  * Usa do Codigo.gs: validarSessao_, abaUsuarios_, acharPorMatricula_,
@@ -17,11 +17,19 @@
  *   - TROCA: "Precisa trocar" numa pessoa tira ela e abre um card de troca
  *     (MOB-0003-T1) só para aquela vaga. Ele aparece na coluna Troca, entra no
  *     fluxo (Seleção → Convocação → EHS → Logística) e, quando alcança a etapa
- *     do card original (ou passa da Logística), o substituto entra no original.
+ *     do card original (ou passa da Integração), o substituto entra no original.
+ *
+ * prévia v1.22.0 (17/12/2026, só local; regras do usuário):
+ *   - etapa ALMOXARIFADO depois da EHS: o supervisor faz a solicitação à mão
+ *     (itens e quantidades) e o almoxarifado marca a separação;
+ *   - etapa INTEGRAÇÃO antes de Mobilizado: integração no cliente (Segurança,
+ *     por pessoa) e coleta do material, feita no dia da integração (almoxarifado).
+ *   Solicitação, separação e coleta são do CARD (uma lista de material por equipe),
+ *   não de cada pessoa. A troca agora junta no original depois da Integração.
  *
  * FLUXO (um card por mobilização, MOB-0001, número dado pelo servidor):
  *   [Reunião Diária: Bloco 2] → Pedido → Seleção → Convocação → Documentação/EHS →
- *   Logística → Mobilizado → Desmobilização → encerrada
+ *   Almoxarifado → Logística → Integração → Mobilizado → Desmobilização → encerrada
  * Cada etapa tem itens por pessoa, e cada item é de um setor (MOB_ITENS).
  * O card só avança quando todos os itens desta etapa E das anteriores estão
  * OK para todas as pessoas ativas. Quem entra no meio (substituição) aparece
@@ -70,11 +78,14 @@ const MOB_ETAPAS = [
   { id: 'PEDIDO',     nome: 'Pedido',           itens: [] },
   { id: 'SELECAO',    nome: 'Seleção',          itens: ['perfil', 'treinamentos', 'documentos'] },
   { id: 'CONVOCACAO', nome: 'Convocação',       itens: ['aceite'] },
-  { id: 'EHS',        nome: 'Documentação/EHS', itens: ['aso', 'integracao', 'tdoc', 'cert_validade'] },
-  { id: 'LOGISTICA',  nome: 'Logística',        itens: ['passagem', 'hospedagem', 'veiculo', 'kit_epi'] },
+  { id: 'EHS',        nome: 'Documentação/EHS', itens: ['aso', 'tdoc', 'cert_validade'] },
+  { id: 'ALMOX',      nome: 'Almoxarifado',     itens: [], doCard: ['almox_solicitacao', 'almox_separacao'] },
+  { id: 'LOGISTICA',  nome: 'Logística',        itens: ['passagem', 'hospedagem', 'veiculo'] },
+  { id: 'INTEGRACAO', nome: 'Integração',       itens: ['integracao'], doCard: ['almox_coleta'] },
   { id: 'MOBILIZADO', nome: 'Mobilizado',       itens: ['checkin', 'reuniao'] },
   { id: 'DESMOB',     nome: 'Desmobilização',   itens: ['retorno', 'devolucao', 'banco_horas'] }
 ];
+/* Itens do CARD (um por equipe, não por pessoa): ficam na coluna "almox" do MOB_CARDS. */
 
 const MOB_ITENS = {
   perfil:        { nome: 'Perfil',                setor: 'COORDENACAO' },
@@ -82,17 +93,19 @@ const MOB_ITENS = {
   documentos:    { nome: 'Documentos',            setor: 'RH' },
   aceite:        { nome: 'Aceite',                setor: 'RH' },
   aso:           { nome: 'ASO',                   setor: 'RH' },
-  integracao:    { nome: 'Integração',            setor: 'SEGURANCA' },
+  integracao:    { nome: 'Integração no cliente', setor: 'SEGURANCA' },
   tdoc:          { nome: 'TDOC do parque',        setor: 'SEGURANCA' },
   cert_validade: { nome: 'Certificações válidas', setor: 'SEGURANCA' },
   passagem:      { nome: 'Passagem',              setor: 'LOGISTICA' },
   hospedagem:    { nome: 'Hospedagem',            setor: 'LOGISTICA' },
   veiculo:       { nome: 'Veículo',               setor: 'FROTA' },
-  kit_epi:       { nome: 'Kit EPI (REQ)',         setor: 'LOGISTICA' },
+  almox_solicitacao: { nome: 'Solicitação de material', setor: 'COORDENACAO', doCard: true },
+  almox_separacao:   { nome: 'Separação do material',   setor: 'ALMOXARIFADO', doCard: true },
+  almox_coleta:      { nome: 'Coleta do material',      setor: 'ALMOXARIFADO', doCard: true },
   checkin:       { nome: 'Check-in no parque',    setor: 'RH' },
   reuniao:       { nome: 'Na Reunião Diária',     setor: 'COORDENACAO' },
   retorno:       { nome: 'Retorno',               setor: 'LOGISTICA' },
-  devolucao:     { nome: 'Devolução',             setor: 'LOGISTICA' },
+  devolucao:     { nome: 'Devolução do material', setor: 'ALMOXARIFADO' },
   banco_horas:   { nome: 'Banco de horas',        setor: 'RH' }
 };
 
@@ -119,7 +132,7 @@ const MOB_ETAPA_TROCA = { id: 'TROCA', nome: 'Troca' };
 /* As 7 últimas colunas entraram na v1.19.0 (a aba antiga ganha o cabeçalho sozinha). */
 const COLUNAS_MOB_CARDS = ['id', 'codigo', 'cliente', 'parque', 'inicio', 'fim', 'etapa', 'necessidade',
   'observacoes', 'situacao', 'criado_por', 'criado_em', 'atualizado_por', 'atualizado_em', 'etapa_desde',
-  'origem', 'rd_park_id', 'rd_bloco', 'supervisor', 'local', 'troca_de', 'troca_sai'];
+  'origem', 'rd_park_id', 'rd_bloco', 'supervisor', 'local', 'troca_de', 'troca_sai', 'data_integracao', 'almox'];
 const COLUNAS_MOB_PESSOAS = ['mob_id', 'matricula', 'nome', 'perfil', 'funcao', 'telefone', 'itens',
   'ativo', 'motivo_saida', 'incluido_por', 'incluido_em'];
 const COLUNAS_MOB_LOG = ['data_hora', 'mob_id', 'matricula', 'acao', 'detalhe'];
@@ -429,7 +442,7 @@ function acaoMobTrocar_(p) {
 }
 
 /** Junta o card de troca ao original quando ele alcança a etapa do original
- *  (ou passa da Logística). Devolve o id do original se juntou. Chamar dentro da trava. */
+ *  (ou passa da Integração). Devolve o id do original se juntou. Chamar dentro da trava. */
 function mobTalvezJuntarTroca_(id, eu) {
   const d = mobLerTudo_();
   const t = d.cards.filter(function (c) { return c.id === id; })[0];
@@ -439,7 +452,7 @@ function mobTalvezJuntarTroca_(id, eu) {
   const ativos = d.pessoasDe(t.id).filter(function (x) { return x.ativo; });
   if (!ativos.length || t.etapa === MOB_ETAPA_TROCA.id) return 0;
   const it = mobIndiceEtapa_(t.etapa);
-  if (it < mobIndiceEtapa_(pai.etapa) && it <= mobIndiceEtapa_('LOGISTICA')) return 0;
+  if (it < mobIndiceEtapa_(pai.etapa) && it <= mobIndiceEtapa_('INTEGRACAO')) return 0;
   const abaP = mobAba_(ABA_MOB_PESSOAS, COLUNAS_MOB_PESSOAS);
   ativos.forEach(function (x) { abaP.getRange(x.linha, 1).setValue(pai.id); });
   mobGravarCampos_(mobAba_(ABA_MOB_CARDS, COLUNAS_MOB_CARDS), t.linha, COLUNAS_MOB_CARDS,
@@ -456,7 +469,7 @@ function acaoMobMarcar_(p) {
   const eu = mobQuem_(p.token);
   if (!eu) return { ok: false, motivo: 'SESSAO' };
   const item = String(p.item || '');
-  if (!MOB_ITENS[item] || ['s', 'x', ''].indexOf(p.valor) < 0) return { ok: false, motivo: 'DADOS_INVALIDOS' };
+  if (!MOB_ITENS[item] || MOB_ITENS[item].doCard || ['s', 'x', ''].indexOf(p.valor) < 0) return { ok: false, motivo: 'DADOS_INVALIDOS' };
   if (!mobPodeMarcar_(eu, item)) return { ok: false, motivo: 'SEM_PERMISSAO' };
   const obs = mobTexto_(p.obs, 300);
   if (p.valor === 'x' && !obs) return { ok: false, motivo: 'MOTIVO_OBRIGATORIO' };
@@ -541,6 +554,55 @@ function acaoMobVoltar_(p) {
     mobMudarEtapa_(card.id, MOB_ETAPAS[i - 1].id, eu, 'voltou');
     return mobResponderCard_(card.id);
   });
+}
+
+/** Almoxarifado do card (prévia v1.22.0).
+ *  { id, passo:'solicitacao', itens:[{item,qtd}], obs }  supervisor/coordenação: pede à mão
+ *  { id, passo:'separacao' | 'coleta', obs }              almoxarifado: marca feito
+ *  { id, passo, desfazer:true }                           volta o passo (e os seguintes) */
+function acaoMobAlmox_(p) {
+  const eu = mobQuem_(p.token);
+  if (!eu) return { ok: false, motivo: 'SESSAO' };
+  const passo = String(p.passo || '');
+  const item = { solicitacao: 'almox_solicitacao', separacao: 'almox_separacao', coleta: 'almox_coleta' }[passo];
+  if (!item) return { ok: false, motivo: 'DADOS_INVALIDOS' };
+  if (!(passo === 'solicitacao' ? eu.coordena || eu.destrava : mobPodeMarcar_(eu, item))) return { ok: false, motivo: 'SEM_PERMISSAO' };
+  return mobComTrava_(function () {
+    const d = mobLerTudo_();
+    const card = d.cards.filter(function (c) { return c.id === Number(p.id); })[0];
+    if (!card) return { ok: false, motivo: 'NAO_ENCONTRADA' };
+    const a = card.almox || {};
+    const ordem = ['solicitacao', 'separacao', 'coleta'];
+    const i = ordem.indexOf(passo);
+    // Cada passo só abre na etapa dele: solicitação/separação a partir do Almoxarifado, coleta na Integração.
+    const etapaMin = passo === 'coleta' ? 'INTEGRACAO' : 'ALMOX';
+    if (mobIndiceEtapa_(card.etapa) < mobIndiceEtapa_(etapaMin)) return { ok: false, motivo: 'ALMOX_CEDO' };
+    if (p.desfazer) {
+      ordem.slice(i).forEach(function (k) { delete a[k]; });
+    } else {
+      if (i > 0 && !a[ordem[i - 1]]) return { ok: false, motivo: 'ALMOX_ORDEM' };
+      if (passo === 'solicitacao') {
+        if (a.separacao) return { ok: false, motivo: 'ALMOX_SEPARADO' };    // já separado: desfaça antes
+        const itens = (p.itens || []).map(function (x) {
+          return { item: mobTexto_(x.item, 120), qtd: Math.max(0, Math.min(9999, Math.round(Number(x.qtd) || 0))) };
+        }).filter(function (x) { return x.item && x.qtd > 0; }).slice(0, 80);
+        if (!itens.length) return { ok: false, motivo: 'DADOS_INVALIDOS' };
+        a.solicitacao = { itens: itens, por: eu.rotulo, em: mobAgora_(), obs: mobTexto_(p.obs, 300) };
+      } else {
+        a[passo] = { por: eu.rotulo, em: mobAgora_(), obs: mobTexto_(p.obs, 300) };
+      }
+    }
+    const aba = mobAba_(ABA_MOB_CARDS, COLUNAS_MOB_CARDS);
+    mobGravarCampos_(aba, card.linha, COLUNAS_MOB_CARDS, { almox: JSON.stringify(a), atualizado_por: eu.rotulo, atualizado_em: new Date() });
+    mobLog_(card.id, eu, 'ALMOX', MOB_ITENS[item].nome + (p.desfazer ? ' desfeita' : ' = OK') +
+      (passo === 'solicitacao' && !p.desfazer ? ' (' + a.solicitacao.itens.length + ' itens)' : ''));
+    return mobResponderCard_(card.id);
+  });
+}
+
+function mobAlmoxFeito_(card, item) {
+  const k = { almox_solicitacao: 'solicitacao', almox_separacao: 'separacao', almox_coleta: 'coleta' }[item];
+  return !!(card.almox && card.almox[k]);
 }
 
 /** { id, motivo } -> cancela a mobilização. */
@@ -737,6 +799,14 @@ function mobPendencias_(card, pessoas) {
         if (v === 'x') bloqueios.push({ matricula: x.matricula, nome: x.nome, item: MOB_ITENS[it].nome, obs: x.itens[it].obs || '' });
       });
     });
+    (MOB_ETAPAS[e].doCard || []).forEach(function (it) {
+      if (mobAlmoxFeito_(card, it)) return;
+      total++;
+      const s = MOB_ITENS[it].setor;
+      porSetor[s] = porSetor[s] || { total: 0, itens: {} };
+      porSetor[s].total++;
+      porSetor[s].itens[MOB_ITENS[it].nome] = (porSetor[s].itens[MOB_ITENS[it].nome] || 0) + 1;
+    });
   }
   return { total: total, porSetor: porSetor, bloqueios: bloqueios };
 }
@@ -841,7 +911,8 @@ function mobLerTudo_() {
         etapa_desde: mobFmt_(o.etapa_desde),
         origem: String(o.origem || ''), rd_park_id: String(o.rd_park_id || ''), rd_bloco: String(o.rd_bloco || ''),
         supervisor: String(o.supervisor || ''), local: String(o.local || ''),
-        troca_de: Number(o.troca_de) || 0, troca_sai: String(o.troca_sai || '').replace(/^'/, '')
+        troca_de: Number(o.troca_de) || 0, troca_sai: String(o.troca_sai || '').replace(/^'/, ''),
+        data_integracao: mobIso_(o.data_integracao), almox: mobJson_(o.almox, {})
       });
     });
   }
@@ -1048,7 +1119,8 @@ function mobCriarDaRD_(x, equipeRD, base, d) {
   const novo = mobNovoCard_({
     cliente: mobTexto_(x.Cliente, 80) || '—', parque: mobTexto_(x.NomeParque, 120), inicio: inicio, fim: fim,
     necessidade: nec, observacoes: obs.join(' '), origem: 'RD', rd_park_id: x.ParkID, rd_bloco: x.Bloco,
-    supervisor: mobTexto_(x.Supervisor, 80), local: mobTexto_(local, 120)
+    supervisor: mobTexto_(x.Supervisor, 80), local: mobTexto_(local, 120),
+    data_integracao: mobDataRD_(x.DataIntegracaoCliente)
   }, eu);
   const card = mobLerTudo_().cards.filter(function (c) { return c.id === novo.id; })[0];
   const res = achadas.length ? mobIncluirPessoas_(card, achadas, eu, mobLerTudo_(), base) : { incluidos: [], emOutra: [] };

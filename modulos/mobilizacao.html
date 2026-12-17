@@ -14,6 +14,8 @@
   v1.19.0: a mobilização só nasce quando a Reunião Diária avança o projeto para
   o Bloco 2 (Mobilização); e "Trocar" numa pessoa abre um card de troca, que
   aparece na coluna Troca, anda pelo fluxo e junta no card original.
+  prévia v1.22.0 (17/12/2026, só local): etapas Almoxarifado (solicitação do
+  supervisor + separação) e Integração (integração no cliente + coleta).
   Servidor: apps-script/MobilizacaoEquipes.gs (+ Notificacoes.gs para o sino).
   Pessoas: cópia diária da VAGAS MESTRE (aba MOB_BASE), só leitura.
 -->
@@ -36,6 +38,16 @@
 .origem{font-size:.74rem;color:var(--muted);margin-top:4px}
 .ligacao{border-left:4px solid var(--alerta);background:var(--alerta-fraco)}
 .etiqueta--alerta{background:var(--alerta);color:#fff;border-color:transparent}
+.passos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:4px 0 10px}
+.passo{border:1px solid var(--linha);border-radius:10px;padding:9px 11px;font-size:.84rem;background:var(--card-2)}
+.passo b{display:block;font-size:.86rem}
+.passo.feito{background:var(--ok-fraco);border-color:transparent}
+.passo.feito b{color:var(--ok)}
+.passo.agora{border-color:var(--azul);box-shadow:inset 0 0 0 1px var(--azul)}
+.passo span{color:var(--muted);font-size:.76rem}
+.mat-linha{display:grid;grid-template-columns:1fr 100px 44px;gap:8px;margin-bottom:8px}
+.mat-linha input{min-height:44px;border:1px solid var(--linha);border-radius:10px;padding:0 10px;background:var(--card-2);color:var(--ink);font-size:16px;font-family:inherit}
+@media(max-width:600px){.passos{grid-template-columns:1fr}}
 .col{background:var(--card-2);border:1px solid var(--linha);border-radius:var(--raio);padding:9px;min-height:360px}
 .col-t{display:flex;align-items:center;gap:7px;font-weight:700;font-size:.86rem;padding:3px 4px 2px}
 .col-t i{width:9px;height:9px;border-radius:50%;background:var(--c);flex:none}
@@ -175,9 +187,14 @@ th .todos{margin-top:4px}
   }
 
   var $ = function (s, r) { return (r || document).querySelector(s); };
-  var CORES = ['#6b7c8f', '#2b7fd0', '#7a5af0', '#c26a12', '#0f8a8a', '#15803d', '#4f6273'];
+  var CORES = ['#6b7c8f', '#2b7fd0', '#7a5af0', '#c26a12', '#8a5a2b', '#0f8a8a', '#b4478a', '#15803d', '#4f6273'];
+  /* Sugestões para a solicitação (o supervisor pode escrever qualquer item). */
+  var MATERIAIS = ['Capacete com jugular', 'Cinto paraquedista', 'Talabarte Y', 'Trava-quedas', 'Luva de vaqueta', 'Luva nitrílica',
+    'Óculos de proteção', 'Protetor auricular', 'Botina de segurança', 'Uniforme (calça + camisa)', 'Máscara PFF2', 'Rádio comunicador',
+    'Kit de primeiros socorros', 'Lanterna de cabeça', 'Mochila de ferramentas'];
   var QUEM = { TROCA: 'Coordenação escolhe o substituto', PEDIDO: 'Coordenação', SELECAO: 'Coordenação, Segurança e RH', CONVOCACAO: 'RH',
-    EHS: 'RH e Segurança', LOGISTICA: 'Logística e Frota', MOBILIZADO: 'RH e Coordenação', DESMOB: 'Logística e RH' };
+    EHS: 'RH e Segurança', ALMOX: 'Supervisor pede, Almoxarifado separa', LOGISTICA: 'Logística e Frota',
+    INTEGRACAO: 'Segurança e Almoxarifado (coleta)', MOBILIZADO: 'RH e Coordenação', DESMOB: 'Logística e RH' };
 
   Object.assign(MENSAGENS_MODULO, {
     NAO_ENCONTRADA: 'Esta mobilização mudou ou foi encerrada por outra pessoa. O quadro foi atualizado.',
@@ -191,7 +208,10 @@ th .todos{margin-top:4px}
     SO_PELA_RD: 'A mobilização nasce sozinha quando a Reunião Diária avança o projeto para o Bloco 2 (Mobilização).',
     TROCA_NAO_CABE: 'Não dá para abrir troca aqui: num card de troca, tire a pessoa e escolha outra; antes da Seleção ou na Desmobilização não há troca.',
     TROCA_ABERTA: 'Há uma troca andando para esta mobilização. Termine ou cancele a troca antes de encerrar.',
-    REUNIAO: 'Não consegui ler a Reunião Diária agora. Tente de novo em instantes.'
+    REUNIAO: 'Não consegui ler a Reunião Diária agora. Tente de novo em instantes.',
+    ALMOX_CEDO: 'Esse passo do almoxarifado ainda não chegou: solicitação e separação na etapa Almoxarifado, coleta na Integração.',
+    ALMOX_ORDEM: 'Faça os passos na ordem: solicitação, separação e coleta.',
+    ALMOX_SEPARADO: 'O material já foi separado. Peça ao almoxarifado para desfazer a separação antes de mudar a solicitação.'
   });
 
   var S = { carregado: false, aberto: null, view: 'quadro', soMeu: false };
@@ -247,6 +267,7 @@ th .todos{margin-top:4px}
     }
     return out;
   }
+  function almoxFeito(c, it) { var k = { almox_solicitacao: 'solicitacao', almox_separacao: 'separacao', almox_coleta: 'coleta' }[it]; return !!(c.almox && c.almox[k]); }
   function inicial(c) { return c.etapa === 'PEDIDO' || c.etapa === 'TROCA'; }
   function temMeuSetor(c) {
     return Object.keys(c.pendenciasPorSetor || {}).some(function (s) { return S.eu.setores.indexOf(s) > -1; }) ||
@@ -295,7 +316,10 @@ th .todos{margin-top:4px}
 
   function cardHtml(c) {
     var i = idx(c.etapa), at = ativos(c), tot = 0, ok = 0;
-    for (var e = 1; e <= i; e++) S.etapas[e].itens.forEach(function (it) { at.forEach(function (p) { tot++; if (valor(p, it) === 's') ok++; }); });
+    for (var e = 1; e <= i; e++) {
+      S.etapas[e].itens.forEach(function (it) { at.forEach(function (p) { tot++; if (valor(p, it) === 's') ok++; }); });
+      (S.etapas[e].doCard || []).forEach(function (it) { tot++; if (almoxFeito(c, it)) ok++; });
+    }
     var meus = Object.keys(c.pendenciasPorSetor || {}).filter(function (s) { return S.eu.setores.indexOf(s) > -1; })
       .reduce(function (s, k) { return s + c.pendenciasPorSetor[k].total; }, 0);
     var rdFora = c.rd_park_id && c.rd_bloco && c.rd_bloco !== 'b2';
@@ -383,7 +407,8 @@ th .todos{margin-top:4px}
     var trilha = (ehTroca ? [S.etapaTroca] : []).concat(S.etapas.slice(ehTroca ? 1 : 0, ehTroca ? idx('MOBILIZADO') : S.etapas.length));
     var html = '<div class="g-cab"><div><div class="card-id">' + codigo(c) + ' · criada por ' + esc(c.criado_por) + '</div>' +
       '<h2>' + esc(c.parque) + '</h2><div class="card-m">' + esc(c.cliente) + ' · ' + (c.inicio ? esc(dataBonita(c.inicio)) : 'início a definir') + ' a ' + (c.fim ? esc(dataBonita(c.fim)) : 'fim a definir') +
-      (c.supervisor ? ' · Supervisor: ' + esc(c.supervisor) : '') + (c.local ? ' · ' + esc(c.local) : '') + '</div>' +
+      (c.supervisor ? ' · Supervisor: ' + esc(c.supervisor) : '') + (c.local ? ' · ' + esc(c.local) : '') +
+      (c.data_integracao ? ' · Integração: ' + esc(dataBonita(c.data_integracao)) : '') + '</div>' +
       (c.origem === 'RD' ? '<div class="origem">Nasceu da Reunião Diária · lá está em: <strong>' + esc(S.blocosRD[c.rd_bloco] || c.rd_bloco || '—') + '</strong></div>' : '') +
       '</div><button class="fechar" type="button" data-a="fechar" aria-label="Fechar">×</button></div>' +
       '<div class="trilha">' + trilha.map(function (x) {
@@ -408,6 +433,7 @@ th .todos{margin-top:4px}
       html += '<div class="bloco"><h3>Próximo passo: ' + (naTroca ? 'escolher o substituto' : 'escolher as pessoas') + '</h3><p class="secao-sub">A lista vem da VAGAS MESTRE: quem está em Reservas ou Aguardando convocação, com o perfil pedido. O sistema já confere treinamentos, passaporte/visto (México) e TDOC do parque.</p>' +
         (co ? '<button class="btn" type="button" data-a="escolher">' + (naTroca ? 'Escolher substituto' : 'Escolher pessoas') + '</button>' : '<p class="secao-sub">Só a Coordenação escolhe as pessoas.</p>') + '</div>';
     } else {
+      if (i >= idx('ALMOX')) html += blocoAlmox(c);
       var pend = Object.keys(c.pendenciasPorSetor || {});
       var podeTrocar = !ehTroca && c.etapa !== 'DESMOB';
       html += '<div class="bloco"><h3>' + esc(et.nome) + (pend.length ? ' · falta: ' + pend.map(function (s) { return esc(S.setores[s] || s) + ' (' + c.pendenciasPorSetor[s].total + ')'; }).join(', ') : ' · tudo OK') + '</h3>' +
@@ -452,6 +478,49 @@ th .todos{margin-top:4px}
         (c.pendentes ? '<span class="dica">' + c.pendentes + ' item(ns) pendente(s).</span>' : '') + '</div>';
     }
     $('#gaveta').innerHTML = html;
+  }
+
+  /* Almoxarifado do card: solicitação (supervisor) → separação → coleta no dia da integração. */
+  function blocoAlmox(c) {
+    var a = c.almox || {}, i = idx(c.etapa);
+    var podeSol = S.eu.coordena || S.eu.destrava, podeAlm = podeMarcar('almox_separacao');
+    var passo = function (k, titulo, quem, ativo) {
+      var f = a[k];
+      return '<div class="passo' + (f ? ' feito' : ativo ? ' agora' : '') + '"><b>' + (f ? '✓ ' : '') + titulo + '</b><span>' +
+        (f ? esc(f.por) + ' · ' + esc(f.em) + (f.obs ? ' · ' + esc(f.obs) : '') : quem) + '</span></div>';
+    };
+    var sol = a.solicitacao;
+    var h = '<div class="bloco"><h3>Almoxarifado</h3><div class="passos">' +
+      passo('solicitacao', 'Solicitação', 'Supervisor escolhe itens e quantidades', !sol) +
+      passo('separacao', 'Separação', 'Almoxarifado separa o material', sol && !a.separacao) +
+      passo('coleta', 'Coleta', 'No dia da integração' + (c.data_integracao ? ' (' + esc(dataBonita(c.data_integracao)) + ')' : ''), a.separacao && !a.coleta && i >= idx('INTEGRACAO')) +
+      '</div>';
+    if (sol) {
+      h += '<div class="tabela"><table><thead><tr><th>Item</th><th style="width:90px">Qtd.</th></tr></thead><tbody>' +
+        sol.itens.map(function (x) { return '<tr><td>' + esc(x.item) + '</td><td>' + x.qtd + '</td></tr>'; }).join('') + '</tbody></table></div>';
+    }
+    var bts = [];
+    if (!a.separacao && podeSol) bts.push('<button class="btn' + (sol ? ' btn--vazado' : '') + ' btn--pequeno" type="button" data-a="solicitar">' + (sol ? 'Editar solicitação' : 'Fazer solicitação') + '</button>');
+    if (sol && !a.separacao && podeAlm) bts.push('<button class="btn btn--pequeno" type="button" data-a="almox" data-passo="separacao">Marcar separado</button>');
+    if (a.separacao && !a.coleta && podeAlm) bts.push(i >= idx('INTEGRACAO')
+      ? '<button class="btn btn--pequeno" type="button" data-a="almox" data-passo="coleta">Confirmar coleta</button>'
+      : '<span class="dica">A coleta é confirmada na etapa Integração.</span>');
+    if (a.coleta && podeAlm) bts.push('<button class="btn btn--vazado btn--pequeno" type="button" data-a="desfazerAlmox" data-passo="coleta">Desfazer coleta</button>');
+    else if (a.separacao && podeAlm) bts.push('<button class="btn btn--vazado btn--pequeno" type="button" data-a="desfazerAlmox" data-passo="separacao">Desfazer separação</button>');
+    if (!sol && !podeSol) bts.push('<span class="dica">Aguardando a solicitação do supervisor.</span>');
+    return h + (bts.length ? '<div class="rodape">' + bts.join('') + '</div>' : '') + '</div>';
+  }
+
+  function janelaSolicitar(c) {
+    var sol = (c.almox || {}).solicitacao || { itens: [{ item: '', qtd: 1 }], obs: '' };
+    var linha = function (x) { return '<div class="mat-linha"><input list="materiais" maxlength="120" placeholder="Item" aria-label="Item" value="' + esc(x.item) + '"><input type="number" min="1" max="9999" value="' + (x.qtd || 1) + '" aria-label="Quantidade"><button class="btn btn--vazado" type="button" data-j="tirarMat" aria-label="Tirar">×</button></div>'; };
+    S.linhaMat = linha;
+    janela('Solicitação de material · ' + c.codigo,
+      '<p class="secao-sub">Escolha os itens e as quantidades para a equipe (' + ativos(c).length + ' pessoa(s)). O almoxarifado separa e a coleta é feita no dia da integração.</p>' +
+      '<datalist id="materiais">' + MATERIAIS.map(function (m) { return '<option>' + esc(m) + '</option>'; }).join('') + '</datalist>' +
+      '<div id="sMat">' + sol.itens.map(linha).join('') + '</div><button class="btn btn--vazado btn--pequeno" type="button" data-j="maisMat">+ outro item</button>' +
+      '<div class="campo" style="margin-top:12px"><label for="sObs">Observação</label><textarea id="sObs" maxlength="300">' + esc(sol.obs || '') + '</textarea></div>',
+      '<button class="btn btn--vazado" type="button" data-j="fechar">Cancelar</button><button class="btn" type="button" data-j="salvarSolicitacao">Enviar ao almoxarifado</button>');
   }
 
   /* ---------------- janelas ---------------- */
@@ -586,6 +655,10 @@ th .todos{margin-top:4px}
         janelaMotivo('Trocar ' + (pt ? pt.nome : ''), 'A pessoa sai deste card e nasce um card de troca na coluna Troca, só para a vaga de ' + esc(pt ? pt.perfil : '') +
           '. O substituto passa por Seleção, Convocação, EHS e Logística e entra aqui quando alcançar esta etapa.', 'Abrir troca', 'confTrocar', ' data-mat="' + esc(a.getAttribute('data-mat')) + '"');
       }
+      else if (act === 'solicitar') janelaSolicitar(c);
+      else if (act === 'almox') acao('mobAlmox', { id: c.id, passo: a.getAttribute('data-passo') },
+        a.getAttribute('data-passo') === 'coleta' ? 'Coleta confirmada.' : 'Material separado.').catch(function (er) { recado(traduzirErro(er), 'erro'); });
+      else if (act === 'desfazerAlmox') acao('mobAlmox', { id: c.id, passo: a.getAttribute('data-passo'), desfazer: true }, 'Desfeito.').catch(function (er) { recado(traduzirErro(er), 'erro'); });
       else if (act === 'remover') janelaMotivo('Tirar da mobilização', 'A pessoa sai do card, mas fica no histórico. Se for substituir, inclua a outra pessoa depois.', 'Tirar', 'confRemover', ' data-mat="' + esc(a.getAttribute('data-mat')) + '"');
       else if (act === 'reconferir') acao('mobReconferir', { id: c.id }).then(function (r) { recado(r.alteradas ? r.alteradas + ' pessoa(s) com verificação atualizada.' : 'Nada mudou na VAGAS MESTRE para estas pessoas.', 'ok'); }).catch(function (er) { recado(traduzirErro(er), 'erro'); });
       else if (act === 'voltar') acao('mobVoltar', { id: c.id }, 'Voltou uma etapa.').catch(function (er) { recado(traduzirErro(er), 'erro'); });
@@ -633,6 +706,17 @@ th .todos{margin-top:4px}
       pr.then(fecharJanela).catch(function (er) { j.disabled = false; avisoJanela(traduzirErro(er)); });
     }
     else if (jj === 'forcar' && cc) { fecharJanela(); avancar(cc, true); }
+    else if (jj === 'maisMat') $('#sMat').insertAdjacentHTML('beforeend', S.linhaMat({ item: '', qtd: 1 }));
+    else if (jj === 'tirarMat') { if ($('#sMat').children.length > 1) j.parentNode.remove(); }
+    else if (jj === 'salvarSolicitacao' && cc) {
+      var itens = Array.prototype.map.call(document.querySelectorAll('#sMat .mat-linha'), function (l) {
+        var ins = l.querySelectorAll('input'); return { item: ins[0].value.trim(), qtd: +ins[1].value };
+      }).filter(function (x) { return x.item && x.qtd > 0; });
+      if (!itens.length) { avisoJanela('Coloque pelo menos um item com quantidade.'); return; }
+      j.disabled = true;
+      acao('mobAlmox', { id: cc.id, passo: 'solicitacao', itens: itens, obs: $('#sObs').value.trim() }, 'Solicitação enviada ao almoxarifado.').then(fecharJanela)
+        .catch(function (er) { j.disabled = false; avisoJanela(traduzirErro(er)); });
+    }
     else if (jj === 'confTrocar' && cc) {
       var mt = $('#jMotivo').value.trim();
       if (!mt) { avisoJanela('Escreva o motivo.'); return; }

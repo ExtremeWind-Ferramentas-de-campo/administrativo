@@ -659,6 +659,16 @@ dia.
   CHAMADOS e CHAMADOS_MSG na planilha do portal e a pasta "Extreme Wind — Anexos de Chamados" no Drive.
 - `sw.js` v27.
 
+### v1.22.0 (prévia local, NÃO publicada) — 17/12/2026
+- Mobilização ganha duas etapas, a pedido do usuário:
+  - **Almoxarifado** (depois da Documentação/EHS): o supervisor faz a solicitação à mão, com itens e quantidades
+    para a equipe, e o almoxarifado marca a separação. Substitui o antigo item "Kit EPI (REQ)" da Logística.
+  - **Integração** (antes de Mobilizado): integração no cliente (Segurança, por pessoa; saiu da EHS) e a coleta do
+    material, feita no dia da integração (almoxarifado). A data da integração vem da Reunião Diária.
+- Novo setor **Almoxarifado** no sino (antes caía junto da Logística). "Devolução do material" na Desmobilização passa ao almoxarifado.
+- A troca agora junta no card original só depois da Integração.
+- Apps Script: ação `mobAlmox` (1 linha nova no `doPost`); a aba MOB_CARDS ganha as colunas `data_integracao` e `almox`.
+
 ### v1.19.0 — 14/12/2026
 - **Mobilização: o start vem da Reunião Diária.** A mobilização só nasce quando a Reunião Diária avança o projeto
   para o Bloco 2 (Mobilização). O portal confere a Reunião a cada 15 minutos (e ao abrir a tela) e cria o card
