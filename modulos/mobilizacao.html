@@ -36,6 +36,9 @@
 .quadro{display:grid;grid-template-columns:repeat(var(--n,7),minmax(215px,1fr));gap:10px;overflow-x:auto;padding-bottom:10px}
 .col--troca{background:var(--alerta-fraco);border-color:var(--alerta)}
 .card--troca{border-left:4px solid var(--alerta)}
+.card--novo{box-shadow:0 0 0 3px var(--primaria,#1f6feb);animation:mobPisca 1.2s ease-in-out 3}
+@keyframes mobPisca{50%{box-shadow:0 0 0 6px transparent}}
+.cand-fora{margin:6px 0 0;font-size:.85rem;color:var(--texto-suave,#666)}
 .origem{font-size:.74rem;color:var(--muted);margin-top:4px}
 .ligacao{border-left:4px solid var(--alerta);background:var(--alerta-fraco)}
 .etiqueta--alerta{background:var(--alerta);color:#fff;border-color:transparent}
@@ -201,6 +204,7 @@ th .todos{margin-top:4px}
     NADA: 'Essas pessoas já estão nesta mobilização.',
     DROPBOX: 'Não consegui baixar a VAGAS MESTRE do Dropbox agora. Tente de novo em instantes.',
     EM_OUTRA: 'Essas pessoas já estão em outra mobilização em andamento.',
+    INDISPONIVEL: 'Essas pessoas não estão disponíveis (em campo ou fora de Reservas/Aguardando convocação).',
     SO_PELA_RD: 'A mobilização nasce sozinha quando a Reunião Diária avança o projeto para o Bloco 2 (Mobilização).',
     TROCA_NAO_CABE: 'Não dá para abrir troca aqui: num card de troca, tire a pessoa e escolha outra; antes da Seleção ou na Desmobilização não há troca.',
     TROCA_ABERTA: 'Há uma troca andando para esta mobilização. Termine ou cancele a troca antes de encerrar.',
@@ -218,6 +222,7 @@ th .todos{margin-top:4px}
       S.cards = r.cards; S.base = r.base; S.perfis = r.perfis; S.encerradas = r.encerradas;
       S.etapaTroca = r.etapaTroca || { id: 'TROCA', nome: 'Troca' }; S.rd = r.rd || {}; S.blocosRD = r.blocosRD || {};
       S.carregado = true;
+      avisarStartRD();
       tudo();
     }).catch(function (e) { if (e && e.motivo !== 'SESSAO') recado(traduzirErro(e), 'erro'); });
   }
@@ -243,6 +248,20 @@ th .todos{margin-top:4px}
       if (window.SinoPortal) window.SinoPortal.atualizar();
       return r;
     });
+  }
+
+  /* A Reunião Diária deu o start: card novo que esta pessoa ainda não viu (guardado no navegador). */
+  function avisarStartRD() {
+    var CHAVE = 'mob_vistos_' + S.eu.matricula, vistos = null;
+    try { vistos = JSON.parse(localStorage.getItem(CHAVE) || 'null'); } catch (e) { vistos = null; }
+    var ids = S.cards.map(function (c) { return c.id; });
+    var novos = vistos ? S.cards.filter(function (c) { return c.origem === 'RD' && vistos.indexOf(c.id) < 0; }) : [];
+    try { localStorage.setItem(CHAVE, JSON.stringify(ids)); } catch (e) { /* navegador sem espaço: só não avisa */ }
+    if (!novos.length) return;
+    S.novos = S.novos || {};
+    novos.forEach(function (c) { S.novos[c.id] = true; });
+    recado('🚀 A Reunião Diária deu o start: ' + novos.map(function (c) { return c.codigo + ' ' + c.parque; }).join(', ') + '.', 'ok');
+    setTimeout(function () { S.novos = {}; if (S.view === 'quadro') tudo(); }, 15000);
   }
 
   /* ---------------- regras na tela (o servidor confere de novo) ---------------- */
@@ -286,6 +305,7 @@ th .todos{margin-top:4px}
     var rd = S.rd || {};
     $('#baseInfo').innerHTML = t + (b.erro ? ' · <strong>Última cópia automática falhou</strong>' : '') +
       '<br>Reunião Diária: ' + (rd.lida ? 'conferida em ' + esc(dataHora(rd.lida)) : 'ainda não conferida') +
+      (rd.aviso ? ' · último start avisado pela Reunião em ' + esc(dataHora(rd.aviso)) : '') +
       (rd.erro ? ' · <strong>a última leitura falhou</strong>' : '') + ' · a mobilização nasce quando o projeto é avançado para o Bloco 2 (Mobilização).';
     $('#baseInfo').className = 'base-info' + (b.erro || rd.erro ? ' erro' : '');
     $('#acoesTopo').innerHTML = S.eu.coordena
@@ -317,7 +337,7 @@ th .todos{margin-top:4px}
     var meus = Object.keys(c.pendenciasPorSetor || {}).filter(function (s) { return S.eu.setores.indexOf(s) > -1; })
       .reduce(function (s, k) { return s + c.pendenciasPorSetor[k].total; }, 0);
     var rdFora = c.rd_park_id && c.rd_bloco && c.rd_bloco !== 'b2';
-    return '<button class="card' + (c.origem === 'TROCA' ? ' card--troca' : '') + '" data-id="' + c.id + '" type="button"><div class="card-id">' + codigo(c) + '</div>' +
+    return '<button class="card' + (c.origem === 'TROCA' ? ' card--troca' : '') + (S.novos && S.novos[c.id] ? ' card--novo' : '') + '" data-id="' + c.id + '" type="button"><div class="card-id">' + codigo(c) + '</div>' +
       '<div class="card-t">' + esc(c.parque) + '</div>' +
       '<div class="card-m">' + esc(c.cliente) + ' · ' + (at.length || total(c)) + ' pessoa(s) · ' + esc(dataBonita(c.inicio)) + '</div>' +
       (tot ? '<div class="barrinha"><span style="width:' + Math.round(ok / tot * 100) + '%"></span></div><div class="card-m">' + ok + '/' + tot + ' itens OK</div>' : '') +
@@ -550,42 +570,49 @@ th .todos{margin-top:4px}
     janela('Escolher pessoas · ' + c.codigo, '<p class="vazio">Carregando a lista da VAGAS MESTRE…</p>', '');
     chamar('mobCandidatos', { id: c.id }).then(function (r) {
       if (!r.ok) throw r;
-      S.cand = r.candidatos; S.candSel = {};
+      S.cand = r.candidatos; S.candSel = {}; S.candFora = r.ocultos || {};
       janela('Escolher pessoas · ' + c.codigo,
         '<div class="cand-filtros"><input type="search" id="cBusca" placeholder="Buscar nome, matrícula, cidade…">' +
-        '<label><input type="checkbox" id="cDisp" checked> Só disponíveis</label><label><input type="checkbox" id="cVaga" checked> Só com vaga no pedido</label></div>' +
+        '<label><input type="checkbox" id="cVaga" checked> Só com vaga no pedido</label></div>' + textoFora(S.candFora) +
         '<div class="cand-lista" id="cLista"></div>',
         '<span class="esquerda secao-sub" id="cConta" style="margin:0">Nenhuma selecionada</span><button class="btn btn--vazado" type="button" data-j="fechar">Cancelar</button><button class="btn" type="button" data-j="incluir" data-id="' + c.id + '">Incluir</button>');
       listaCandidatos();
     }).catch(function (e) { fecharJanela(); recado(traduzirErro(e), 'erro'); });
   }
 
+  /* Quem a lista esconde e por quê (o servidor já tirou). */
+  function textoFora(o) {
+    var partes = [];
+    if (o.campo) partes.push(o.campo + ' em campo (Parques Ativos da Reunião)');
+    if (o.outra) partes.push(o.outra + ' em outra mobilização');
+    if (o.indisponivel) partes.push(o.indisponivel + ' fora de Reservas/Aguardando convocação');
+    return partes.length ? '<p class="cand-fora">Só aparece quem está disponível. Fora da lista: ' + partes.join(' · ') + '.</p>' : '';
+  }
+
   function listaCandidatos() {
-    var q = ($('#cBusca').value || '').toLowerCase(), disp = $('#cDisp').checked, vaga = $('#cVaga').checked;
+    var q = ($('#cBusca').value || '').toLowerCase(), vaga = $('#cVaga').checked;
     var chk = function (v, nome) {
       if (!v || v.v === '') return '';
       return '<span class="etiqueta ' + (v.v === 's' ? 'etiqueta--ok' : 'etiqueta--falta') + '" title="' + esc(v.obs) + '">' + nome + (v.v === 's' ? ' OK' : ': ' + esc(v.obs)) + '</span>';
     };
     var lista = S.cand.filter(function (x) {
-      if (disp && !x.disponivel) return false;
       if (vaga && !x.vaga) return false;
       if (q && (x.nome + ' ' + x.matricula + ' ' + x.cidade + ' ' + x.uf + ' ' + x.nivel).toLowerCase().indexOf(q) < 0) return false;
       return true;
     }).sort(function (a, b) {
-      var pa = (a.emOutra ? 2 : 0) + (a.verificacoes.documentos.v === 'x' || a.verificacoes.treinamentos.v === 'x' ? 1 : 0);
-      var pb = (b.emOutra ? 2 : 0) + (b.verificacoes.documentos.v === 'x' || b.verificacoes.treinamentos.v === 'x' ? 1 : 0);
+      var pa = a.verificacoes.documentos.v === 'x' || a.verificacoes.treinamentos.v === 'x' ? 1 : 0;
+      var pb = b.verificacoes.documentos.v === 'x' || b.verificacoes.treinamentos.v === 'x' ? 1 : 0;
       return pa - pb || a.nome.localeCompare(b.nome);
     }).slice(0, 300);
     $('#cLista').innerHTML = lista.map(function (x) {
-      return '<label class="cand"' + (x.emOutra ? ' style="cursor:default;opacity:.7"' : '') + '><input type="checkbox" value="' + esc(x.matricula) + '"' +
-        (S.candSel[x.matricula] ? ' checked' : '') + (x.emOutra ? ' disabled' : '') + '><span>' +
+      return '<label class="cand"><input type="checkbox" value="' + esc(x.matricula) + '"' +
+        (S.candSel[x.matricula] ? ' checked' : '') + '><span>' +
         '<b>' + esc(x.nome) + '</b> <span class="m">Mat. ' + esc(x.matricula) + '</span><br>' +
         '<span class="m">' + esc(x.nivel || '—') + ' · ' + esc(x.perfil) + ' · ' + esc(x.status) + ' · ' + esc(x.cidade) + (x.uf ? '/' + esc(x.uf) : '') + '</span><br>' +
         (x.vaga ? '<span class="etiqueta etiqueta--azul">vaga: ' + esc(x.vaga) + '</span>' : '<span class="etiqueta">sem vaga no pedido</span>') +
-        (x.emOutra ? '<span class="etiqueta etiqueta--falta">já está na ' + esc(x.emOutra) + '</span>' : '') +
         chk(x.verificacoes.treinamentos, 'Treinamentos') + chk(x.verificacoes.documentos, 'Documentos') + chk(x.verificacoes.tdoc, 'TDOC') +
         '</span></label>';
-    }).join('') || '<p class="vazio" style="margin:12px">Ninguém com esses filtros. Desmarque “Só disponíveis” ou “Só com vaga no pedido”.</p>';
+    }).join('') || '<p class="vazio" style="margin:12px">Ninguém disponível com esses filtros. Desmarque “Só com vaga no pedido”.</p>';
   }
 
   function janelaMarcar(c, item, mat) {
@@ -676,9 +703,9 @@ th .todos{margin-top:4px}
       j.disabled = true;
       acao('mobIncluir', { id: +j.getAttribute('data-id'), matriculas: mats }).then(function (r) {
         fecharJanela();
-        var fora = r.emOutra || [];
+        var fora = (r.emOutra || []).concat(r.recusados || []);
         if (r.juntou) return;
-        recado((mats.length - fora.length) + ' pessoa(s) incluída(s).' + (fora.length ? ' Ficaram de fora (já em outra mobilização): ' + fora.join(', ') : ''), fora.length ? 'erro' : 'ok');
+        recado((mats.length - fora.length) + ' pessoa(s) incluída(s).' + (fora.length ? ' Ficaram de fora (não disponíveis): ' + fora.join(', ') : ''), fora.length ? 'erro' : 'ok');
       })
         .catch(function (er) { j.disabled = false; avisoJanela(traduzirErro(er)); });
     }

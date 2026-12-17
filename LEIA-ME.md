@@ -659,6 +659,19 @@ dia.
   CHAMADOS e CHAMADOS_MSG na planilha do portal e a pasta "Extreme Wind — Anexos de Chamados" no Drive.
 - `sw.js` v27.
 
+### v1.23.0 (prévia local, NÃO publicada) — 17/12/2026
+- **A Reunião Diária avisa o start.** Quando a Reunião avança um projeto para o Bloco 2, ela manda um aviso ao portal
+  (ação `mobAvisoRD`, sem login: só faz o portal ler a Reunião na hora, o que é seguro repetir; no máximo 1 leitura a
+  cada 20 s). O card nasce na hora, em vez de esperar até 15 min. A tela mostra "🚀 A Reunião Diária deu o start" e
+  destaca o card novo; a leitura de 15 min continua como reserva se o aviso falhar.
+  Precisa de 3 linhas no `dashboard-reuniao-diaria.html` (pacote separado, depende de autorização do dono da Reunião).
+- **Escolher pessoas mostra só quem está disponível.** Saem da lista: quem está na equipe de um projeto em Parques
+  Ativos (Bloco 1) da Reunião, mesmo que a VAGAS MESTRE ainda diga Reserva; quem não está em Reservas/Aguardando
+  convocação; quem já está em outra mobilização ou neste card. A janela diz quantos ficaram de fora e por quê.
+  A caixa "Só disponíveis" saiu (agora é sempre). O servidor recusa de novo na hora de incluir.
+  A equipe que a própria Reunião montou entra no card como veio (sem esse filtro).
+- Apps Script: só o `MobilizacaoEquipes.gs` + 1 linha no `doPost` (`mobAvisoRD`).
+
 ### v1.22.0 (prévia local, NÃO publicada) — 17/12/2026
 - Mobilização ganha duas etapas, a pedido do usuário:
   - **Almoxarifado** (depois da Documentação/EHS). A requisição é feita **só na Solicitação de Materiais** (para não

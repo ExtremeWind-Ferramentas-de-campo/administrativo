@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * MÓDULO: MOBILIZAÇÃO DE EQUIPES — prévia v1.22.0, 17/12/2026 (criado na v1.18.0)
+ * MÓDULO: MOBILIZAÇÃO DE EQUIPES — prévia v1.23.0, 17/12/2026 (criado na v1.18.0)
  * Cole como novo arquivo (Arquivo > + > Script, nome "MobilizacaoEquipes") no
  * projeto do portal (Apps Script "Supervisorio"), junto com Notificacoes.gs.
  * Usa do Codigo.gs: validarSessao_, abaUsuarios_, acharPorMatricula_,
@@ -18,6 +18,11 @@
  *     (MOB-0003-T1) só para aquela vaga. Ele aparece na coluna Troca, entra no
  *     fluxo (Seleção → Convocação → EHS → Logística) e, quando alcança a etapa
  *     do card original (ou passa da Integração), o substituto entra no original.
+ *
+ * prévia v1.23.0 (17/12/2026, só local):
+ *   - a Reunião Diária avisa o start (ação mobAvisoRD, sem login: só manda ler a Reunião agora).
+ *   - escolher pessoas mostra só quem pode ir: fora quem está em Parques Ativos (Bloco 1) da
+ *     Reunião, quem não está em Reservas/Aguardando convocação e quem já está em mobilização.
  *
  * prévia v1.22.0 (17/12/2026, só local; regras do usuário):
  *   - etapa ALMOXARIFADO depois da EHS e etapa INTEGRAÇÃO antes de Mobilizado.
@@ -133,6 +138,8 @@ const ABA_MOB_BASE = 'MOB_BASE';
 const MOB_RD_URL_PADRAO = 'https://script.google.com/macros/s/AKfycbwIsF277Wg6QTnUDVU019h5QDzowR3ShJEdBVeNixVmWM8b_Wp-chTO0dNrcV3FVmY/exec';
 const MOB_RD_BLOCO_START = 'b2';
 const MOB_RD_BLOCOS = { b1: 'Parques Ativos', b2: 'Mobilização', b3: 'Aprovação de Documentações', EXCLUIDO: 'fora da Reunião' };
+const MOB_RD_BLOCO_CAMPO = 'b1';                 // equipe destes projetos está em campo
+const MOB_AVISO_RD_SEG = 20;                     // aviso da Reunião: no máximo 1 leitura a cada 20 s
 const MOB_RD_EU = { matricula: 'RD', nome: 'Reunião Diária', rotulo: 'Reunião Diária (automático)', setores: [] };
 const MOB_ETAPA_TROCA = { id: 'TROCA', nome: 'Troca' };
 
@@ -244,7 +251,8 @@ function acaoMobCarregar_(p) {
     cards: d.cards.map(function (c) { return mobCardPublico_(c, d.pessoasDe(c.id), d); }),
     encerradas: d.encerradas,
     base: base.info,
-    rd: { lida: props.getProperty('MOB_RD_LIDA') || '', erro: props.getProperty('MOB_RD_ERRO') || '' },
+    rd: { lida: props.getProperty('MOB_RD_LIDA') || '', erro: props.getProperty('MOB_RD_ERRO') || '',
+      aviso: props.getProperty('MOB_RD_AVISO') || '' },
     perfis: mobPerfisPedido_(base)
   };
 }
@@ -318,19 +326,26 @@ function acaoMobCandidatos_(p) {
   if (!card) return { ok: false, motivo: 'NAO_ENCONTRADA' };
   const base = mobBase_();
   const ocupados = mobOcupados_(d);
+  const emCampo = mobEmCampo_();
   const nec = card.necessidade;
-  const lista = base.lista.map(function (b) {
+  const ocultos = { campo: 0, indisponivel: 0, outra: 0 };
+  const lista = base.lista.filter(function (b) {
+    if (notifNormalizar_(b.status) === 'DESQUALIFICADO') return false;
+    const fora = mobPorQueFora_(b, emCampo, ocupados, card.codigo);
+    if (fora && ocultos[fora] != null) ocultos[fora]++;
+    return !fora;
+  }).map(function (b) {
     const vaga = mobVagaPara_(b, nec);
     const auto = mobVerificar_(b, card, vaga ? vaga.perfil : b.nivel);
-    const disponivel = MOB_DISPONIVEIS.indexOf(notifNormalizar_(b.status)) > -1;
+    const disponivel = true;
     return {
       matricula: b.matricula, nome: b.nome, nivel: b.nivel, perfil: b.perfil, funcao: b.funcao,
       status: b.status, local: b.local, cidade: b.cidade, uf: b.uf, treinamentos: b.treinamentos,
-      vaga: vaga ? vaga.perfil : '', disponivel: disponivel, emOutra: ocupados[b.matricula] || '',
+      vaga: vaga ? vaga.perfil : '', disponivel: disponivel, emOutra: '',
       verificacoes: auto
     };
-  }).filter(function (c) { return notifNormalizar_(c.status) !== 'DESQUALIFICADO'; });
-  return { ok: true, candidatos: lista, base: base.info };
+  });
+  return { ok: true, candidatos: lista, ocultos: ocultos, base: base.info, rdLida: PropertiesService.getScriptProperties().getProperty('MOB_RD_LIDA') || '' };
 }
 
 /** { id, matriculas:[...] } -> inclui pessoas (da MOB_BASE) no card. */
@@ -344,11 +359,26 @@ function acaoMobIncluir_(p) {
     const d = mobLerTudo_();
     const card = d.cards.filter(function (c) { return c.id === Number(p.id); })[0];
     if (!card) return { ok: false, motivo: 'NAO_ENCONTRADA' };
-    const res = mobIncluirPessoas_(card, mats.map(function (m) { return { matricula: m }; }), eu, d, mobBase_());
-    if (!res.incluidos.length) return { ok: false, motivo: res.emOutra.length ? 'EM_OUTRA' : 'NADA', emOutra: res.emOutra };
+    const base = mobBase_();
+    const emCampo = mobEmCampo_();
+    const ocupados = mobOcupados_(d);
+    const recusados = [];
+    const podem = mats.filter(function (m) {
+      const b = base.porMatricula[m];
+      const fora = b ? mobPorQueFora_(b, emCampo, ocupados, card.codigo) : '';
+      if (fora === 'campo') recusados.push(b.nome + ' (em campo: ' + emCampo[m] + ')');
+      else if (fora === 'indisponivel') recusados.push(b.nome + ' (' + (b.status || 'sem status') + ')');
+      return fora !== 'campo' && fora !== 'indisponivel';
+    });
+    const res = mobIncluirPessoas_(card, podem.map(function (m) { return { matricula: m }; }), eu, d, base);
+    if (!res.incluidos.length) {
+      if (recusados.length) return { ok: false, motivo: 'INDISPONIVEL', recusados: recusados };
+      return { ok: false, motivo: res.emOutra.length ? 'EM_OUTRA' : 'NADA', emOutra: res.emOutra };
+    }
     const juntou = mobTalvezJuntarTroca_(card.id, eu);
     const r = mobResponderCard_(juntou || card.id);
     r.emOutra = res.emOutra;
+    r.recusados = recusados;
     if (juntou) r.juntou = { troca: card.codigo, saiu: card.id };
     return r;
   });
@@ -1102,6 +1132,53 @@ function mobLerRD_() {
   };
 }
 
+/** Quem está na equipe de um projeto em Parques Ativos (Bloco 1) da Reunião = em campo.
+ *  Guarda { matricula: parque } para a escolha de pessoas esconder essa gente. */
+function mobGuardarEmCampo_(rd, base) {
+  const ativos = {};
+  rd.parques.forEach(function (x) { if (x.Bloco === MOB_RD_BLOCO_CAMPO) ativos[x.ParkID] = String(x.NomeParque || '').trim(); });
+  const idx = mobIndiceNomes_(base);
+  const emCampo = {};
+  rd.equipe.forEach(function (e) {
+    if (!ativos[e.ParkID] || !String(e.Val1 || '').trim()) return;
+    const b = mobAcharNome_(idx, mobNomeRD_(e.Val1));
+    if (b) emCampo[b.matricula] = ativos[e.ParkID];
+  });
+  PropertiesService.getScriptProperties().setProperty('MOB_EM_CAMPO', JSON.stringify(emCampo));
+  return emCampo;
+}
+
+function mobEmCampo_() {
+  return mobJson_(PropertiesService.getScriptProperties().getProperty('MOB_EM_CAMPO'), {});
+}
+
+/** Por que a pessoa não pode ser escolhida ('' = pode). Só vale para a escolha manual:
+ *  a equipe que a própria Reunião montou entra como veio. */
+function mobPorQueFora_(b, emCampo, ocupados, codigoCard) {
+  if (ocupados[b.matricula]) return ocupados[b.matricula] === codigoCard ? 'neste' : 'outra';
+  if (emCampo[b.matricula]) return 'campo';
+  if (MOB_DISPONIVEIS.indexOf(notifNormalizar_(b.status)) < 0) return 'indisponivel';
+  return '';
+}
+
+/** { parkId? } sem sessão: a Reunião Diária avisa que deu o start (avançou um projeto para o
+ *  Bloco 2). Só manda ler a Reunião agora, o que já é seguro repetir; por isso não pede senha. */
+function acaoMobAvisoRD_(p) {
+  const cache = CacheService.getScriptCache();
+  if (cache.get('mob_aviso_rd')) return { ok: true, pulou: true };
+  cache.put('mob_aviso_rd', '1', MOB_AVISO_RD_SEG);
+  try {
+    const s = mobSincronizarRD_(true);
+    if (s.ocupado) return { ok: true, ocupado: true };
+    PropertiesService.getScriptProperties().setProperty('MOB_RD_AVISO',
+      Utilities.formatDate(new Date(), MOB_FUSO, "yyyy-MM-dd'T'HH:mm"));
+    return { ok: true, criadas: s.criadas.map(function (c) { return c.codigo; }) };
+  } catch (e) {
+    PropertiesService.getScriptProperties().setProperty('MOB_RD_ERRO', String(e).slice(0, 300));
+    return { ok: false, motivo: 'REUNIAO' };
+  }
+}
+
 /** Cria a mobilização de cada projeto que a Reunião avançou para o Bloco 2 e anota em
  *  que bloco os já criados estão agora. forcar=false: no máximo a cada 5 min. */
 function mobSincronizarRD_(forcar) {
@@ -1138,6 +1215,7 @@ function mobSincronizarRD_(forcar) {
         mobGravarCampos_(aba, c.linha, COLUNAS_MOB_CARDS, { rd_bloco: 'EXCLUIDO' });
       }
     });
+    mobGuardarEmCampo_(rd, base || mobBase_());
     // Refaz os avisos (bloco da Reunião pode ter mudado).
     const d2 = mobLerTudo_();
     d2.cards.forEach(function (c) { if (c.rd_park_id) mobAvisos_(c, d2.pessoasDe(c.id)); });
