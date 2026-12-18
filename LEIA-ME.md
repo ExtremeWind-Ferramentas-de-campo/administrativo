@@ -643,6 +643,16 @@ dia.
 
 ## Histórico de versões
 
+### v1.27.0 — 18/12/2026
+- **Incidente:** às 12:18 uma função temporária (`zsGuardarToken`, do ZapSign) rodada no editor gravou uma chave com `setProperties(..., true)`, que **apaga todas as outras** Propriedades do Script. Foram junto o `PEPPER`, as planilhas (`ID_*`), as chaves do Dropbox e outras. Sem o PEPPER nenhuma senha nem sessão confere: o portal caiu para todos às 13:54. O PEPPER é sorteado e não tinha cópia; foi criado um novo e as senhas de todos voltaram para o CPF (9 já estavam no CPF, 23 voltaram).
+- **`apps-script/Guardiao.gs` (novo) — protocolo de segurança, 3 camadas independentes:**
+  1. cópia de toda propriedade de configuração (PEPPER, `ID_*`, `ABA_*`, `DROPBOX_*`, `ZAPI_*`, pastas…) nas **Propriedades do Documento**, um cofre que `setProperties(..., true)` e `deleteAllProperties()` não alcançam;
+  2. `hash_()` pede o PEPPER a `pepperSeguro_()`: se sumiu, volta da cópia no mesmo pedido de login;
+  3. gatilho `guardiaoVerificar` a cada 5 min devolve o que sumiu e, se o PEPPER for **trocado**, volta o original. Tudo fica na aba LOG, ação `GUARDIAO` (guardada 180 dias, como as de segurança).
+  - Conferir: `guardiaoStatus()` (só nomes, nunca valores). Testar: `guardiaoAutoteste()`. Apagar uma configuração de propósito: `guardiaoEsquecer('CHAVE')`. Trocar o PEPPER de propósito: `guardiaoTrocarPepper_DESTROI_SENHAS()`.
+- `Codigo.gs`: `hash_` usa `pepperSeguro_()`; `definirPepper()` não cria outro PEPPER se houver cópia; `GUARDIAO` entra em `ACOES_SEGURANCA`.
+- **Regra para quem mexe no Supervisorio:** nunca `setProperties(obj, true)` nem `deleteAllProperties()`. Para gravar uma chave, `setProperty('CHAVE', valor)`.
+
 ### v1.26.3 — 18/12/2026
 - **Status RDO:** desfeita a v1.26.2 a pedido. Voltam os 4 botões da v1.26.1 (Validar, Stand-by, Stop-work EW, Stop-work Cliente) em grade 2x2.
 - `sw.js` v38 (acima da v37 da v1.26.2, para os navegadores pegarem a tela de volta).

@@ -68,7 +68,7 @@ const DIAS_LOG_OPERACAO  = 15;
 
 const ACOES_SEGURANCA = [
   'LOGIN', 'DEFINIR_SENHA', 'SOLICITAR_TROCA', 'CONFIRMAR_TROCA',
-  'RESET_ADMIN', 'CADASTRO', 'SALVAR_PERFIL', 'SESSAO_EXTERNA', 'ERRO'
+  'RESET_ADMIN', 'CADASTRO', 'SALVAR_PERFIL', 'SESSAO_EXTERNA', 'ERRO', 'GUARDIAO'
 ];
 
 const COLUNAS_USUARIOS = [
@@ -262,8 +262,8 @@ function configurarPlanilha() {
 /** Passo 4 — gera a chave secreta do hash. Rode UMA vez e nunca mais. */
 function definirPepper() {
   const props = PropertiesService.getScriptProperties();
-  if (props.getProperty('PEPPER')) {
-    Logger.log('PEPPER já existe. Não vou sobrescrever — isso invalidaria todas as senhas.');
+  if (props.getProperty('PEPPER') || guardiaoTemCopiaPepper_()) {
+    Logger.log('PEPPER já existe (ou tem cópia no Guardiao.gs). Não vou criar outro — isso invalidaria todas as senhas.');
     return;
   }
   props.setProperty('PEPPER', gerarAleatorio_(32));
@@ -1110,8 +1110,7 @@ function registrar_(matricula, acao, resultado, detalhe) {
    =========================================================================== */
 
 function hash_(texto, salt) {
-  const pepper = PropertiesService.getScriptProperties().getProperty('PEPPER');
-  if (!pepper) throw new Error('PEPPER não configurado. Rode definirPepper().');
+  const pepper = pepperSeguro_();   // Guardiao.gs: se o PEPPER sumiu, volta da cópia
   const bytes = Utilities.computeDigest(
     Utilities.DigestAlgorithm.SHA_256,
     String(salt) + String(texto) + pepper,
