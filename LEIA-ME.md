@@ -643,6 +643,10 @@ dia.
 
 ## Histórico de versões
 
+### v1.26.1 — 18/12/2026
+- **Status RDO:** botões da validação organizados. Linha de status em cima (bolinha + quem decidiu, com **Desfazer** como link no canto) e os 4 botões numa grade 2x2 fixa: Validar / Stand-by em cima, Stop-work EW / Stop-work Cliente embaixo. A decisão atual fica preenchida com a cor em vez de sumir. Só aparência; servidor igual.
+- `sw.js` v36.
+
 ### v1.26.0 — 18/12/2026
 - **Status RDO:** dois botões novos na validação do RDO, **Stop-work EW** e **Stop-work Cliente** (bolinha vermelha). Nenhuma decisão pede motivo escrito (nem o Stand-by): o botão já diz o motivo.
 - Placar ganha o item **Stop-work**. A linha do RDO mostra a decisão e quem decidiu para todos.
