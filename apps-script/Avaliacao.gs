@@ -1094,7 +1094,12 @@ function usuarioAvalLista_(u) {
   u.soLista = true;
   return u;
 }
-function podeQualquerAval_(u) { return !u.soLista && podeQualquerSetorAval_(u.perfil); }
+/* 18/12/2026: a matrícula 166 (Robson) avalia por QUALQUER setor, mesmo com a lista de avaliadores ligada. */
+const AVAL_MATRICULAS_QUALQUER_SETOR = ['166'];
+function podeQualquerAval_(u) {
+  if (AVAL_MATRICULAS_QUALQUER_SETOR.indexOf(String(u.matricula || '').replace(/\D/g, '')) > -1) return true;
+  return !u.soLista && podeQualquerSetorAval_(u.perfil);
+}
 /* roda uma vez no editor: monta a aba com a lista definida pelo Robson em 30/11/2026 */
 function criarListaAvaliadores() {
   const LISTA = [

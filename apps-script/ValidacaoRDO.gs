@@ -1,11 +1,17 @@
 /* ===========================================================================
-   VALIDAÇÃO DO RDO PELO LÍDER DE HUB  (v1.22.0 — 17/12/2026)
+   VALIDAÇÃO DO RDO PELO LÍDER DE HUB  (v1.22.0 — 17/12/2026; stand-by v1.25.0)
    ---------------------------------------------------------------------------
    No Status RDO, cada RDO novo ganha o botão "Validar". Só valida quem:
      1. tem "Líder de HUB" na coluna FUNÇÃO da MINI MASTER; e
      2. é o SUPERVISOR do parque daquele RDO no card da Reunião Diária
         (campo Supervisor do card, lido da API pública da RD).
    Ninguém mais valida, nem ADMIN nem DIRETORIA (decisão de 17/12/2026).
+   Exceção (18/12/2026): quem está em RDO_VALIDA_TODOS (matrícula 166, Robson)
+   decide os RDOs de TODOS os parques.
+
+   Duas decisões (v1.25.0 — 18/12/2026): VALIDAR (verde) ou STAND-BY (laranja,
+   com motivo obrigatório). Sem decisão = aguardando (amarelo). A coluna
+   "validado" guarda SIM ou STANDBY; a coluna "motivo" só vale no STANDBY.
 
    Unidade = um RDO (a linha da aba Relatorios, pelo ID "AAAAMMDD-HHMMSS-MAT").
    Um parque pode mandar mais de um RDO no mesmo dia (turbinas diferentes ou
@@ -29,7 +35,10 @@
    =========================================================================== */
 
 const ABA_RDO_VALID = 'RDO_VALIDACOES';
-const COLUNAS_RDO_VALID = ['id_rdo', 'data', 'parque', 'validado', 'matricula', 'nome', 'validado_em'];
+const COLUNAS_RDO_VALID = ['id_rdo', 'data', 'parque', 'validado', 'matricula', 'nome', 'validado_em', 'motivo'];
+const RDO_VALIDA_TODOS = ['166'];             // decidem os RDOs de todos os parques
+const RDO_DECISOES = ['SIM', 'STANDBY'];
+const RDO_MOTIVO_MAX = 300;
 const RDO_VALID_INICIO_PADRAO = '2026-12-18';
 const RDO_VALID_DIAS_PUBLICO = 21;
 const RDO_VALID_CACHE_PUB = 'rdo_validacoes_pub_v1';
@@ -72,7 +81,7 @@ function rdoEhNovo_(id) {
 /* ------------------------------------------------- parque e supervisor (RD) */
 
 /** Mesma normalização da RD: "OITIS MCU - EQ. 2" e "OITIS MCU 2" -> "oitis mcu 2". */
-function chaveParqueRd_(t) {
+function chaveParqueRdValid_(t) {
   return String(t == null ? '' : t)
     .normalize('NFD').replace(/[̀-ͯ]/g, '')
     .toLowerCase()
@@ -99,7 +108,7 @@ function supervisoresPorParque_() {
       const sup = String(p.Supervisor || '').replace(/\s+/g, ' ').trim();
       // "TROCA · ..." e "TÉCNICO · ..." são cards auxiliares, não parques.
       if (!nome || !sup || /^(troca|tecnico)\b/.test(chaveTexto_(nome))) return;
-      const k = chaveParqueRd_(nome);
+      const k = chaveParqueRdValid_(nome);
       if (!k) return;
       const item = mapa[k] || (mapa[k] = { nome: nome, sup: [] });
       if (item.sup.map(chaveTexto_).indexOf(chaveTexto_(sup)) === -1) item.sup.push(sup);
@@ -118,7 +127,7 @@ function supervisoresPorParque_() {
 
 /** Parque do RDO ("SÃO VITOR 1") -> item do card da RD, ou null. */
 function cardDoParqueRdo_(parqueRdo, mapa) {
-  const k = chaveParqueRd_(parqueRdo);
+  const k = chaveParqueRdValid_(parqueRdo);
   if (!k) return null;
   if (mapa[k]) return mapa[k];
   const grupo = RD_ALIAS_PARQUE.filter(function (g) { return g.indexOf(k) > -1; })[0];
@@ -141,10 +150,14 @@ function partesDoNome_(t) {
 }
 
 /** "Evair Sampaio" (RD) é a mesma pessoa que "EVAIR SAMPAIO DE SOUSA" (MINI MASTER)?
- *  Primeiro nome igual e todas as partes do nome da RD presentes no completo. */
+ *  Todas as partes do nome da RD têm de estar no nome completo, e:
+ *   - o primeiro nome é igual; ou
+ *   - a RD usa pelo menos 2 nomes (ex.: "Evair Sampaio" = "FRANCISCO EVAIR SAMPAIO SILVA",
+ *     quem é chamado pelo nome do meio). 17/12/2026. */
 function mesmaPessoa_(nomeRd, nomeCompleto) {
   const a = partesDoNome_(nomeRd), b = partesDoNome_(nomeCompleto);
-  if (!a.length || !b.length || a[0] !== b[0]) return false;
+  if (!a.length || !b.length) return false;
+  if (a[0] !== b[0] && a.length < 2) return false;
   return a.every(function (w) { return b.indexOf(w) > -1; });
 }
 
@@ -208,10 +221,18 @@ function abaRdoValid_(criar) {
     // ID e data como texto: sem isso o Sheets converte "2026-12-17" em Date
     aba.getRange('A:B').setNumberFormat('@');
   }
+  // Aba criada antes da v1.25.0 não tem a coluna "motivo" no cabeçalho.
+  if (aba && criar && aba.getLastColumn() < COLUNAS_RDO_VALID.length) {
+    aba.getRange(1, COLUNAS_RDO_VALID.length).setValue(COLUNAS_RDO_VALID[COLUNAS_RDO_VALID.length - 1]).setFontWeight('bold');
+  }
   return aba;
 }
 
-/** -> { id: { data, parque, matricula, nome, em } } — só as marcadas SIM. */
+function validaTodosRdo_(matricula) {
+  return RDO_VALIDA_TODOS.indexOf(soNumero_(matricula)) > -1;
+}
+
+/** -> { id: { decisao: 'SIM'|'STANDBY', data, parque, matricula, nome, em, motivo } } */
 function lerValidacoesRdo_() {
   const aba = abaRdoValid_(false);
   const mapa = {};
@@ -219,8 +240,10 @@ function lerValidacoesRdo_() {
   aba.getRange(2, 1, aba.getLastRow() - 1, COLUNAS_RDO_VALID.length).getDisplayValues()
     .forEach(function (l) {
       const id = String(l[0]).trim();
-      if (!id || String(l[3]).toUpperCase() !== 'SIM') return;
-      mapa[id] = { data: String(l[1]), parque: String(l[2]), matricula: String(l[4]).replace(/^'/, ''), nome: String(l[5]), em: String(l[6]) };
+      const decisao = String(l[3]).trim().toUpperCase();
+      if (!id || RDO_DECISOES.indexOf(decisao) === -1) return;
+      mapa[id] = { decisao: decisao, data: String(l[1]), parque: String(l[2]), matricula: String(l[4]).replace(/^'/, ''),
+                   nome: String(l[5]), em: String(l[6]), motivo: String(l[7] || '') };
     });
   return mapa;
 }
@@ -228,24 +251,28 @@ function lerValidacoesRdo_() {
 
 /* ------------------------------------------------- encaixe no Status RDO */
 
-/** Acrescenta em cada relatório: novo, validado {nome, em} e podeValidar.
- *  Chamado pelo acaoRdoStatus_. Falha aqui não derruba a tela: volta sem botão. */
+/** Acrescenta em cada relatório: novo, validado {nome, em}, standby {nome, em, motivo}
+ *  e podeValidar. Chamado pelo acaoRdoStatus_. Falha aqui não derruba a tela: volta sem botão. */
 function anotarValidacaoRdo_(relatorios, matricula) {
-  const info = { inicio: rdoValidInicio_(), souLider: false, meusParques: [], erro: '' };
+  const todos = validaTodosRdo_(matricula);
+  const info = { inicio: rdoValidInicio_(), souLider: false, todos: todos, meusParques: [], erro: '' };
   let valid = {}, lider = null, mapaSup = {};
   try { valid = lerValidacoesRdo_(); } catch (e) { info.erro = 'validações: ' + e.message; }
-  try {
-    lider = liderDeHub_(matricula);
-    if (lider) mapaSup = supervisoresPorParque_();
-  } catch (e) { info.erro = e.message; lider = null; }
+  if (!todos) {
+    try {
+      lider = liderDeHub_(matricula);
+      if (lider) mapaSup = supervisoresPorParque_();
+    } catch (e) { info.erro = e.message; lider = null; }
+  }
 
   info.souLider = !!lider;
   info.meusParques = parquesDoLider_(lider, mapaSup);
   relatorios.forEach(function (r) {
     r.novo = rdoEhNovo_(r.id);
     const v = r.id ? valid[r.id] : null;
-    r.validado = v ? { nome: v.nome, em: v.em } : null;
-    r.podeValidar = r.novo && liderResponde_(lider, r.parque, mapaSup);
+    r.validado = v && v.decisao === 'SIM' ? { nome: v.nome, em: v.em } : null;
+    r.standby = v && v.decisao === 'STANDBY' ? { nome: v.nome, em: v.em, motivo: v.motivo } : null;
+    r.podeValidar = r.novo && (todos || liderResponde_(lider, r.parque, mapaSup));
   });
   return info;
 }
@@ -253,14 +280,17 @@ function anotarValidacaoRdo_(relatorios, matricula) {
 
 /* ---------------------------------------------------------- validar / desfazer */
 
-/** { id, valor: 'SIM' | '' } -> { ok, id, validado } ; valor vazio = desfazer. */
+/** { id, valor: 'SIM' | 'STANDBY' | '', motivo } -> { ok, id, validado, standby } ;
+ *  valor vazio = desfazer; STANDBY exige motivo. */
 function acaoRdoValidar_(p) {
   const matricula = validarSessao_(p.token);
   if (!matricula) return { ok: false, motivo: 'SESSAO' };
 
   const id = String(p.id || '').trim();
   const valor = String(p.valor || '').toUpperCase();
-  if (!id || (valor && valor !== 'SIM')) return { ok: false, motivo: 'DADOS_INVALIDOS' };
+  const motivoSb = valor === 'STANDBY' ? String(p.motivo || '').replace(/\s+/g, ' ').trim().slice(0, RDO_MOTIVO_MAX) : '';
+  if (!id || (valor && RDO_DECISOES.indexOf(valor) === -1)) return { ok: false, motivo: 'DADOS_INVALIDOS' };
+  if (valor === 'STANDBY' && motivoSb.length < 3) return { ok: false, motivo: 'SEM_MOTIVO' };
   if (!rdoEhNovo_(id)) return { ok: false, motivo: 'RDO_ANTIGO' };
 
   // Data e parque vêm da planilha do RDO, não do navegador.
@@ -272,11 +302,17 @@ function acaoRdoValidar_(p) {
   }
   if (!rdo) return { ok: false, motivo: 'RDO_NAO_ENCONTRADO' };
 
-  const lider = liderDeHub_(matricula);
-  if (!lider) return { ok: false, motivo: 'SO_LIDER_HUB' };
-  let mapaSup;
-  try { mapaSup = supervisoresPorParque_(); } catch (e) { return { ok: false, motivo: 'RD_INDISPONIVEL', detalhe: e.message }; }
-  if (!liderResponde_(lider, rdo.parque, mapaSup)) return { ok: false, motivo: 'OUTRO_SUPERVISOR' };
+  let quem;
+  if (validaTodosRdo_(matricula)) {
+    const u = acharPorMatricula_(abaUsuarios_(), matricula);
+    quem = { matricula: soNumero_(matricula), nome: String((u && u.dados && u.dados.nome) || ('matrícula ' + matricula)) };
+  } else {
+    quem = liderDeHub_(matricula);
+    if (!quem) return { ok: false, motivo: 'SO_LIDER_HUB' };
+    let mapaSup;
+    try { mapaSup = supervisoresPorParque_(); } catch (e) { return { ok: false, motivo: 'RD_INDISPONIVEL', detalhe: e.message }; }
+    if (!liderResponde_(quem, rdo.parque, mapaSup)) return { ok: false, motivo: 'OUTRO_SUPERVISOR' };
+  }
 
   const trava = LockService.getScriptLock();
   if (!trava.tryLock(20000)) return { ok: false, motivo: 'OCUPADO' };
@@ -288,7 +324,7 @@ function acaoRdoValidar_(p) {
       for (let i = 0; i < ids.length; i++) if (String(ids[i][0]).trim() === id) { linha = i + 2; break; }
     }
     const agora = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM/yyyy HH:mm');
-    const nova = [id, rdo.data, rdo.parque, 'SIM', "'" + matricula, lider.nome, agora];
+    const nova = [id, rdo.data, rdo.parque, valor, "'" + matricula, quem.nome, agora, motivoSb];
     if (!valor) {
       if (linha > -1) aba.deleteRow(linha);
     } else if (linha > -1) {
@@ -297,8 +333,10 @@ function acaoRdoValidar_(p) {
       aba.appendRow(nova);
     }
     CacheService.getScriptCache().remove(RDO_VALID_CACHE_PUB);
-    registrar_(matricula, 'RDO_VALIDAR', 'OK', id + ' | ' + rdo.parque + ' | ' + (valor || 'DESFEITO'));
-    return { ok: true, id: id, validado: valor ? { nome: lider.nome, em: agora } : null };
+    registrar_(matricula, 'RDO_VALIDAR', 'OK', id + ' | ' + rdo.parque + ' | ' + (valor || 'DESFEITO') + (motivoSb ? ' | ' + motivoSb : ''));
+    return { ok: true, id: id,
+             validado: valor === 'SIM' ? { nome: quem.nome, em: agora } : null,
+             standby: valor === 'STANDBY' ? { nome: quem.nome, em: agora, motivo: motivoSb } : null };
   } finally {
     trava.releaseLock();
   }
@@ -316,12 +354,16 @@ function rdoValidacoesPublico_() {
   limite.setDate(limite.getDate() - RDO_VALID_DIAS_PUBLICO);
   const limiteIso = Utilities.formatDate(limite, Session.getScriptTimeZone(), 'yyyy-MM-dd');
 
+  // "validacoes" continua só com os SIM (a Reunião Diária antiga lê só ela);
+  // "standby" é a lista nova. Sem nome, matrícula nem motivo.
   const mapa = lerValidacoesRdo_();
-  const lista = Object.keys(mapa)
-    .filter(function (id) { return dataDoIdRdo_(id) >= limiteIso; })
-    .map(function (id) { return { id: id, data: mapa[id].data, parque: mapa[id].parque }; });
+  const recentes = Object.keys(mapa).filter(function (id) { return dataDoIdRdo_(id) >= limiteIso; });
+  const daDecisao = function (d) {
+    return recentes.filter(function (id) { return mapa[id].decisao === d; })
+      .map(function (id) { return { id: id, data: mapa[id].data, parque: mapa[id].parque }; });
+  };
 
-  const r = { ok: true, desde: rdoValidInicio_(), validacoes: lista };
+  const r = { ok: true, desde: rdoValidInicio_(), validacoes: daDecisao('SIM'), standby: daDecisao('STANDBY') };
   try { cache.put(RDO_VALID_CACHE_PUB, JSON.stringify(r), 60); } catch (e) { /* sem cache */ }
   return r;
 }
@@ -350,5 +392,8 @@ function testarValidacaoRdo() {
     return !lideres.some(function (l) { return mapa[k].sup.some(function (s) { return mesmaPessoa_(s, l.nome); }); });
   }).map(function (k) { return mapa[k].nome + ' (' + mapa[k].sup.join(' / ') + ')'; });
   if (semLider.length) Logger.log('Parques da RD cujo supervisor NÃO é Líder de HUB: ' + semLider.join('; '));
-  Logger.log('Validações gravadas: ' + Object.keys(lerValidacoesRdo_()).length);
+  const gravadas = lerValidacoesRdo_();
+  const sb = Object.keys(gravadas).filter(function (k) { return gravadas[k].decisao === 'STANDBY'; }).length;
+  Logger.log('Decisões gravadas: ' + Object.keys(gravadas).length + ' (stand-by: ' + sb + ')');
+  Logger.log('Decidem todos os parques: ' + RDO_VALIDA_TODOS.join(', '));
 }

@@ -380,7 +380,9 @@ function chamadosChaveInfo_(id) { return 'CHM-I-' + id + '.'; }
 function chamadosAtendentes_() {
   const prop = PropertiesService.getScriptProperties().getProperty('CHAMADOS_ATENDENTES');
   const lista = prop ? prop.split(',') : CHAMADOS_ATENDENTES_PADRAO;
-  return lista.map(function (s) { return String(s).replace(/^'/, '').trim(); }).filter(String);
+  // 18/12/2026: a 166 (Robson) atende sempre, mesmo se a propriedade mudar a lista.
+  return lista.concat(['166']).map(function (s) { return String(s).replace(/^'/, '').trim(); })
+    .filter(function (s, i, todos) { return s && todos.indexOf(s) === i; });
 }
 
 /** Quem está chamando: matrícula, nome, setor e se atende chamados. */

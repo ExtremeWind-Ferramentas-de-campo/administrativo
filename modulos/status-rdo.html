@@ -76,9 +76,12 @@
   /* Validação do Líder de HUB (v1.22.0): só nos RDOs enviados a partir do início. */
   .rdo-valid{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px dashed var(--linha);padding-top:9px;cursor:default}
   .rdo-valid-txt{flex:1;min-width:0;font-size:.8rem;color:var(--muted)}
-  .rdo-valid .bolinha{width:10px;height:10px;border-radius:50%;flex:none;background:var(--alerta)}
+  /* Mesmas cores da bolinha na Reunião Diária: amarelo aguardando, verde validado, laranja stand-by (v1.25.0). */
+  .rdo-valid .bolinha{width:10px;height:10px;border-radius:50%;flex:none;background:#eab308}
   .rdo-valid.ok .bolinha{background:var(--ok)}
+  .rdo-valid.sb .bolinha{background:#f97316}
   .rdo-valid .btn{flex:none}
+  .rdo-valid-motivo{display:block;font-size:.76rem;color:var(--faint);margin-top:2px;overflow-wrap:anywhere}
   /* Percentuais do quadro da RD (v1.23.0): mesmos números da Reunião Diária. */
   .rdo-num{display:flex;flex-direction:column;gap:5px;background:var(--card-2);border-radius:8px;padding:9px 10px}
   .rdo-num-lin{display:flex;justify-content:space-between;gap:8px;font-size:.8rem;color:var(--muted)}
@@ -217,7 +220,8 @@ function desenhar(res){
   var enviados = res.projetos.filter(function(p){ return p.estado === 'ENVIADO'; }).length;
   var faltam   = res.projetos.filter(function(p){ return p.estado === 'FALTA'; }).length;
   var pendentes = res.projetos.filter(function(p){ return p.estado !== 'ENVIADO'; });
-  var aguardando = res.relatorios.filter(function(r){ return r.novo && !r.validado; }).length;
+  var aguardando = res.relatorios.filter(function(r){ return r.novo && !r.validado && !r.standby; }).length;
+  var emStandby  = res.relatorios.filter(function(r){ return r.novo && r.standby; }).length;
 
   var html = '';
 
@@ -240,6 +244,8 @@ function desenhar(res){
         '<div class="placar-rot">' + (res.fimDeSemana ? 'Sem RDO (livre)' : 'Falta enviar') + '</div></div>' +
       (aguardando ? '<div class="placar-item" style="--c:var(--alerta)"><div class="placar-num">' + aguardando + '</div>' +
         '<div class="placar-rot">Aguardando validação</div></div>' : '') +
+      (emStandby ? '<div class="placar-item" style="--c:#f97316"><div class="placar-num">' + emStandby + '</div>' +
+        '<div class="placar-rot">Em stand-by</div></div>' : '') +
     '</div>';
 
     html += '<h2 class="secao-tit">Cobrança do dia' + (pendentes.length ? ' (' + pendentes.length + ')' : '') + '</h2>';
@@ -278,7 +284,10 @@ function desenhar(res){
 
   html += '<h2 class="secao-tit">Relatórios encontrados (' + res.total + ')</h2>';
   var v = res.validacao || {};
-  if(v.souLider){
+  if(v.todos){
+    html += '<p class="meus-parques">Você valida ou coloca em stand-by os RDOs de <strong>todos os parques</strong>.' +
+      (v.erro ? ' <span style="color:var(--erro)">(' + esc(v.erro) + ')</span>' : '') + '</p>';
+  }else if(v.souLider){
     html += '<p class="meus-parques">Você valida os RDOs dos parques em que é supervisor na Reunião Diária: ' +
       (v.meusParques && v.meusParques.length ? '<strong>' + v.meusParques.map(esc).join(', ') + '</strong>' : '<strong>nenhum parque encontrado com o seu nome</strong>') +
       (v.erro ? ' <span style="color:var(--erro)">(' + esc(v.erro) + ')</span>' : '') + '</p>';
@@ -352,7 +361,8 @@ var MSG_VALIDAR = {
   OUTRO_SUPERVISOR:   'Você não é o supervisor deste parque na Reunião Diária.',
   RDO_ANTIGO:         'Este RDO é anterior ao início da validação.',
   RDO_NAO_ENCONTRADO: 'Não achei este RDO na planilha. Atualize a tela.',
-  RD_INDISPONIVEL:    'Não consegui ler a Reunião Diária para conferir o supervisor.'
+  RD_INDISPONIVEL:    'Não consegui ler a Reunião Diária para conferir o supervisor.',
+  SEM_MOTIVO:         'Escreva o motivo do stand-by.'
 };
 /* Números do quadro do RDO da Reunião Diária, calculados no servidor com o
    mesmo código da RD (PercentuaisRDO.gs). Aqui só desenha. */
@@ -380,31 +390,44 @@ function blocoNumeros(p, data){
 
 function blocoValidacao(r){
   if(!r.novo || !r.id) return '';
-  var ok = !!r.validado;
+  var ok = !!r.validado, sb = !ok && !!r.standby;
   var txt = ok
     ? 'Validado por <strong>' + esc(r.validado.nome || '') + '</strong>' + (r.validado.em ? ' · ' + esc(r.validado.em) : '')
-    : 'Aguardando validação do Líder de HUB';
-  var bt = r.podeValidar
-    ? '<button type="button" class="btn btn--pequeno' + (ok ? ' btn--vazado' : '') + '" data-validar="' + esc(r.id) + '" data-valor="' + (ok ? '' : 'SIM') + '">' +
-        (ok ? 'Desfazer' : 'Validar') + '</button>'
-    : '';
-  return '<div class="rdo-valid' + (ok ? ' ok' : '') + '" data-sem-pdf><span class="bolinha"></span><span class="rdo-valid-txt">' + txt + '</span>' + bt + '</div>';
+    : sb
+      ? 'Stand-by por <strong>' + esc(r.standby.nome || '') + '</strong>' + (r.standby.em ? ' · ' + esc(r.standby.em) : '') +
+        (r.standby.motivo ? '<span class="rdo-valid-motivo">Motivo: ' + esc(r.standby.motivo) + '</span>' : '')
+      : 'Aguardando validação do Líder de HUB';
+  var bt = function(valor, rot, vazado){
+    return '<button type="button" class="btn btn--pequeno' + (vazado ? ' btn--vazado' : '') + '" data-validar="' + esc(r.id) + '" data-valor="' + valor + '">' + rot + '</button>';
+  };
+  var bts = !r.podeValidar ? ''
+    : ok ? bt('', 'Desfazer', true)
+    : sb ? bt('SIM', 'Validar') + bt('', 'Desfazer', true)
+    : bt('SIM', 'Validar') + bt('STANDBY', 'Stand-by', true);
+  return '<div class="rdo-valid' + (ok ? ' ok' : sb ? ' sb' : '') + '" data-sem-pdf><span class="bolinha"></span><span class="rdo-valid-txt">' + txt + '</span>' + bts + '</div>';
 }
 function validarRdo(bt){
-  var id = bt.getAttribute('data-validar'), valor = bt.getAttribute('data-valor');
-  if(!valor && !confirm('Desfazer a validação deste RDO?')) return;
+  var id = bt.getAttribute('data-validar'), valor = bt.getAttribute('data-valor'), rotulo = bt.textContent;
+  var motivo = '';
+  if(!valor && !confirm('Desfazer a decisão deste RDO?')) return;
+  if(valor === 'STANDBY'){
+    motivo = (prompt('Motivo do stand-by deste RDO:') || '').trim();
+    if(!motivo){ recado(MSG_VALIDAR.SEM_MOTIVO, 'erro'); return; }
+  }
   bt.disabled = true; bt.textContent = 'Salvando…';
-  chamar('rdoValidar', { id: id, valor: valor })
+  chamar('rdoValidar', { id: id, valor: valor, motivo: motivo })
     .then(function(res){
       if(!res || !res.ok) throw { motivo: (res && res.motivo) || 'ERRO' };
-      (ULTIMO_RES ? ULTIMO_RES.relatorios : []).forEach(function(r){ if(r.id === id) r.validado = res.validado; });
+      (ULTIMO_RES ? ULTIMO_RES.relatorios : []).forEach(function(r){
+        if(r.id === id){ r.validado = res.validado || null; r.standby = res.standby || null; }
+      });
       if(ULTIMO_RES) desenhar(ULTIMO_RES);
-      recado(res.validado ? 'RDO validado.' : 'Validação desfeita.');
+      recado(res.validado ? 'RDO validado.' : res.standby ? 'RDO em stand-by.' : 'Decisão desfeita.');
     })
     .catch(function(err){
       if(err && err.motivo === 'SESSAO') return;
       recado(MSG_VALIDAR[err && err.motivo] || traduzirErro(err), 'erro');
-      bt.disabled = false; bt.textContent = valor ? 'Validar' : 'Desfazer';
+      bt.disabled = false; bt.textContent = rotulo;
     });
 }
 

@@ -643,6 +643,21 @@ dia.
 
 ## Histórico de versões
 
+### v1.25.0 — 18/12/2026
+- **Status RDO: botão Stand-by na validação do RDO.** Cada RDO novo tem **Validar** (verde) e **Stand-by** (laranja,
+  motivo obrigatório); sem decisão fica **aguardando** (amarelo). Dá para trocar a decisão e desfazer. O placar ganha
+  "Em stand-by". Invalidar ficou de fora a pedido (18/12).
+  - `apps-script/ValidacaoRDO.gs`: coluna `validado` guarda SIM ou STANDBY; coluna nova `motivo` (o cabeçalho da aba
+    RDO_VALIDACOES ganha a coluna no primeiro clique). Leitura pública (`?acao=rdoValidacoes`) mantém `validacoes` só
+    com os SIM e ganha `standby` — sem nome, matrícula nem motivo. Também entra no repositório o que já estava
+    publicado e faltava aqui (`chaveParqueRdValid_` e a regra nova de `mesmaPessoa_`, de 17/12).
+  - Quem decide: Líder de HUB que é supervisor do card do parque na Reunião Diária (como antes) e a matrícula 166
+    (Robson) em **todos** os parques (`RDO_VALIDA_TODOS`).
+- **Matrícula 166 com acesso a tudo no portal** (permanente): avalia por qualquer setor mesmo com a lista de avaliadores
+  ligada (`AVAL_MATRICULAS_QUALQUER_SETOR` no `Avaliacao.gs`) e atende Chamados sempre, mesmo se a propriedade
+  CHAMADOS_ATENDENTES mudar (`Chamados.gs`). O resto já liberava (ADMIN ou listas com a 166).
+- Apps Script instalado e publicado em 18/12/2026 (versão 91). Testes locais: 33 + 7 casos. `sw.js` v34.
+
 ### v1.24.0 — 18/12/2026
 - **Finalizar na Reunião Diária conclui o projeto no portal.** Antes, o botão Finalizar só gravava em `RD_Finalizados`:
   o projeto seguia em Projetos em Andamento e o Status RDO continuava esperando RDO (UDV 1, UDV 2 e TUCANO 2, 16/12).
