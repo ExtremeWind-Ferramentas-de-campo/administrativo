@@ -643,6 +643,12 @@ dia.
 
 ## Histórico de versões
 
+### v1.26.0 — 18/12/2026
+- **Status RDO:** dois botões novos na validação do RDO, **Stop-work EW** e **Stop-work Cliente** (bolinha vermelha). Nenhuma decisão pede motivo escrito (nem o Stand-by): o botão já diz o motivo.
+- Placar ganha o item **Stop-work**. A linha do RDO mostra a decisão e quem decidiu para todos.
+- `apps-script/ValidacaoRDO.gs`: decisões `STOP_EW` e `STOP_CLIENTE`; leitura pública ganha `stopEw` e `stopCliente` (sem nome). Publicado no Apps Script como versão 92.
+- `sw.js` v35.
+
 ### v1.25.0 — 18/12/2026
 - **Status RDO: botão Stand-by na validação do RDO.** Cada RDO novo tem **Validar** (verde) e **Stand-by** (laranja,
   motivo obrigatório); sem decisão fica **aguardando** (amarelo). Dá para trocar a decisão e desfazer. O placar ganha

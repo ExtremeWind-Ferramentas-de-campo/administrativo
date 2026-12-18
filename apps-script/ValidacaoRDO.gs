@@ -1,5 +1,5 @@
 /* ===========================================================================
-   VALIDAÇÃO DO RDO PELO LÍDER DE HUB  (v1.22.0 — 17/12/2026; stand-by v1.25.0)
+   VALIDAÇÃO DO RDO PELO LÍDER DE HUB  (v1.22.0 — 17/12/2026; stand-by v1.25.0; stop-work v1.26.0)
    ---------------------------------------------------------------------------
    No Status RDO, cada RDO novo ganha o botão "Validar". Só valida quem:
      1. tem "Líder de HUB" na coluna FUNÇÃO da MINI MASTER; e
@@ -9,9 +9,10 @@
    Exceção (18/12/2026): quem está em RDO_VALIDA_TODOS (matrícula 166, Robson)
    decide os RDOs de TODOS os parques.
 
-   Duas decisões (v1.25.0 — 18/12/2026): VALIDAR (verde) ou STAND-BY (laranja,
-   com motivo obrigatório). Sem decisão = aguardando (amarelo). A coluna
-   "validado" guarda SIM ou STANDBY; a coluna "motivo" só vale no STANDBY.
+   Decisões (v1.25.0 e v1.26.0 — 18/12/2026), sem motivo escrito (o botão já diz):
+     VALIDAR (verde) · STAND-BY (laranja) · STOP-WORK EW e STOP-WORK CLIENTE (vermelho).
+   Sem decisão = aguardando (amarelo). A coluna "validado" guarda SIM, STANDBY,
+   STOP_EW ou STOP_CLIENTE. A coluna "motivo" ficou de registros antigos.
 
    Unidade = um RDO (a linha da aba Relatorios, pelo ID "AAAAMMDD-HHMMSS-MAT").
    Um parque pode mandar mais de um RDO no mesmo dia (turbinas diferentes ou
@@ -37,8 +38,7 @@
 const ABA_RDO_VALID = 'RDO_VALIDACOES';
 const COLUNAS_RDO_VALID = ['id_rdo', 'data', 'parque', 'validado', 'matricula', 'nome', 'validado_em', 'motivo'];
 const RDO_VALIDA_TODOS = ['166'];             // decidem os RDOs de todos os parques
-const RDO_DECISOES = ['SIM', 'STANDBY'];
-const RDO_MOTIVO_MAX = 300;
+const RDO_DECISOES = ['SIM', 'STANDBY', 'STOP_EW', 'STOP_CLIENTE'];
 const RDO_VALID_INICIO_PADRAO = '2026-12-18';
 const RDO_VALID_DIAS_PUBLICO = 21;
 const RDO_VALID_CACHE_PUB = 'rdo_validacoes_pub_v1';
@@ -232,7 +232,7 @@ function validaTodosRdo_(matricula) {
   return RDO_VALIDA_TODOS.indexOf(soNumero_(matricula)) > -1;
 }
 
-/** -> { id: { decisao: 'SIM'|'STANDBY', data, parque, matricula, nome, em, motivo } } */
+/** -> { id: { decisao: (uma de RDO_DECISOES), data, parque, matricula, nome, em, motivo } } */
 function lerValidacoesRdo_() {
   const aba = abaRdoValid_(false);
   const mapa = {};
@@ -251,8 +251,8 @@ function lerValidacoesRdo_() {
 
 /* ------------------------------------------------- encaixe no Status RDO */
 
-/** Acrescenta em cada relatório: novo, validado {nome, em}, standby {nome, em, motivo}
- *  e podeValidar. Chamado pelo acaoRdoStatus_. Falha aqui não derruba a tela: volta sem botão. */
+/** Acrescenta em cada relatório: novo, decisao {tipo, nome, em} (validado/standby
+ *  continuam para quem já lia) e podeValidar. Chamado pelo acaoRdoStatus_. Falha aqui não derruba a tela: volta sem botão. */
 function anotarValidacaoRdo_(relatorios, matricula) {
   const todos = validaTodosRdo_(matricula);
   const info = { inicio: rdoValidInicio_(), souLider: false, todos: todos, meusParques: [], erro: '' };
@@ -270,8 +270,9 @@ function anotarValidacaoRdo_(relatorios, matricula) {
   relatorios.forEach(function (r) {
     r.novo = rdoEhNovo_(r.id);
     const v = r.id ? valid[r.id] : null;
+    r.decisao = v ? { tipo: v.decisao, nome: v.nome, em: v.em } : null;
     r.validado = v && v.decisao === 'SIM' ? { nome: v.nome, em: v.em } : null;
-    r.standby = v && v.decisao === 'STANDBY' ? { nome: v.nome, em: v.em, motivo: v.motivo } : null;
+    r.standby = v && v.decisao === 'STANDBY' ? { nome: v.nome, em: v.em } : null;
     r.podeValidar = r.novo && (todos || liderResponde_(lider, r.parque, mapaSup));
   });
   return info;
@@ -280,17 +281,15 @@ function anotarValidacaoRdo_(relatorios, matricula) {
 
 /* ---------------------------------------------------------- validar / desfazer */
 
-/** { id, valor: 'SIM' | 'STANDBY' | '', motivo } -> { ok, id, validado, standby } ;
- *  valor vazio = desfazer; STANDBY exige motivo. */
+/** { id, valor: 'SIM' | 'STANDBY' | 'STOP_EW' | 'STOP_CLIENTE' | '' } -> { ok, id, decisao, validado, standby } ;
+ *  valor vazio = desfazer. */
 function acaoRdoValidar_(p) {
   const matricula = validarSessao_(p.token);
   if (!matricula) return { ok: false, motivo: 'SESSAO' };
 
   const id = String(p.id || '').trim();
   const valor = String(p.valor || '').toUpperCase();
-  const motivoSb = valor === 'STANDBY' ? String(p.motivo || '').replace(/\s+/g, ' ').trim().slice(0, RDO_MOTIVO_MAX) : '';
   if (!id || (valor && RDO_DECISOES.indexOf(valor) === -1)) return { ok: false, motivo: 'DADOS_INVALIDOS' };
-  if (valor === 'STANDBY' && motivoSb.length < 3) return { ok: false, motivo: 'SEM_MOTIVO' };
   if (!rdoEhNovo_(id)) return { ok: false, motivo: 'RDO_ANTIGO' };
 
   // Data e parque vêm da planilha do RDO, não do navegador.
@@ -324,7 +323,7 @@ function acaoRdoValidar_(p) {
       for (let i = 0; i < ids.length; i++) if (String(ids[i][0]).trim() === id) { linha = i + 2; break; }
     }
     const agora = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM/yyyy HH:mm');
-    const nova = [id, rdo.data, rdo.parque, valor, "'" + matricula, quem.nome, agora, motivoSb];
+    const nova = [id, rdo.data, rdo.parque, valor, "'" + matricula, quem.nome, agora, ''];
     if (!valor) {
       if (linha > -1) aba.deleteRow(linha);
     } else if (linha > -1) {
@@ -333,10 +332,11 @@ function acaoRdoValidar_(p) {
       aba.appendRow(nova);
     }
     CacheService.getScriptCache().remove(RDO_VALID_CACHE_PUB);
-    registrar_(matricula, 'RDO_VALIDAR', 'OK', id + ' | ' + rdo.parque + ' | ' + (valor || 'DESFEITO') + (motivoSb ? ' | ' + motivoSb : ''));
+    registrar_(matricula, 'RDO_VALIDAR', 'OK', id + ' | ' + rdo.parque + ' | ' + (valor || 'DESFEITO'));
     return { ok: true, id: id,
+             decisao: valor ? { tipo: valor, nome: quem.nome, em: agora } : null,
              validado: valor === 'SIM' ? { nome: quem.nome, em: agora } : null,
-             standby: valor === 'STANDBY' ? { nome: quem.nome, em: agora, motivo: motivoSb } : null };
+             standby: valor === 'STANDBY' ? { nome: quem.nome, em: agora } : null };
   } finally {
     trava.releaseLock();
   }
@@ -355,7 +355,7 @@ function rdoValidacoesPublico_() {
   const limiteIso = Utilities.formatDate(limite, Session.getScriptTimeZone(), 'yyyy-MM-dd');
 
   // "validacoes" continua só com os SIM (a Reunião Diária antiga lê só ela);
-  // "standby" é a lista nova. Sem nome, matrícula nem motivo.
+  // "standby", "stopEw" e "stopCliente" são as outras decisões. Sem nome nem matrícula.
   const mapa = lerValidacoesRdo_();
   const recentes = Object.keys(mapa).filter(function (id) { return dataDoIdRdo_(id) >= limiteIso; });
   const daDecisao = function (d) {
@@ -363,7 +363,8 @@ function rdoValidacoesPublico_() {
       .map(function (id) { return { id: id, data: mapa[id].data, parque: mapa[id].parque }; });
   };
 
-  const r = { ok: true, desde: rdoValidInicio_(), validacoes: daDecisao('SIM'), standby: daDecisao('STANDBY') };
+  const r = { ok: true, desde: rdoValidInicio_(), validacoes: daDecisao('SIM'), standby: daDecisao('STANDBY'),
+              stopEw: daDecisao('STOP_EW'), stopCliente: daDecisao('STOP_CLIENTE') };
   try { cache.put(RDO_VALID_CACHE_PUB, JSON.stringify(r), 60); } catch (e) { /* sem cache */ }
   return r;
 }
@@ -393,7 +394,8 @@ function testarValidacaoRdo() {
   }).map(function (k) { return mapa[k].nome + ' (' + mapa[k].sup.join(' / ') + ')'; });
   if (semLider.length) Logger.log('Parques da RD cujo supervisor NÃO é Líder de HUB: ' + semLider.join('; '));
   const gravadas = lerValidacoesRdo_();
-  const sb = Object.keys(gravadas).filter(function (k) { return gravadas[k].decisao === 'STANDBY'; }).length;
-  Logger.log('Decisões gravadas: ' + Object.keys(gravadas).length + ' (stand-by: ' + sb + ')');
+  const porTipo = {};
+  Object.keys(gravadas).forEach(function (k) { porTipo[gravadas[k].decisao] = (porTipo[gravadas[k].decisao] || 0) + 1; });
+  Logger.log('Decisões gravadas: ' + Object.keys(gravadas).length + ' ' + JSON.stringify(porTipo));
   Logger.log('Decidem todos os parques: ' + RDO_VALIDA_TODOS.join(', '));
 }
