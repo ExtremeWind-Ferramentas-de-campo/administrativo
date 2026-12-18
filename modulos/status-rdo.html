@@ -83,11 +83,16 @@
   .rdo-valid.ok .bolinha{background:var(--ok)}
   .rdo-valid.sb .bolinha{background:#f97316}
   .rdo-valid.stop .bolinha{background:#ef4444}
-  /* v1.26.2: só o botão Validar (Stand-by e Stop-work retirados da tela a pedido, 18/12/2026). */
+  /* v1.26.1: 4 botões sempre no mesmo lugar (grade 2x2); a decisão atual fica preenchida. */
+  .rdo-valid-bts{display:grid;grid-template-columns:1fr 1fr;gap:6px}
   .rdo-bt{--c:var(--ok);border:1px solid var(--c);color:var(--c);background:none;border-radius:8px;
           padding:7px 6px;font:inherit;font-size:.78rem;font-weight:700;cursor:pointer;text-align:center;line-height:1.2}
   .rdo-bt:hover{background:color-mix(in srgb,var(--c) 14%,transparent)}
   .rdo-bt:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+  .rdo-bt:disabled{cursor:default}
+  .rdo-bt.ativo{background:var(--c);color:#fff}
+  .rdo-bt.sb{--c:#f97316}
+  .rdo-bt.stop{--c:#ef4444}
   .rdo-desfazer{flex:none;background:none;border:0;padding:2px 0;font:inherit;font-size:.76rem;font-weight:700;
                 color:var(--muted);text-decoration:underline;cursor:pointer}
   .rdo-desfazer:hover{color:var(--ink)}
@@ -401,13 +406,12 @@ function blocoNumeros(p, data){
   return h + '</div>';
 }
 
-/* Como cada decisão aparece. Só "Validar" tem botão (v1.26.2); as outras só são
-   mostradas se já estiverem gravadas. */
+/* Decisões do RDO (v1.25.0 / v1.26.0): o botão já diz o motivo, nada é digitado. */
 var DECISOES_RDO = {
-  SIM:          { cls: 'ok',   txt: 'Validado' },
-  STANDBY:      { cls: 'sb',   txt: 'Stand-by' },
-  STOP_EW:      { cls: 'stop', txt: 'Stop-work EW' },
-  STOP_CLIENTE: { cls: 'stop', txt: 'Stop-work Cliente' }
+  SIM:          { cls: 'ok',   txt: 'Validado',            bt: 'Validar' },
+  STANDBY:      { cls: 'sb',   txt: 'Stand-by',            bt: 'Stand-by' },
+  STOP_EW:      { cls: 'stop', txt: 'Stop-work EW',        bt: 'Stop-work EW' },
+  STOP_CLIENTE: { cls: 'stop', txt: 'Stop-work Cliente',   bt: 'Stop-work Cliente' }
 };
 function blocoValidacao(r){
   if(!r.novo || !r.id) return '';
@@ -417,8 +421,13 @@ function blocoValidacao(r){
     ? info.txt + ' por <strong>' + esc(d.nome || '') + '</strong>' + (d.em ? ' · ' + esc(d.em) : '')
     : 'Aguardando validação do Líder de HUB';
   var attrs = function(valor){ return ' data-validar="' + esc(r.id) + '" data-valor="' + valor + '"'; };
+  var bt = function(valor){
+    var ativo = !!d && d.tipo === valor;
+    return '<button type="button" class="rdo-bt ' + DECISOES_RDO[valor].cls + (ativo ? ' ativo' : '') + '"' +
+           (ativo ? ' disabled aria-pressed="true"' : attrs(valor)) + '>' + DECISOES_RDO[valor].bt + '</button>';
+  };
   var desfazer = r.podeValidar && d ? '<button type="button" class="rdo-desfazer"' + attrs('') + '>Desfazer</button>' : '';
-  var bts = r.podeValidar && !d ? '<button type="button" class="rdo-bt"' + attrs('SIM') + '>Validar</button>' : '';
+  var bts = r.podeValidar ? '<div class="rdo-valid-bts">' + Object.keys(DECISOES_RDO).map(bt).join('') + '</div>' : '';
   return '<div class="rdo-valid' + (info ? ' ' + info.cls : '') + '" data-sem-pdf>' +
            '<div class="rdo-valid-topo"><span class="bolinha"></span><span class="rdo-valid-txt">' + txt + '</span>' + desfazer + '</div>' +
            bts +

@@ -643,10 +643,9 @@ dia.
 
 ## Histórico de versões
 
-### v1.26.2 — 18/12/2026
-- **Status RDO:** a pedido, ficou só o botão **Validar** (Stand-by, Stop-work EW e Stop-work Cliente saíram da tela). Validado mostra o link **Desfazer**. A bolinha amarela/verde com quem validou continua para todos; só o botão depende de permissão.
-- Servidor não mudou (Apps Script versão 92 continua aceitando as outras decisões, mas a tela não oferece mais).
-- `sw.js` v37.
+### v1.26.3 — 18/12/2026
+- **Status RDO:** desfeita a v1.26.2 a pedido. Voltam os 4 botões da v1.26.1 (Validar, Stand-by, Stop-work EW, Stop-work Cliente) em grade 2x2.
+- `sw.js` v38 (acima da v37 da v1.26.2, para os navegadores pegarem a tela de volta).
 
 ### v1.26.1 — 18/12/2026
 - **Status RDO:** botões da validação organizados. Linha de status em cima (bolinha + quem decidiu, com **Desfazer** como link no canto) e os 4 botões numa grade 2x2 fixa: Validar / Stand-by em cima, Stop-work EW / Stop-work Cliente embaixo. A decisão atual fica preenchida com a cor em vez de sumir. Só aparência; servidor igual.
