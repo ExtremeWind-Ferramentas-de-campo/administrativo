@@ -643,6 +643,18 @@ dia.
 
 ## Histórico de versões
 
+### v1.24.0 — 18/12/2026
+- **Finalizar na Reunião Diária conclui o projeto no portal.** Antes, o botão Finalizar só gravava em `RD_Finalizados`:
+  o projeto seguia em Projetos em Andamento e o Status RDO continuava esperando RDO (UDV 1, UDV 2 e TUCANO 2, 16/12).
+  - `apps-script/SyncReuniaoDiaria.gs` (entra no repositório como está publicado + a correção): a cada 10 min, registro
+    FINAL de `RD_Finalizados` dos últimos 45 dias, de parque que não está mais na Reunião Diária, conclui o único projeto
+    ativo do mesmo nome com fim depois do início: `fim` = data do registro, status concluído. Periódica não conclui;
+    dois projetos ativos com o mesmo nome não são tocados.
+  - `apps-script/Avaliacao.gs` (substituído pela versão publicada, que estava fora do repositório + a correção): na
+    união PRJ × Reunião Diária de 09/12, fica o registro da Reunião Diária quando só ele tem avaliações, para as já
+    feitas não sumirem do Bloco 5 nem da tela de Avaliação.
+  - Colado e publicado no Supervisorio em 18/12/2026; conferido: os três saíram da lista ativa e as avaliações seguem.
+
 ### v1.23.0 — 17/12/2026
 - **Status RDO: os números do quadro do RDO da Reunião Diária em cada card.** % Planejado e Avanço (com barras;
   Avanço verde quando alcança o planejado, laranja quando está atrás), dias realizados, data início e prev. fim,

@@ -499,8 +499,8 @@ function acaoAvaliacaoCarregar_(p) {
   try { matriz = lerMatrizAval_(false); }
   catch (e) { return { ok: false, motivo: 'MATRIZ_INDISPONIVEL', detalhe: e.message }; }
 
-  const u = usuarioAval_(matricula);
-  const projetos = lerProjetos_().filter(projetoConcluidoAval_).map(resumoProjetoAval_);
+  const u = usuarioAvalLista_(usuarioAval_(matricula));
+  const projetos = projetosAval_().filter(projetoConcluidoAval_).map(resumoProjetoAval_);
   projetos.sort(function (a, b) { return String(b.fim).localeCompare(String(a.fim)); });
 
   return {
@@ -511,7 +511,7 @@ function acaoAvaliacaoCarregar_(p) {
     usuario: {
       nome: u.nome, setor: u.setor, perfil: u.perfil,
       setorMatriz: setorNaMatriz_(u.setor, matriz),
-      qualquerSetor: podeQualquerSetorAval_(u.perfil)
+      qualquerSetor: podeQualquerAval_(u)
     },
     projetos: projetos,
     avaliacoes: resumoAvaliacoesAval_(lerRespostasAval_())
@@ -559,18 +559,18 @@ function acaoAvaliacaoSalvar_(p) {
   try { matriz = lerMatrizAval_(false); }
   catch (e) { return { ok: false, motivo: 'MATRIZ_INDISPONIVEL', detalhe: e.message }; }
 
-  const u = usuarioAval_(matricula);
+  const u = usuarioAvalLista_(usuarioAval_(matricula));
   const setorObj = matriz.setores.filter(function (s) { return chaveTexto_(s.nome) === chaveTexto_(p.setor); })[0];
   if (!setorObj) return { ok: false, motivo: 'SETOR_FORA_DA_MATRIZ' };
 
   // A tela só oferece o setor da pessoa, mas quem decide é aqui.
   const proprio = setorNaMatriz_(u.setor, matriz);
-  if (!podeQualquerSetorAval_(u.perfil) && chaveTexto_(proprio) !== chaveTexto_(setorObj.nome)) {
+  if (!podeQualquerAval_(u) && chaveTexto_(proprio) !== chaveTexto_(setorObj.nome)) {
     registrar_(matricula, 'AVAL_SALVAR', 'NEGADO', 'setor ' + u.setor + ' tentou avaliar como ' + setorObj.nome);
     return { ok: false, motivo: 'SEM_PERMISSAO' };
   }
 
-  const pr = lerProjetos_().filter(function (x) { return String(x.id) === String(p.projetoId); })[0];
+  const pr = projetosAval_().filter(function (x) { return String(x.id) === String(p.projetoId); })[0];
   if (!pr) return { ok: false, motivo: 'PROJETO_INEXISTENTE' };
   if (!projetoConcluidoAval_(pr)) return { ok: false, motivo: 'PROJETO_NAO_CONCLUIDO' };
 
@@ -643,6 +643,7 @@ function acaoAvaliacaoSalvar_(p) {
 
     registrar_(matricula, 'AVAL_SALVAR', 'OK', id + ' | ' + linhas.length + ' notas');
     const espelho = espelharAvaliacoesDropbox_();
+    try { avaliacoesNotasRdo_(); } catch (eN) { try { registrar_(matricula, 'AVAL_NOTAS_RDO', 'ERRO', String(eN).slice(0, 80)); } catch (e2) { } }   // 28/11/2026: alimenta o algoritmo de equipes
     return { ok: true, espelho: espelho.ok };
   } finally {
     trava.releaseLock();
@@ -734,7 +735,7 @@ function montarBancoAvalXlsx_() {
   let setoresMatriz = [];
   try { setoresMatriz = lerMatrizAval_(false).setores.map(function (s) { return s.nome; }); } catch (e) { /* sem pendentes */ }
   const resumo = resumoAvaliacoesAval_(respostas);
-  const linhasProj = lerProjetos_().filter(projetoConcluidoAval_).map(resumoProjetoAval_).map(function (pr) {
+  const linhasProj = projetosAval_().filter(projetoConcluidoAval_).map(resumoProjetoAval_).map(function (pr) {
     const av = resumo[pr.id] || {};
     const feitos = Object.keys(av);
     const feitosK = feitos.map(chaveTexto_);
@@ -908,4 +909,240 @@ function xmlEsc_(t) {
   return String(t)
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+
+/* ===== 28/11/2026 (Robson): Avaliação de projetos -> Reunião Diária (Bloco 5) e algoritmo de equipes =====
+   avaliacoesPublico_(): projetos CONCLUÍDOS com algum setor sem avaliar (só leitura, sem notas) -> doGet ?acao=avaliacoes
+   avaliacoesNotasRdo_(): grava na planilha da RDO (aba EQ_AvalNotas) a média por técnico (escala 0-10), lida pelo algoritmo.
+   Nota de EQUIPE vale para todos os técnicos do projeto; INDIVIDUAL só para o técnico avaliado. Recalculada a cada avaliação salva. */
+const AVAL_RDO_ID_PADRAO = '16Mj1fsk9916qWP7KUxbcE33X985gvcd0ei-ZFcMCdb4';
+function avaliacoesPublico_() {
+  let matriz;
+  try { matriz = lerMatrizAval_(false); } catch (e) { return { ok: false, motivo: 'MATRIZ_INDISPONIVEL' }; }
+  const setores = matriz.setores.map(function (s) { return s.nome; });
+  const res = resumoAvaliacoesAval_(lerRespostasAval_());
+  const hoje = new Date(), lista = [];
+  projetosAval_().filter(projetoConcluidoAval_).forEach(function (pr) {
+    const p = resumoProjetoAval_(pr), r = res[p.id] || {}, porChave = {};
+    Object.keys(r).forEach(function (k) { porChave[chaveTexto_(k)] = r[k]; });
+    const st = setores.map(function (nome) {
+      const a = porChave[chaveTexto_(nome)];
+      return a ? { setor: nome, ok: true, avaliador: String(a.avaliador || '').trim().split(/\s+/)[0], em: String(a.em || '').slice(0, 10) } : { setor: nome, ok: false };
+    });
+    const pend = st.filter(function (s) { return !s.ok; }).length;
+    if (!pend) return;
+    const fim = /^\d{4}-\d{2}-\d{2}/.test(String(p.fim)) ? new Date(String(p.fim).slice(0, 10) + 'T12:00:00') : null;
+    lista.push({ codigo: p.codigo, parque: p.parque, cliente: p.cliente, fim: p.fim, dias: fim ? Math.max(0, Math.floor((hoje - fim) / 864e5)) : null,
+      supervisor: p.supervisor, setores: st, pendentes: pend });
+  });
+  lista.sort(function (a, b) { return String(a.fim).localeCompare(String(b.fim)); });
+  return { ok: true, gerado_em: Utilities.formatDate(hoje, Session.getScriptTimeZone(), 'dd/MM/yyyy HH:mm'), projetos: lista };
+}
+function avaliacoesNotasRdo_() {
+  const linhas = lerRespostasAval_(), C = AVAL_COL, tecProj = {}, porTec = {};
+  projetosAval_().filter(projetoConcluidoAval_).forEach(function (pr) {
+    const p = resumoProjetoAval_(pr);
+    tecProj[p.id] = (p.tecnicos || []).map(function (t) { return String(t.matricula || '').trim(); }).filter(function (m) { return /^\d{1,5}$/.test(m); });
+  });
+  linhas.forEach(function (l) {
+    const n = Number(l[C.nota]);
+    if (String(l[C.nota]) === '' || isNaN(n)) return;
+    const pid = String(l[C.projeto_id]), ind = /INDIV/i.test(String(l[C.tipo_avaliacao]));
+    const alvo = ind ? [String(l[C.tecnico_matricula]).replace(/^'/, '').trim()] : (tecProj[pid] || []);
+    alvo.forEach(function (m) {
+      if (!/^\d{1,5}$/.test(m)) return;
+      const t = porTec[m] = porTec[m] || { soma: 0, n: 0, proj: {} };
+      t.soma += n; t.n++; t.proj[pid] = 1;
+    });
+  });
+  const agora = new Date();
+  const rows = Object.keys(porTec).map(function (m) { const t = porTec[m]; return [m, Math.round(t.soma / t.n * 20) / 10, Object.keys(t.proj).length, t.n, agora]; });
+  const ss = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('AVAL_RDO_ID') || AVAL_RDO_ID_PADRAO);
+  const sh = ss.getSheetByName('EQ_AvalNotas') || ss.insertSheet('EQ_AvalNotas');
+  sh.clearContents();
+  sh.getRange(1, 1, 1, 5).setValues([['Matricula', 'Nota10', 'Projetos', 'Notas', 'AtualizadoEm']]);
+  if (rows.length) sh.getRange(2, 1, rows.length, 5).setValues(rows);
+  return rows.length;
+}
+function atualizarNotasAvalRdo() { Logger.log('tecnicos com nota: ' + avaliacoesNotasRdo_()); const r = avaliacoesPublico_(); Logger.log('projetos pendentes: ' + (r.projetos || []).length + ' ' + (r.projetos || []).map(function (p) { return p.parque + ' (' + p.pendentes + ')'; }).join(', ')); }
+
+
+/* 28/11/2026: projetos FINALIZADOS no Bloco 1 da Reunião Diária (aba RD_Finalizados da planilha "banco de dados RDO")
+   entram na avaliação de fim de projeto como projetos concluídos, com a equipe que estava no card — mesmo que a
+   equipe já tenha ido para outro projeto. Cada registro é uma avaliação distinta (final do projeto ou
+   periódica a cada 4 meses), com todos os técnicos que passaram pelo projeto no período. */
+/* 09/12/2026 (Robson): o mesmo trabalho não pode aparecer duas vezes. Se o projeto concluído do portal (PRJ) e o registro FINAL
+   da Reunião Diária são do mesmo parque (nome sem "EQ."/"Equipe") e a data de fim está a até 45 dias uma da outra, fica o PRJ — que
+   já guarda as avaliações — e os técnicos que só existiam no registro da Reunião Diária entram nele. Avaliação PERIÓDICA não é
+   unida: continua distinta (regra de 28/11). */
+function chaveParqueAval_(n) {
+  let s = String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+  s = s.replace(/\(.*?\)/g, ' ').replace(/\bEQ\.?\s*(\d+)/g, ' $1').replace(/\bEQUIPE\s*(\d+)/g, ' $1')
+       .replace(/([A-Z])(\d)/g, '$1 $2').replace(/[^A-Z0-9]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (s && !/\d$/.test(s)) s += ' 1';
+  return s;
+}
+function projetosAval_() {
+  // 28/11 (Robson): avaliações são DISTINTAS — cada registro de RD_Finalizados (final ou periódica, por equipe)
+  // vira uma avaliação própria. Exceção de 09/12: registro FINAL do mesmo trabalho de um PRJ concluído (ver acima).
+  const base = lerProjetos_();
+  let rd = [];
+  try { rd = projetosFinalizadosRd_(); } catch (e) { rd = []; }
+  if (!rd.length) return base;
+  const diasEntre = function (a, b) { return Math.abs((new Date(a + 'T12:00:00') - new Date(b + 'T12:00:00')) / 864e5); };
+  /* 18/12/2026: o projeto do portal agora é concluído sozinho quando o parque é finalizado na Reunião
+     Diária. Se o registro da Reunião Diária JÁ tem avaliações e o PRJ não tem nenhuma, fica o registro da
+     Reunião (com os técnicos do PRJ) — senão as avaliações já feitas sumiriam da lista. */
+  const comAval = {};
+  try { lerRespostasAval_().forEach(function (l) { comAval[String(l[AVAL_COL.projeto_id])] = true; }); } catch (e) { }
+  const tirar = {};
+  const restantes = [];
+  rd.forEach(function (r) {
+    const fimR = dataISO_(r.fim);
+    const ehFinal = !/peri/i.test(String(r.avaliacao || ''));
+    const k = chaveParqueAval_(r.parque);
+    const pr = (ehFinal && k && fimR) ? base.filter(function (x) {
+      const fimP = dataISO_(x.fim);
+      return fimP && chaveParqueAval_(x.parque) === k && diasEntre(fimP, fimR) <= 45;
+    })[0] : null;
+    if (!pr) { restantes.push(r); return; }
+    const ficaRd = comAval[String(r.id)] && !comAval[String(pr.id)];
+    const fica = ficaRd ? r : pr, sai = ficaRd ? pr : r;
+    if (ficaRd) { tirar[pr.id] = true; restantes.push(r); if (!r.supervisor) r.supervisor = pr.supervisor || null; }
+    const tem = {};
+    tecnicosDoProjetoAval_(fica).forEach(function (t) { tem[chaveTecAval_(t.matricula, t.nome)] = true; });
+    tecnicosDoProjetoAval_(sai).forEach(function (t) {
+      const kk = chaveTecAval_(t.matricula, t.nome);
+      if (!tem[kk]) { tem[kk] = true; (fica.tecnicos = fica.tecnicos || []).push(t); }
+    });
+  });
+  const ficam = base.filter(function (x) { return !tirar[x.id]; });
+  return restantes.length ? ficam.concat(restantes) : ficam;
+}
+function projetosFinalizadosRd_() {
+  const c = CacheService.getScriptCache(), hit = c.get('avalRdFin_v1');
+  if (hit) return JSON.parse(hit);
+  const ss = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('AVAL_RDO_ID') || AVAL_RDO_ID_PADRAO);
+  const aba = ss.getSheetByName('RD_Finalizados'), out = [];
+  if (aba && aba.getLastRow() > 1) {
+    const v = aba.getDataRange().getDisplayValues(), cab = v[0].map(function (x) { return String(x).trim(); });
+    const col = function (r, n) { const i = cab.indexOf(n); return i < 0 ? '' : String(r[i] || '').trim(); };
+    for (let i = 1; i < v.length; i++) {
+      const id = col(v[i], 'ID'), fim = dataISO_(col(v[i], 'Fim'));
+      if (!id || !fim) continue;
+      const nomes = col(v[i], 'Nomes').split(';'), mats = col(v[i], 'Matriculas').split(';'), tec = [];
+      nomes.forEach(function (n, k) { n = String(n).trim(); if (n) tec.push({ nome: n, matricula: String(mats[k] || '').trim(), nivel: '' }); });
+      out.push({ id: id, codigo: id, parque: col(v[i], 'Parque') + (/peri/i.test(col(v[i], 'Avaliacao')) ? ' · ' + col(v[i], 'Avaliacao') : ''), cliente: col(v[i], 'Cliente'), tipoReparo: col(v[i], 'Tipo'), avaliacao: col(v[i], 'Avaliacao') || 'Final', periodo: [dataISO_(col(v[i], 'PeriodoDe')), dataISO_(col(v[i], 'PeriodoAte'))],
+        inicio: dataISO_(col(v[i], 'Inicio')), fim: fim, supervisor: null, tecnicos: tec, origem: 'Reunião Diária' });
+    }
+  }
+  try { c.put('avalRdFin_v1', JSON.stringify(out), 120); } catch (e2) { }
+  return out;
+}
+function testarFinalizadosRd() {
+  CacheService.getScriptCache().remove('avalRdFin_v1');
+  const rd = projetosFinalizadosRd_(), todos = projetosAval_();
+  Logger.log('RD_Finalizados: ' + rd.length + ' | projetos para avaliacao: ' + todos.filter(projetoConcluidoAval_).length);
+}
+
+/* conferencia (so leitura): quem consegue avaliar cada setor da matriz */
+function quemAvaliaCadaSetor() {
+  const matriz = lerMatrizAval_(false), aba = abaUsuarios_(), v = aba.getDataRange().getValues(), cab = v[0].map(function (c) { return chaveTexto_(c); });
+  const iN = cab.indexOf(chaveTexto_('nome')), iS = cab.indexOf(chaveTexto_('setor')), iP = cab.indexOf(chaveTexto_('perfil'));
+  Logger.log('colunas: ' + v[0].join(' | '));
+  Logger.log('perfis que avaliam qualquer setor: ' + AVAL_PERFIS_QUALQUER_SETOR.join(', '));
+  const por = {}, livres = [], sem = [];
+  matriz.setores.forEach(function (s) { por[s.nome] = []; });
+  v.slice(1).forEach(function (r) {
+    const nome = String(r[iN] || '').trim(); if (!nome) return;
+    const setor = String(r[iS] || ''), perfil = String(r[iP] || 'DIRETORIA').toUpperCase();
+    const curto = nome.split(/\s+/).slice(0, 2).join(' ');
+    if (podeQualquerSetorAval_(perfil)) { livres.push(curto + ' (' + perfil + ')'); return; }
+    const sm = setorNaMatriz_(setor, matriz);
+    if (sm) por[sm].push(curto); else sem.push(curto + ' [' + setor + '/' + perfil + ']');
+  });
+  Object.keys(por).forEach(function (k) { Logger.log(k + ' (' + por[k].length + '): ' + por[k].join(', ')); });
+  Logger.log('QUALQUER SETOR (' + livres.length + '): ' + livres.join(', '));
+  Logger.log('SEM SETOR DA MATRIZ (' + sem.length + '): ' + sem.join(', '));
+}
+
+
+/* 30/11/2026 (Robson): QUEM AVALIA CADA SETOR — lista fixa na aba AVAL_AVALIADORES (SETOR | MATRICULA | NOME).
+   Quando a aba tem linhas, ela manda: cada pessoa avalia só o setor dela na lista; perfil ADMIN deixa de avaliar
+   qualquer setor. Sem a aba (ou vazia), volta à regra antiga (setor do cadastro + ADMIN em qualquer setor).
+   Para trocar avaliador: editar a aba (sem mexer em código). */
+const AVAL_ABA_AVALIADORES = 'AVAL_AVALIADORES';
+function avaliadoresAval_() {
+  const c = CacheService.getScriptCache(), hit = c.get('avalAvaliadores_v1');
+  if (hit) return JSON.parse(hit);
+  const aba = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(AVAL_ABA_AVALIADORES), out = {};
+  if (aba && aba.getLastRow() > 1) {
+    aba.getRange(2, 1, aba.getLastRow() - 1, 2).getDisplayValues().forEach(function (r) {
+      const mat = String(r[1] || '').replace(/^'/, '').trim(), setor = String(r[0] || '').trim();
+      if (mat && setor) out[mat] = setor;
+    });
+  }
+  try { c.put('avalAvaliadores_v1', JSON.stringify(out), 300); } catch (e) { }
+  return out;
+}
+/* aplica a lista no usuário da avaliação: troca o setor pelo da lista e tira o "qualquer setor" */
+function usuarioAvalLista_(u) {
+  const lista = avaliadoresAval_();
+  if (!Object.keys(lista).length) return u;
+  u.setor = lista[String(u.matricula).trim()] || '';
+  u.soLista = true;
+  return u;
+}
+function podeQualquerAval_(u) { return !u.soLista && podeQualquerSetorAval_(u.perfil); }
+/* roda uma vez no editor: monta a aba com a lista definida pelo Robson em 30/11/2026 */
+function criarListaAvaliadores() {
+  const LISTA = [
+    ['ENGENHARIA', 'Ramiro Pereira'], ['ENGENHARIA', 'Herlanderson Magalhaes'],
+    ['OPERACIONAL', 'Francisco Evair'], ['OPERACIONAL', 'Wildner Joseph'], ['OPERACIONAL', 'Cassius Luis'],
+    ['EHS', 'Jamile'], ['EHS', 'John Lennon'], ['EHS', 'Pollyana Dias'],
+    ['RH E DP', 'Janaina Farias'], ['RH E DP', 'Williana Albuquerque'],
+    ['FROTA', 'Sandoval Ferreira'], ['FROTA', 'Tiago Sobreira'],
+    ['LOGÍSTICA', 'Robson Antonio'], ['LOGÍSTICA', 'Joao Eduardo'],
+    ['MEDIÇÃO', 'Tarcisio'], ['MEDIÇÃO', 'Rebeca'],
+    ['ALMOXARIFADO', 'Thayna'], ['ALMOXARIFADO', 'Manoel Rodrigues']
+  ];
+  const v = abaUsuarios_().getDataRange().getValues(), cab = v[0].map(function (c) { return chaveTexto_(c); });
+  const iM = cab.indexOf(chaveTexto_('matricula')), iN = cab.indexOf(chaveTexto_('nome'));
+  const linhas = [], erros = [];
+  LISTA.forEach(function (it) {
+    const alvo = chaveTexto_(it[1]);
+    const ach = v.slice(1).filter(function (r) { const n = chaveTexto_(r[iN]); return n === alvo || n.indexOf(alvo + ' ') === 0; });
+    if (ach.length !== 1) { erros.push(it[1] + ' -> ' + ach.length + ' cadastros'); return; }
+    linhas.push([it[0], "'" + String(ach[0][iM]).trim(), String(ach[0][iN]).trim()]);
+  });
+  if (erros.length) { Logger.log('NAO GRAVEI. Ajustar nomes: ' + erros.join(' | ')); return; }
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let aba = ss.getSheetByName(AVAL_ABA_AVALIADORES);
+  if (!aba) aba = ss.insertSheet(AVAL_ABA_AVALIADORES); else aba.clear();
+  aba.getRange(1, 1, 1, 3).setValues([['SETOR', 'MATRICULA', 'NOME']]).setFontWeight('bold');
+  aba.getRange(2, 1, linhas.length, 3).setValues(linhas);
+  aba.setFrozenRows(1);
+  CacheService.getScriptCache().remove('avalAvaliadores_v1');
+  Logger.log('AVAL_AVALIADORES gravada: ' + linhas.length + ' avaliadores');
+  const porSetor = {}; linhas.forEach(function (l) { (porSetor[l[0]] = porSetor[l[0]] || []).push(l[2].split(/\s+/)[0]); });
+  Object.keys(porSetor).forEach(function (k) { Logger.log(k + ': ' + porSetor[k].join(', ')); });
+}
+
+/* 30/11/2026 (Robson): pendências de avaliação do SETOR de quem está logado (aviso na tela inicial do Portal e número no card).
+   Só leitura. Quem não está na lista AVAL_AVALIADORES recebe lista vazia. */
+function acaoAvaliacaoPendentes_(p) {
+  const matricula = validarSessao_(p.token);
+  if (!matricula) return { ok: false, motivo: 'SESSAO' };
+  let matriz;
+  try { matriz = lerMatrizAval_(false); } catch (e) { return { ok: true, setor: '', pendentes: [] }; }
+  const u = usuarioAvalLista_(usuarioAval_(matricula));
+  const setor = setorNaMatriz_(u.setor, matriz);
+  if (!setor) return { ok: true, setor: '', pendentes: [] };
+  const pub = avaliacoesPublico_();
+  const k = chaveTexto_(setor);
+  const pend = (pub.projetos || []).filter(function (pr) {
+    return (pr.setores || []).some(function (s) { return chaveTexto_(s.setor) === k && !s.ok; });
+  }).map(function (pr) { return { parque: pr.parque, codigo: pr.codigo, fim: pr.fim, dias: pr.dias }; });
+  return { ok: true, setor: setor, pendentes: pend };
 }
