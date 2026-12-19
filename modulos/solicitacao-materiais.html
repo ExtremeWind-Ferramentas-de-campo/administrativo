@@ -3361,11 +3361,17 @@
           y += 15;
         });
         // colunas: [chave, título, x inicial, largura]
-        var cols = [['foto','FOTO',M,30],['id','ID',M+30,36],['desc','DESCRIÇÃO',M+66,250],['um','UM',M+316,34],['qtd','QUANTIDADE SOLICITADA',M+350,104],['cat','CATEGORIA',M+454,W-M-(M+454)]];
+        // comparativo com as quantidades padrão do tipo de projeto (19/12/2026, pedido da Thayná)
+        var tipoProj = catalogTipo === 'epi' ? '' : document.getElementById('catalogProjectType').value;
+        var comPadrao = !!tipoProj && PROJECT_TYPES.indexOf(tipoProj) !== -1;
+        var resumoPad = { acima: 0, abaixo: 0, igual: 0, sem: 0 };
+        var cols = comPadrao
+          ? [['foto','FOTO',M,30],['id','ID',M+30,32],['desc','DESCRIÇÃO',M+62,188],['um','UM',M+250,30],['qtd','QUANTIDADE SOLICITADA',M+280,90],['pad','PADRÃO',M+370,44],['dif','DIF. %',M+414,44],['cat','CATEGORIA',M+458,W-M-(M+458)]]
+          : [['foto','FOTO',M,30],['id','ID',M+30,36],['desc','DESCRIÇÃO',M+66,250],['um','UM',M+316,34],['qtd','QUANTIDADE SOLICITADA',M+350,104],['cat','CATEGORIA',M+454,W-M-(M+454)]];
         var C = {}; cols.forEach(function(c){ C[c[0]] = { x: c[2], w: c[3], cx: c[2] + c[3] / 2 }; });
         y += 10;
         doc.setFillColor(230, 236, 242); doc.rect(M, y - 12, W - 2 * M, 18, 'F');
-        doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5);
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(comPadrao ? 6.5 : 7.5);
         cols.forEach(function(c){ doc.text(pdfTxt(c[1]), C[c[0]].cx, y, { align: 'center' }); });
         y += 10;
         var rowH = 24;
@@ -3382,12 +3388,43 @@
           doc.text(pdfTxt(it.um), C.um.cx, ay, { align: 'center' });
           doc.setFont('helvetica', 'bold');
           doc.text(pdfQtd(it.quantidade), C.qtd.cx, ay, { align: 'center' });
+          if(comPadrao){
+            var std = (it.catIdx !== null && it.catIdx !== undefined) ? stdQtyFor(it.catIdx, tipoProj) : null;
+            doc.setFont('helvetica', 'normal'); doc.setFontSize(8);
+            if(std && std > 0){
+              var pct = Math.round((Number(it.quantidade) - std) / std * 100);
+              doc.text(pdfQtd(std), C.pad.cx, ay, { align: 'center' });
+              if(pct > 0){ doc.setTextColor(180, 35, 24); resumoPad.acima++; }
+              else if(pct < 0){ doc.setTextColor(30, 90, 170); resumoPad.abaixo++; }
+              else { doc.setTextColor(90); resumoPad.igual++; }
+              doc.setFont('helvetica', 'bold');
+              doc.text(pct === 0 ? '0%' : (pct > 0 ? '+' : '') + pct + '%', C.dif.cx, ay, { align: 'center' });
+              doc.setTextColor(0);
+            } else {
+              resumoPad.sem++;
+              doc.setTextColor(140); doc.setFontSize(7);
+              doc.text('-', C.pad.cx, ay, { align: 'center' });
+              doc.text(pdfTxt('sem padrão'), C.dif.cx, ay, { align: 'center' });
+              doc.setTextColor(0);
+            }
+          }
           doc.setFont('helvetica', 'normal'); doc.setFontSize(7);
           doc.text(pdfTxt(it.categoria), C.cat.cx, ay, { align: 'center' });
           y += rowH;
         });
         doc.setDrawColor(180); doc.line(M, y + 2, W - M, y + 2);
         y += 20;
+        if(comPadrao){
+          if(y > H - 90){ doc.addPage(); y = 50; }
+          doc.setFont('helvetica', 'bold'); doc.setFontSize(9);
+          doc.text(pdfTxt('COMPARATIVO COM O PADRÃO (' + tipoProj + '):'), M, y);
+          doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5);
+          doc.text(pdfTxt(resumoPad.acima + ' item(ns) acima do padrão · ' + resumoPad.abaixo + ' abaixo · ' + resumoPad.igual + ' igual(is) · ' + resumoPad.sem + ' sem quantidade padrão definida.'), M, y + 13);
+          doc.setFontSize(7); doc.setTextColor(110);
+          doc.text(pdfTxt('DIF. % = (quantidade solicitada - padrão) / padrão. Positivo (vermelho) = pedido acima do padrão; negativo (azul) = abaixo.'), M, y + 24);
+          doc.setTextColor(0);
+          y += 42;
+        }
         if(y > H - 80){ doc.addPage(); y = 50; }
         doc.setFont('helvetica', 'bold'); doc.setFontSize(9);
         doc.text(pdfTxt('OBSERVAÇÕES:'), M, y);
