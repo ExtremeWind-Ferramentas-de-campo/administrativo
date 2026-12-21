@@ -643,6 +643,14 @@ dia.
 
 ## Histórico de versões
 
+### v1.30.0 — 21/12/2026
+- **Solicitação de Materiais: aba Checklists.** Botões **Solicitações / Checklists** na barra do quadro. Em Checklists, o Almoxarifado vê os checklists de **Equipamentos Individuais** que os técnicos enviam pela Ferramenta de Campo (card do Almoxarifado — Segurança), por semana (Wnn) e por situação (Novas, Reprovadas, Aprovadas). O número no botão é o de envios novos; fica vermelho quando algum passou do prazo de **terça 14:00**.
+- Cada envio abre com as respostas do técnico e as fotos agrupadas por equipamento. Cada foto: **Válida** ou **Inválida** (inválida pede motivo da lista e, se quiser, um detalhe). Tudo válido = **APROVADO**; alguma inválida = **REPROVADO** com os motivos.
+- O resultado vai para `6 - PENDENCIA DE CHECKLIST/EQUIPAMENTOS INDIVIDUAIS (APP)/Wnn/decisoes.json` e a planilha `RELATÓRIO CHECK LIST Wnn - EQUIPAMENTOS INDIVIDUAIS (APP).xlsx` é refeita na hora: coluna Status na aba EQUIPAMENTOS INDIVIDUAIS e linha do técnico na aba **Status Consolidado** (só quem já foi avaliado). Envio novo entra sem status, como novo.
+- **Quem vê a aba:** setor Almoxarifado no cadastro (qualquer grafia com "almox") ou perfil ADMIN. A trava é no servidor.
+- Reenvio do técnico depois da avaliação volta a aparecer como novo (a decisão vale para aquele envio). Se ele reenviar com a avaliação aberta, o servidor recusa e pede para abrir de novo.
+- `apps-script/ValidacaoChecklistEI.gs` (novo) + 4 linhas no roteador do `Codigo.gs` (ver o topo do arquivo); `modulos/checklists-validacao.js` (novo). Lado do campo: Ferramentas de Campo v1.8.0 (`ChecklistEI.gs` sem "aguardando avaliação" e lendo o `decisoes.json`).
+
 ### v1.29.0 — 21/12/2026
 - **Login único, caminho de volta: o Portal abre o Painel Geral já logado.** Novo item **Painel Geral** no menu da conta (some quando o Portal já está dentro do Painel). Abre o Painel numa aba nova, sem digitar senha.
 - Como funciona: `codigoPainel` (servidor do Portal) sorteia um código de uso único, 40 caracteres, válido por 2 minutos; no cache fica só a impressão dele. O navegador abre o Painel com `#ewPortal=CODIGO`; o servidor do Painel troca o código em `trocarCodigoPainel` (some na primeira troca) e abre a sessão do Painel. Quem diz a matrícula é sempre o servidor, nunca o navegador.
