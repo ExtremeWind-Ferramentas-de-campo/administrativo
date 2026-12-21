@@ -643,6 +643,12 @@ dia.
 
 ## Histórico de versões
 
+### v1.28.0 — 21/12/2026
+- **Login: olho de mostrar senha mais evidente.** Em azul, maior (22 px) e com fundo, no canto direito do campo; aceso (azul cheio, olho riscado) = senha visível. Antes era cinza-claro e passava despercebido.
+- Olho também em **Repita a nova senha** (primeiro acesso) e **Repita a senha** (recuperação): agora os 5 campos de senha têm.
+- O olho riscado deixa de depender do Font Awesome (desenho próprio, igual ao aberto). O texto da senha não passa mais por baixo do botão.
+- `sw.js` v39.
+
 ### v1.27.0 — 18/12/2026
 - **Incidente:** às 12:18 uma função temporária (`zsGuardarToken`, do ZapSign) rodada no editor gravou uma chave com `setProperties(..., true)`, que **apaga todas as outras** Propriedades do Script. Foram junto o `PEPPER`, as planilhas (`ID_*`), as chaves do Dropbox e outras. Sem o PEPPER nenhuma senha nem sessão confere: o portal caiu para todos às 13:54. O PEPPER é sorteado e não tinha cópia; foi criado um novo e as senhas de todos voltaram para o CPF (9 já estavam no CPF, 23 voltaram).
 - **`apps-script/Guardiao.gs` (novo) — protocolo de segurança, 3 camadas independentes:**
