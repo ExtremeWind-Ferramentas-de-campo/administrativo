@@ -643,6 +643,13 @@ dia.
 
 ## Histórico de versões
 
+### v1.29.0 — 21/12/2026
+- **Login único, caminho de volta: o Portal abre o Painel Geral já logado.** Novo item **Painel Geral** no menu da conta (some quando o Portal já está dentro do Painel). Abre o Painel numa aba nova, sem digitar senha.
+- Como funciona: `codigoPainel` (servidor do Portal) sorteia um código de uso único, 40 caracteres, válido por 2 minutos; no cache fica só a impressão dele. O navegador abre o Painel com `#ewPortal=CODIGO`; o servidor do Painel troca o código em `trocarCodigoPainel` (some na primeira troca) e abre a sessão do Painel. Quem diz a matrícula é sempre o servidor, nunca o navegador.
+- Só entra no Painel quem tem conta **ATIVA** no Painel (pendentes ainda fazem o primeiro acesso de lá).
+- `apps-script/PainelSso.gs` (novo) + 2 linhas no roteador do `Codigo.gs`; ação `SESSAO_PAINEL` na aba LOG (lista de segurança). Lado do Painel: `sessaoPortal` no login do Painel (conta extwindlog) e `ew-auth.js` do extreme-wind-app-mobile.
+- `sw.js` v40.
+
 ### v1.28.0 — 21/12/2026
 - **Login: olho de mostrar senha mais evidente.** Em azul, maior (22 px) e com fundo, no canto direito do campo; aceso (azul cheio, olho riscado) = senha visível. Antes era cinza-claro e passava despercebido.
 - Olho também em **Repita a nova senha** (primeiro acesso) e **Repita a senha** (recuperação): agora os 5 campos de senha têm.

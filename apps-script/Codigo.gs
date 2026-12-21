@@ -68,7 +68,7 @@ const DIAS_LOG_OPERACAO  = 15;
 
 const ACOES_SEGURANCA = [
   'LOGIN', 'DEFINIR_SENHA', 'SOLICITAR_TROCA', 'CONFIRMAR_TROCA',
-  'RESET_ADMIN', 'CADASTRO', 'SALVAR_PERFIL', 'SESSAO_EXTERNA', 'ERRO', 'GUARDIAO'
+  'RESET_ADMIN', 'CADASTRO', 'SALVAR_PERFIL', 'SESSAO_EXTERNA', 'SESSAO_PAINEL', 'ERRO', 'GUARDIAO'
 ];
 
 const COLUNAS_USUARIOS = [
@@ -412,6 +412,8 @@ function doPost(e) {
       case 'salvarPerfil':   resposta = acaoSalvarPerfil_(corpo);   break;
       case 'sessao':         resposta = acaoSessao_(corpo);         break;
       case 'sessaoExterna':  resposta = acaoSessaoExterna_(corpo);  break;
+      case 'codigoPainel':        resposta = acaoCodigoPainel_(corpo);        break;  // PainelSso.gs
+      case 'trocarCodigoPainel':  resposta = acaoTrocarCodigoPainel_(corpo);  break;  // PainelSso.gs
       case 'sair':           resposta = acaoSair_(corpo);           break;
 
       // Módulo de materiais — implementado em Materiais.gs

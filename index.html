@@ -276,7 +276,7 @@
 
   /* LOGIN ÚNICO: dentro do Painel Geral quem manda é o login do Painel.
      Sem Sair/Trocar senha do portal, e sem formulário enquanto o Painel entrega o login. */
-  .no-painel #b-sair,.no-painel #b-trocar{display:none}
+  .no-painel #b-sair,.no-painel #b-trocar,.no-painel #b-painel{display:none}
   .aguarda-painel #form-login,.aguarda-painel #tela-login .cartao__sub{display:none}
 </style>
 <script src="config/config.js"></script>
@@ -523,6 +523,9 @@
         </button>
         <button class="menu-conta__item" role="menuitem" id="b-trocar">
           <span><i class="fas fa-key" style="width:18px"></i> Trocar senha</span>
+        </button>
+        <button class="menu-conta__item" role="menuitem" id="b-painel" title="Abre o Painel Geral já logado, numa aba nova">
+          <span><i class="fas fa-table-columns" style="width:18px"></i> Painel Geral</span>
         </button>
         <button class="menu-conta__item menu-conta__item--sair" role="menuitem" id="b-sair">
           <span><i class="fas fa-arrow-right-from-bracket" style="width:18px"></i> Sair</span>
@@ -1056,6 +1059,43 @@ $('#b-sair').addEventListener('click', () => {
   $('#app').hidden = true; $('#portao').hidden = false;
   $('#form-login').reset();
   irPara('tela-login');
+});
+
+/* LOGIN ÚNICO, caminho de volta (v1.29.0): o Portal abre o Painel Geral já logado.
+   O servidor do portal dá um código de uso único (2 min); o Painel troca esse
+   código com o servidor do portal e abre a própria sessão. Ver apps-script/PainelSso.gs. */
+const URL_PAINEL = 'https://extreme-wind-repair.github.io/extreme-wind-app-mobile/';
+const MENSAGENS_ABRIR_PAINEL = {
+  SESSAO:  'Sua sessão do Portal venceu. Entre de novo no Portal e tente outra vez.',
+  INATIVO: 'Sua matrícula está inativa no Portal Administrativo.'
+};
+$('#b-painel').addEventListener('click', async () => {
+  alternarMenu(false);
+  // A aba nasce já no clique (senão o navegador bloqueia como pop-up) e mostra o andamento.
+  const janela = window.open('', '_blank');
+  const escrever = (texto) => {
+    try{
+      janela.document.title = 'Painel Geral';
+      janela.document.body.style.cssText = 'font:16px system-ui,sans-serif;padding:32px;color:#0e2033';
+      janela.document.body.textContent = texto;
+    }catch(e){}
+  };
+  if(janela) escrever('Abrindo o Painel Geral…');
+  let r = null;
+  try{ r = await API.chamar('codigoPainel', {}); }catch(e){ r = null; }
+  if(r && r.ok && r.codigo){
+    const destino = URL_PAINEL + '#ewPortal=' + r.codigo;
+    if(janela){ try{ janela.opener = null; }catch(e){} janela.location.replace(destino); }
+    else location.href = destino;
+    return;
+  }
+  const motivo = r && r.motivo;
+  const msg = MENSAGENS_ABRIR_PAINEL[motivo] ||
+    (motivo === 'ACAO_DESCONHECIDA'
+      ? 'A ligação Portal → Painel ainda não foi publicada no servidor do Portal.'
+      : 'Não consegui abrir o Painel Geral agora. Tente de novo em instantes.');
+  if(janela) escrever(msg); else alert(msg);
+  if(motivo === 'SESSAO') setTimeout(()=>$('#b-sair').click(), 1400);
 });
 
 $('#b-trocar').addEventListener('click', () => {
