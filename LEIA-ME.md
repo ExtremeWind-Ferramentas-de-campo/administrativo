@@ -643,6 +643,14 @@ dia.
 
 ## Histórico de versões
 
+### v1.31.0 — 21/12/2026
+- **Checklists: correção, prazos e avisos.** Reprovado = o técnico reenvia pela Ferramenta de Campo só as fotos recusadas até **quarta 14:00** (prazo gravado na 1ª reprovação; se ela sair depois de quarta 14:00, ele ganha 24 h a partir dela). O envio volta na aba como **Correção** (primeiro da fila), com a foto recusada e a nova lado a lado; só elas são avaliadas, as outras seguem válidas. Foto reenviada antes do prazo conta a tempo.
+- **Prazo perdido:** reprovado sem correção até quarta 14:00 → `prazoPerdido` no `decisoes.json`, planilha com **"REPROVADO (prazo perdido)"** e aviso "perdeu o prazo de envio e o bônus" para técnico e líder (fica 7 dias no sino).
+- **Sino (Notificacoes.gs, módulo checklistEI):** Almoxarifado recebe "N checklists para validar até ter 14:00" (vermelho se atrasado) e as correções reenviadas; técnico + **Líder de HUB do parque** (supervisor do card na Reunião Diária, mesma regra do Status RDO) recebem a reprovação com o prazo. Parque sem líder achado: Coordenação junto.
+- Filtros da aba: Para validar, Reprovadas, Aprovadas, Todas. Cartões mostram o prazo de cada etapa.
+- **Instalar:** só o `ValidacaoChecklistEI.gs` novo (mesmas 4 linhas do roteador da v1.30.0) e rodar **`instalarGatilhoChecklistEI()`** uma vez no editor (gatilho de hora em hora `vceAvisosHora`: marca prazos perdidos e acerta o sino). Usa `ValidacaoRDO.gs` e `Notificacoes.gs`, que já estão no projeto.
+- Lado do campo: Ferramentas de Campo v1.9.0.
+
 ### v1.30.0 — 21/12/2026
 - **Solicitação de Materiais: aba Checklists.** Botões **Solicitações / Checklists** na barra do quadro. Em Checklists, o Almoxarifado vê os checklists de **Equipamentos Individuais** que os técnicos enviam pela Ferramenta de Campo (card do Almoxarifado — Segurança), por semana (Wnn) e por situação (Novas, Reprovadas, Aprovadas). O número no botão é o de envios novos; fica vermelho quando algum passou do prazo de **terça 14:00**.
 - Cada envio abre com as respostas do técnico e as fotos agrupadas por equipamento. Cada foto: **Válida** ou **Inválida** (inválida pede motivo da lista e, se quiser, um detalhe). Tudo válido = **APROVADO**; alguma inválida = **REPROVADO** com os motivos.

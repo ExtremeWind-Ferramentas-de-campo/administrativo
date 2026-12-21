@@ -682,6 +682,14 @@
   .chk-foto-dec{ font-size:.78rem; font-weight:600; }
   .chk-foto.ok .chk-foto-dec{ color:#7fd6a2; } .chk-foto.nok .chk-foto-dec{ color:#f2a099; }
   .chk-resumo{ flex:1; font-size:.86rem; color:var(--ink-soft); }
+  .chk-pill.corr{ background:rgba(79,163,218,.2); color:#8fc8ef; }
+  .chk-msg.corr{ border-color:rgba(79,163,218,.6); color:#cfe6f6; }
+  .chk-foto.dupla{ grid-column: span 2; }
+  .chk-par{ display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .chk-foto-wrap, div.chk-foto-img{ position:relative; }
+  .chk-rot{ position:absolute; top:6px; left:6px; z-index:1; background:rgba(0,0,0,.65); color:#fff; font-size:.68rem; font-weight:700; padding:2px 7px; border-radius:999px; }
+  .chk-foto-ant{ font-size:.76rem; color:#f2a099; }
+  @media (max-width:640px){ .chk-foto.dupla{ grid-column:auto; } }
   .chk-zoom{ position:fixed; inset:0; z-index:300; background:rgba(0,0,0,.88); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; padding:20px; cursor:zoom-out; }
   .chk-zoom[hidden]{ display:none; }
   .chk-zoom img{ max-width:100%; max-height:86vh; border-radius:8px; }

@@ -36,8 +36,35 @@
  *
  *  O .xlsx é montado pela mesma função do ChecklistEI.gs (cópia em eiXlsxPortal_).
  *  Se mudar as colunas lá, mude aqui também.
+ *
+ * CORREÇÃO E PRAZOS (v1.31.0)
+ *  Envio de segunda; Almoxarifado avalia até TERÇA 14:00; técnico corrige até
+ *  QUARTA 14:00 (prazoCorrecao, gravado na 1ª reprovação). Se a 1ª reprovação
+ *  sair depois de quarta 14:00, o técnico ganha 24 h a partir dela.
+ *  Na Ferramenta de Campo o técnico vê as fotos recusadas e reenvia só elas
+ *  (ChecklistEI.gs grava R<rodada>_<foto>.jpg e <Wnn>/reenvios.json). Aqui o
+ *  envio volta como CORREÇÃO: só as fotos recusadas são avaliadas de novo,
+ *  com a recusada e a nova lado a lado. Foto reenviada antes do prazo conta a
+ *  tempo, mesmo que a reavaliação saia depois.
+ *  Prazo vencido com reprovação e sem reenvio pendente: decisoes.json ganha
+ *  prazoPerdido, a planilha mostra "REPROVADO (prazo perdido)" e técnico e
+ *  líder recebem "perdeu o prazo de envio e o bônus".
+ *
+ * AVISOS NO SINO (Notificacoes.gs, módulo "checklistEI")
+ *  - Almoxarifado (setor com "almox"): checklists para validar, com o prazo;
+ *    vermelho depois de terça 14:00.
+ *  - Técnico + Líder de HUB do parque (supervisor do card na Reunião Diária,
+ *    ValidacaoRDO.gs): reprovação com o prazo de quarta 14:00; depois do prazo,
+ *    perda do bônus (fica 7 dias). Parque sem líder achado: vai para a
+ *    Coordenação.
+ *  Atualizados ao listar, ao avaliar e de hora em hora pelo gatilho
+ *  vceAvisosHora (rode instalarGatilhoChecklistEI() uma vez no editor).
  * ============================================================================
  */
+
+const VCE_LINK_CAMPO = 'https://extremewind-ferramentas-de-campo.github.io/Claude/Checklist%20Almoxarifado/equipamentos-individuais.html';
+const VCE_LINK_PORTAL = 'modulos/solicitacao-materiais.html';
+const VCE_DIAS_AVISO_PERDEU = 7;
 
 const VCE_PASTA_PADRAO = '/02 - EXTREME WIND/3 - SUPRIMENTOS/01 - ALMOXARIFADO/05 - BD/6 - PENDENCIA DE CHECKLIST';
 const VCE_SUB = 'EQUIPAMENTOS INDIVIDUAIS (APP)';
@@ -125,22 +152,33 @@ function vceMontarLista_(forcar) {
     if (hit) { try { return JSON.parse(hit); } catch (e) {} }
   }
   const semanas = [];
-  vceSemanasNaPasta_().forEach(function (s) {
+  // só as VCE_SEMANAS mais recentes pelo número (perto da virada do ano, W50+ vem antes de W01)
+  const agoraW = Number(Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'w')) || 1;
+  const peso = function (sem) { const n = Number(sem.slice(1)); return n > agoraW + 2 ? n - 53 : n; };
+  vceSemanasNaPasta_().sort(function (a, b) { return peso(b.sem) - peso(a.sem); }).slice(0, VCE_SEMANAS).forEach(function (s) {
     const indice = vceBaixarJson_(vceSub_() + '/' + s.sem + '/indice.json') || [];
     if (!indice.length) return;
     const decisoes = vceBaixarJson_(vceSub_() + '/' + s.sem + '/decisoes.json') || {};
+    const reenvios = vceBaixarJson_(vceSub_() + '/' + s.sem + '/reenvios.json') || {};
     let ultimo = '';
     const envios = indice.map(function (x) {
       if (String(x.recebidoEm) > ultimo) ultimo = String(x.recebidoEm);
       const d = decisoes[String(x.mat)];
       const vale = d && d.recebidoEm === x.recebidoEm;
+      const r = reenvios[String(x.mat)];
+      const corr = vale && d.status === 'REPROVADO' && r && r.recebidoEm === x.recebidoEm && r.rodada === (d.rodada || 1);
+      const prazoAval = vcePrazoAvaliacao_(x.recebidoEm);
       return {
         sem: s.sem, mat: String(x.mat), tecnico: x.tecnico, parque: x.parque, data: x.data,
         recebidoEm: x.recebidoEm, qtdFotos: x.qtdFotos, equipamentoNC: x.equipamentoNC,
         checklist: x.checklist, observacoes: x.observacoes, foraDoNome: x.foraDoNome || [],
         reenvios: x.reenvios || 0, pasta: x.pasta,
-        status: vale ? d.status : 'nova', motivo: vale ? d.motivo : '',
-        decididoPor: vale ? d.por : null, decididoEm: vale ? d.em : ''
+        // nova | correcao (reenvio esperando reavaliação) | APROVADO | REPROVADO
+        status: !vale ? 'nova' : corr ? 'correcao' : d.status, motivo: vale ? d.motivo : '',
+        decididoPor: vale ? d.por : null, decididoEm: vale ? d.em : '', rodada: vale ? (d.rodada || 1) : 0,
+        prazoAvaliacao: prazoAval.toISOString(),
+        prazoCorrecao: vale && d.prazoCorrecao ? d.prazoCorrecao : new Date(prazoAval.getTime() + 86400000).toISOString(),
+        prazoPerdido: !!(vale && d.prazoPerdido), reenvioEm: corr ? r.em : ''
       };
     });
     semanas.push({ sem: s.sem, ultimo: ultimo, envios: envios });
@@ -168,6 +206,11 @@ function acaoChecklistsEIListar_(p) {
   let lista;
   try { lista = vceMontarLista_(!!p.forcar); }
   catch (e) { registrar_(matricula, 'VCE_LISTAR', 'FALHA', String(e).slice(0, 200)); return { ok: false, motivo: 'DROPBOX' }; }
+  // ao clicar Atualizar (ou abrir a aba): marca prazos vencidos e acerta o sino; falha aqui não impede a lista
+  if (p.forcar) {
+    try { if (vceMarcarPrazosPerdidos_(lista).length) lista = vceMontarLista_(true); vceSincronizarAvisos_(lista); }
+    catch (e) { registrar_(matricula, 'VCE_AVISOS', 'FALHA', String(e).slice(0, 200)); }
+  }
   return {
     ok: true, podeValidar: true, motivos: VCE_MOTIVOS,
     semanas: lista.map(function (s) {
@@ -188,7 +231,8 @@ function acaoChecklistEIDetalhe_(p) {
   try {
     const r = JSON.parse(dbxPortal_('https://api.dropboxapi.com/2/files/list_folder',
       { path: item.pasta, recursive: false, limit: 100 }).getContentText());
-    fotos = (r.entries || []).filter(function (x) { return x['.tag'] === 'file' && /\.jpe?g$/i.test(x.name); })
+    // fotos do envio; as de correção (R<rodada>_...) vêm pela decisão e pelo reenvio
+    fotos = (r.entries || []).filter(function (x) { return x['.tag'] === 'file' && /\.jpe?g$/i.test(x.name) && !/^R\d+_/i.test(x.name); })
       .map(function (x) { return x.name; }).sort();
   } catch (e) {
     registrar_(ok.matricula, 'VCE_DETALHE', 'FALHA', item.sem + ' mat ' + item.mat + ': ' + String(e).slice(0, 200));
@@ -196,15 +240,26 @@ function acaoChecklistEIDetalhe_(p) {
   }
   const decisoes = vceBaixarJson_(vceSub_() + '/' + item.sem + '/decisoes.json') || {};
   const d = decisoes[item.mat];
+  const dec = d && d.recebidoEm === item.recebidoEm ? d : null;
+  // arquivo -> { atual (foto que vale hoje), novo (reenviada esperando reavaliação) }
+  const porArq = {};
+  if (dec) (dec.fotos || []).forEach(function (f) { porArq[f.arquivo] = { atual: f.novo || f.arquivo }; });
+  if (item.status === 'correcao') {
+    const r = (vceBaixarJson_(vceSub_() + '/' + item.sem + '/reenvios.json') || {})[item.mat];
+    if (r) r.fotos.forEach(function (f) { (porArq[f.arquivo] = porArq[f.arquivo] || {}).novo = f.novo; });
+  }
   const c = Object.assign({}, item); delete c.pasta;
   return {
     ok: true, envio: c, respostas: (dados && dados.respostas) || {},
     fotos: fotos.map(function (n) {
-      return { arquivo: n, titulo: n.replace(/^\d+_/, '').replace(/\.jpe?g$/i, '').replace(/-/g, ' ') };
+      const x = porArq[n] || {};
+      return { arquivo: n, titulo: vceTitulo_(n), atual: x.atual || n, novo: x.novo || '' };
     }),
-    decisao: d && d.recebidoEm === item.recebidoEm ? d : null
+    decisao: dec
   };
 }
+
+function vceTitulo_(arq) { return String(arq).replace(/^R\d+_/i, '').replace(/^\d+_/, '').replace(/\.jpe?g$/i, '').replace(/-/g, ' '); }
 
 /** Uma foto do envio, em base64 (abre na tela sem link público e sem salvar no aparelho). */
 function acaoChecklistEIFoto_(p) {
@@ -225,6 +280,8 @@ function acaoChecklistEIFoto_(p) {
 
 /**
  * p: { sem, mat, recebidoEm, fotos:[{ arquivo, valida:true|false, motivo, obs }] }
+ * 1ª avaliação (status nova): todas as fotos. Correção (status correcao): só as
+ * fotos recusadas que o técnico reenviou; as já válidas continuam válidas.
  * Todas válidas -> APROVADO. Alguma inválida -> REPROVADO com os motivos.
  */
 function acaoChecklistEIDecidir_(p) {
@@ -244,26 +301,60 @@ function acaoChecklistEIDecidir_(p) {
     const item = vceAchar_(vceMontarLista_(true), p.sem, p.mat);
     if (!item) return { ok: false, motivo: 'NAO_ENCONTRADO' };
     if (item.recebidoEm !== String(p.recebidoEm || '')) return { ok: false, motivo: 'REENVIADO' };   // técnico mandou de novo enquanto a tela estava aberta
-    if (item.status !== 'nova') return { ok: false, motivo: 'JA_DECIDIDO' };
+    if (item.status !== 'nova' && item.status !== 'correcao') return { ok: false, motivo: 'JA_DECIDIDO' };
+    if (item.status === 'nova' && Number(p.rodada || 0) !== 0) return { ok: false, motivo: 'JA_DECIDIDO' };
+    if (item.status === 'correcao' && Number(p.rodada || 0) !== item.rodada) return { ok: false, motivo: 'JA_DECIDIDO' };
 
-    const invalidas = fotos.filter(function (f) { return f.valida === false; });
-    const status = invalidas.length ? 'REPROVADO' : 'APROVADO';
-    const titulo = function (arq) { return String(arq).replace(/^\d+_/, '').replace(/\.jpe?g$/i, '').replace(/-/g, ' '); };
-    const motivo = invalidas.map(function (f) {
-      const obs = String(f.obs || '').trim();
-      return titulo(f.arquivo) + ': ' + String(f.motivo).trim() + (obs ? ' (' + obs + ')' : '');
-    }).join('; ').slice(0, 1500) || '-';
-
-    const agora = new Date().toISOString();
+    const agoraD = new Date(), agora = agoraD.toISOString();
     const caminho = vceSub_() + '/' + item.sem + '/decisoes.json';
     const decisoes = vceBaixarJson_(caminho) || {};
+    const limpa = function (f) {
+      return { arquivo: String(f.arquivo), valida: f.valida === true,
+               motivo: f.valida === false ? String(f.motivo).trim().slice(0, 120) : '',
+               obs: String(f.obs || '').trim().slice(0, 300) };
+    };
+    let fotosFinais, rodada, prazoCorrecao, historico = [];
+
+    if (item.status === 'nova') {
+      fotosFinais = fotos.map(limpa);
+      rodada = 1;
+      // quarta 14:00; se a 1ª avaliação sair depois disso, 24 h a partir dela
+      const quarta = new Date(new Date(item.prazoAvaliacao).getTime() + 86400000);
+      prazoCorrecao = (agoraD > quarta ? new Date(agoraD.getTime() + 86400000) : quarta).toISOString();
+    } else {
+      const ant = decisoes[item.mat];
+      const ree = (vceBaixarJson_(vceSub_() + '/' + item.sem + '/reenvios.json') || {})[item.mat];
+      if (!ant || !ree) return { ok: false, motivo: 'NAO_ENCONTRADO' };
+      const novoDe = {};
+      ree.fotos.forEach(function (f) { novoDe[f.arquivo] = f.novo; });
+      const porArq = {};
+      fotos.forEach(function (f) { porArq[String(f.arquivo)] = f; });
+      // tem de vir decisão para cada foto reenviada, e só para elas
+      if (Object.keys(novoDe).some(function (a) { return !porArq[a]; })) return { ok: false, motivo: 'FALTA_FOTO' };
+      if (Object.keys(porArq).some(function (a) { return !novoDe[a]; })) return { ok: false, motivo: 'DADOS' };
+      fotosFinais = (ant.fotos || []).map(function (f) {
+        const n = porArq[f.arquivo];
+        if (!n) return f;                                   // já era válida: fica como estava
+        const x = limpa(n); x.novo = novoDe[f.arquivo]; return x;
+      });
+      rodada = (ant.rodada || 1) + 1;
+      prazoCorrecao = ant.prazoCorrecao;
+      historico = (ant.historico || []).concat([{ rodada: ant.rodada || 1, status: ant.status, motivo: ant.motivo, por: ant.por, em: ant.em, fotos: ant.fotos }]);
+    }
+
+    const invalidas = fotosFinais.filter(function (f) { return f.valida === false; });
+    const status = invalidas.length ? 'REPROVADO' : 'APROVADO';
+    const motivo = invalidas.map(function (f) {
+      const obs = String(f.obs || '').trim();
+      return vceTitulo_(f.arquivo) + ': ' + String(f.motivo).trim() + (obs ? ' (' + obs + ')' : '');
+    }).join('; ').slice(0, 1500) || '-';
+
     decisoes[item.mat] = {
-      recebidoEm: item.recebidoEm, status: status, motivo: motivo,
-      fotos: fotos.map(function (f) {
-        return { arquivo: String(f.arquivo), valida: f.valida === true,
-                 motivo: f.valida === false ? String(f.motivo).trim().slice(0, 120) : '',
-                 obs: String(f.obs || '').trim().slice(0, 300) };
-      }),
+      recebidoEm: item.recebidoEm, status: status, motivo: motivo, rodada: rodada,
+      prazoCorrecao: prazoCorrecao,
+      // reprovou de novo uma correção feita a tempo, já depois do prazo: não há mais como corrigir
+      prazoPerdido: status === 'REPROVADO' && agoraD > new Date(prazoCorrecao),
+      fotos: fotosFinais, historico: historico,
       por: { matricula: String(matricula), nome: vceNome_(matricula) }, em: agora,
       origem: 'Portal Administrativo - Solicitação de Materiais > Checklists'
     };
@@ -275,14 +366,166 @@ function acaoChecklistEIDecidir_(p) {
     catch (e) { registrar_(matricula, 'VCE_XLSX', 'FALHA', item.sem + ': ' + String(e).slice(0, 200)); }
 
     CacheService.getScriptCache().remove(VCE_CACHE);
-    registrar_(matricula, status === 'APROVADO' ? 'VCE_APROVAR' : 'VCE_REPROVAR', 'OK', item.sem + ' mat ' + item.mat);
-    return { ok: true, status: status, motivo: motivo, planilha: planilha, planilhaOk: !!planilha };
+    registrar_(matricula, status === 'APROVADO' ? 'VCE_APROVAR' : 'VCE_REPROVAR', 'OK', item.sem + ' mat ' + item.mat + ' rodada ' + rodada);
+    try { vceSincronizarAvisos_(vceMontarLista_(true)); } catch (e) { registrar_(matricula, 'VCE_AVISOS', 'FALHA', String(e).slice(0, 200)); }
+    return { ok: true, status: status, motivo: motivo, rodada: rodada, prazoCorrecao: prazoCorrecao,
+             prazoPerdido: decisoes[item.mat].prazoPerdido, planilha: planilha, planilhaOk: !!planilha };
   } catch (e) {
     registrar_(matricula, 'VCE_DECIDIR', 'FALHA', String(p.sem) + ' mat ' + String(p.mat) + ': ' + String(e).slice(0, 200));
     return { ok: false, motivo: 'DROPBOX' };
   } finally {
     trava.releaseLock();
   }
+}
+
+/* ---------- prazos ---------- */
+
+/** Terça 14:00 seguinte ao envio (Brasília, UTC-3 fixo). Igual ao eiPrazoAvaliacao do ChecklistEI.gs. */
+function vcePrazoAvaliacao_(iso) {
+  const t = new Date(iso).getTime() - 3 * 3600000;
+  const d = new Date(t);
+  let p = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 14, 0, 0);
+  p += ((2 - new Date(p).getUTCDay() + 7) % 7) * 86400000;
+  if (p <= t) p += 7 * 86400000;
+  return new Date(p + 3 * 3600000);
+}
+
+function vceFmt_(iso) {
+  const d = new Date(iso);
+  const dias = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+  return dias[Number(Utilities.formatDate(d, 'America/Sao_Paulo', 'u')) % 7] + ' ' + Utilities.formatDate(d, 'America/Sao_Paulo', 'dd/MM HH:mm');
+}
+
+/**
+ * Reprovações que passaram de quarta 14:00 sem reenvio a tempo ganham
+ * prazoPerdido (uma vez) e a planilha da semana é refeita. -> semanas alteradas.
+ */
+function vceMarcarPrazosPerdidos_(lista) {
+  const agora = new Date(), mudou = [];
+  lista.forEach(function (s) {
+    const alvo = s.envios.filter(function (e) {
+      return e.status === 'REPROVADO' && !e.prazoPerdido && agora > new Date(e.prazoCorrecao);
+    });
+    if (!alvo.length) return;
+    const caminho = vceSub_() + '/' + s.sem + '/decisoes.json';
+    const decisoes = vceBaixarJson_(caminho) || {};
+    alvo.forEach(function (e) {
+      const d = decisoes[e.mat];
+      if (d && d.recebidoEm === e.recebidoEm && d.status === 'REPROVADO') { d.prazoPerdido = true; d.prazoPerdidoEm = agora.toISOString(); }
+    });
+    vceSubirJson_(caminho, decisoes);
+    try { vceRefazerXlsx_(s.sem, decisoes); } catch (e) { registrar_('sistema', 'VCE_XLSX', 'FALHA', s.sem + ': ' + String(e).slice(0, 200)); }
+    mudou.push(s.sem);
+  });
+  if (mudou.length) CacheService.getScriptCache().remove(VCE_CACHE);
+  return mudou;
+}
+
+/* ---------- avisos no sino ---------- */
+
+/** Matrículas do setor Almoxarifado no cadastro do portal. */
+function vceMatriculasAlmox_() {
+  const dados = abaUsuarios_().getDataRange().getValues();
+  const cab = dados[0], iM = cab.indexOf('matricula'), iS = cab.indexOf('setor'), iSt = cab.indexOf('status');
+  const out = [];
+  for (let l = 1; l < dados.length; l++) {
+    if (iSt > -1 && String(dados[l][iSt]).toUpperCase() !== 'ATIVO') continue;
+    if (chaveTexto_(dados[l][iS]).indexOf('almox') > -1) out.push(String(dados[l][iM]).trim());
+  }
+  return out.filter(Boolean);
+}
+
+/** Líderes de HUB que são supervisores do parque na Reunião Diária -> [matrícula]. */
+function vceLideresDoParque_(parque, mapaSup, lideres) {
+  // "101 - SÃO VITOR" / "SIE - SAO VITOR - BA" -> "SÃO VITOR"
+  const limpo = String(parque || '').replace(/^\s*\d+\s*-\s*/, '').replace(/^\s*(sie|ndx|nordex|ge|siemens|vestas|wobben|enercon)\s*-\s*/i, '')
+    .replace(/\s*-\s*[A-Z]{2}\s*$/, '');
+  let card = null;
+  try { card = cardDoParqueRdo_(limpo, mapaSup) || cardDoParqueRdo_(parque, mapaSup); } catch (e) { card = null; }
+  if (!card) {
+    const k = chaveParqueRdValid_(limpo);
+    const chaves = Object.keys(mapaSup).filter(function (c) { return k && (c.indexOf(k) === 0 || k.indexOf(c) === 0); });
+    if (chaves.length) card = { sup: [].concat.apply([], chaves.map(function (c) { return mapaSup[c].sup; })) };
+  }
+  if (!card) return [];
+  return lideres.filter(function (l) { return card.sup.some(function (s) { return mesmaPessoa_(s, l.nome); }); })
+    .map(function (l) { return String(l.matricula); });
+}
+
+/**
+ * Deixa o sino igual à situação atual (notifSincronizar_ do Notificacoes.gs):
+ * cria, atualiza e resolve sozinho os avisos com chave "chk-ei|".
+ */
+function vceSincronizarAvisos_(lista) {
+  const agora = new Date(), desejados = [];
+  const almox = vceMatriculasAlmox_();
+  let mapaSup = {}, lideres = [];
+  try { mapaSup = supervisoresPorParque_(); lideres = lideresDeHub_(); } catch (e) { /* sem RD: avisa a Coordenação */ }
+
+  lista.forEach(function (s) {
+    // 1) Almoxarifado: o que falta validar na semana
+    const fila = s.envios.filter(function (e) { return e.status === 'nova' || e.status === 'correcao'; });
+    if (fila.length && almox.length) {
+      const novas = fila.filter(function (e) { return e.status === 'nova'; });
+      const prazo = novas.length ? novas.map(function (e) { return e.prazoAvaliacao; }).sort()[0] : '';
+      const atrasado = prazo && agora > new Date(prazo);
+      const corr = fila.length - novas.length;
+      desejados.push({
+        chave: 'chk-ei|validar|' + s.sem, para_tipo: 'MATRICULA', para: almox.join(','),
+        titulo: (atrasado ? 'Atrasado: ' : '') + fila.length + ' checklist' + (fila.length > 1 ? 's' : '') + ' de Equipamentos Individuais para validar (' + s.sem + ')',
+        texto: (novas.length ? novas.length + ' novo' + (novas.length > 1 ? 's' : '') + ', avaliar até ' + vceFmt_(prazo) + (atrasado ? ' (prazo vencido)' : '') + '. ' : '')
+             + (corr ? corr + ' correç' + (corr > 1 ? 'ões' : 'ão') + ' reenviada' + (corr > 1 ? 's' : '') + ' pelo técnico.' : ''),
+        link: VCE_LINK_PORTAL, nivel: atrasado ? 'alerta' : 'acao'
+      });
+    }
+    // 2) Técnico + líder: reprovação com prazo, ou prazo perdido
+    s.envios.forEach(function (e) {
+      if (e.status !== 'REPROVADO') return;
+      let para = vceLideresDoParque_(e.parque, mapaSup, lideres);
+      const semLider = !para.length;
+      para = [e.mat].concat(para);
+      const tipo = semLider ? 'VARIOS' : 'MATRICULA';
+      const dest = semLider ? 'MATRICULA:' + para.join(',') + ';SETOR:COORDENACAO' : para.join(',');
+      const quem = e.tecnico + ' (mat. ' + e.mat + ', ' + e.parque + ')';
+      if (e.prazoPerdido || agora > new Date(e.prazoCorrecao)) {
+        if (agora - new Date(e.prazoCorrecao) > VCE_DIAS_AVISO_PERDEU * 86400000) return;
+        desejados.push({
+          chave: 'chk-ei|perdeu|' + s.sem + '|' + e.mat, para_tipo: tipo, para: dest,
+          titulo: 'Prazo perdido: sem bônus na semana ' + s.sem,
+          texto: quem + ' perdeu o prazo de envio da correção do checklist de Equipamentos Individuais e o bônus desta semana. Motivo da reprovação: ' + e.motivo,
+          link: VCE_LINK_CAMPO, nivel: 'alerta'
+        });
+      } else {
+        desejados.push({
+          chave: 'chk-ei|pend|' + s.sem + '|' + e.mat, para_tipo: tipo, para: dest,
+          titulo: 'Checklist reprovado: corrigir até ' + vceFmt_(e.prazoCorrecao),
+          texto: quem + ': o Almoxarifado recusou foto(s) do checklist de Equipamentos Individuais. ' + e.motivo
+               + '. Reenvie só as fotos recusadas pelo app até ' + vceFmt_(e.prazoCorrecao) + '; depois disso perde o prazo e o bônus da semana.'
+               + (semLider ? ' (Líder de HUB do parque não encontrado na Reunião Diária.)' : ''),
+          link: VCE_LINK_CAMPO, nivel: 'acao'
+        });
+      }
+    });
+  });
+  notifSincronizar_('checklistEI', 'chk-ei|', desejados);
+  return desejados.length;
+}
+
+/** Gatilho de hora em hora: marca prazos perdidos e acerta o sino. */
+function vceAvisosHora() {
+  const lista = vceMontarLista_(true);
+  if (vceMarcarPrazosPerdidos_(lista).length) {
+    vceSincronizarAvisos_(vceMontarLista_(true));
+  } else {
+    vceSincronizarAvisos_(lista);
+  }
+}
+
+/** Rode uma vez no editor: cria o gatilho de hora em hora (não duplica). */
+function instalarGatilhoChecklistEI() {
+  const ja = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'vceAvisosHora'; });
+  if (!ja) ScriptApp.newTrigger('vceAvisosHora').timeBased().everyHours(1).create();
+  Logger.log(ja ? 'Gatilho já existia.' : 'Gatilho criado: vceAvisosHora de hora em hora.');
 }
 
 /* ---------- planilha da semana ---------- */
@@ -304,7 +547,7 @@ function vceAplicarDecisoes_(indice, decisoes) {
     const d = decisoes[String(x.mat)];
     const vale = d && d.recebidoEm === x.recebidoEm;
     const c = Object.assign({}, x);
-    c.status = vale ? d.status : '';
+    c.status = vale ? d.status + (d.prazoPerdido ? ' (prazo perdido)' : '') : '';
     c.motivo = vale ? (d.status === 'REPROVADO' ? d.motivo : '-') : '';
     c.avaliado = !!vale;
     return c;
