@@ -822,6 +822,12 @@
                     <option value="GAMESA EPOXI">GAMESA EPOXI</option>
                     <option value="HONDA">HONDA</option>
                   </select>
+                  <select id="catalogBladeModel" aria-label="Modelo da pá" hidden>
+                    <option value="">Modelo da pá...</option>
+                    <option value="AW 61.2">AW 61.2</option>
+                    <option value="AW 64.1">AW 64.1</option>
+                    <option value="NR81.5 (N163)">NR81.5 (N163)</option>
+                  </select>
                   <button type="button" class="btn btn-sm" id="useCatalogStandardsBtn">Usar quantidades padrão</button>
                 </div>
                 <div class="catalog-client-row" id="catalogClientRow" role="group" aria-label="Cliente da solicitação de EPI">
@@ -1604,7 +1610,7 @@
         pillsHtml += '<span class="pill">' + card.itens.length + (card.itens.length === 1 ? ' item' : ' itens') + (card.tipoSolicitacao === 'epi' ? ' de EPI' : ' de material') + '</span>';
       }
       if(card.tipoProjeto){
-        pillsHtml += '<span class="pill">' + escapeHtml(card.tipoProjeto) + (defFuncao(card.funcaoEpi) ? ' · ' + escapeHtml(defFuncao(card.funcaoEpi).nome) : '') + '</span>';
+        pillsHtml += '<span class="pill">' + escapeHtml(card.tipoProjeto) + (card.modeloPa ? ' · ' + escapeHtml(card.modeloPa) : '') + (defFuncao(card.funcaoEpi) ? ' · ' + escapeHtml(defFuncao(card.funcaoEpi).nome) : '') + '</span>';
       }
       if(card.columnId === COLUNA_DESLOCAMENTO.id){
         var sit = situacaoComprovante(card);
@@ -1753,6 +1759,7 @@
         observacoes: fields.observacoes,
         itens: fields.itens || [],
         tipoProjeto: fields.tipoProjeto || '',
+        modeloPa: fields.modeloPa || '',
         funcaoEpi: fields.funcaoEpi || '',
         tipoSolicitacao: fields.tipoSolicitacao || 'materiais',
         tecnicoMatricula: fields.tecnicoMatricula || '',
@@ -1785,6 +1792,7 @@
       card.observacoes = fields.observacoes;
       card.itens = fields.itens || [];
       card.tipoProjeto = fields.tipoProjeto || '';
+      card.modeloPa = fields.modeloPa || '';
       card.funcaoEpi = fields.funcaoEpi || '';
       card.tipoSolicitacao = fields.tipoSolicitacao || 'materiais';
       card.tecnicoMatricula = fields.tecnicoMatricula || '';
@@ -2240,7 +2248,7 @@
     // script-generated read-only panel (built outside this board, e.g. in the same style
     // as the calibração panel) can read on its own schedule, without involving Claude.
     function buildBoardCSV(){
-      var headers = ['Código','Projeto/Parque','Solicitante','Coluna','Status Final','Data de Necessidade','Endereço de Entrega','Checklist Concluído','Checklist Total','Comentários','Anexos','Itens de Material','Tipo de Projeto','Tipo de Solicitação','Técnico (matrícula)','Técnico','Criado em','Criado por','Atualizado em'];
+      var headers = ['Código','Projeto/Parque','Solicitante','Coluna','Status Final','Data de Necessidade','Endereço de Entrega','Checklist Concluído','Checklist Total','Comentários','Anexos','Itens de Material','Tipo de Projeto','Modelo da Pá','Tipo de Solicitação','Técnico (matrícula)','Técnico','Criado em','Criado por','Atualizado em'];
       var rows = [headers.map(csvField).join(',')];
       var sorted = boardState.cards.slice().sort(function(a,b){ return (a.code || '').localeCompare(b.code || ''); });
       sorted.forEach(function(card){
@@ -2259,6 +2267,7 @@
           csvField(card.attachments.length),
           csvField((card.itens || []).map(function(it){ return it.descricao + ' (' + it.um + '): ' + it.quantidade; }).join(' | ')),
           csvField(card.tipoProjeto || ''),
+          csvField(card.modeloPa || ''),
           csvField(card.tipoSolicitacao === 'epi' ? 'EPI (EHS)' : 'Materiais (Supervisão)'),
           csvField(card.tecnicoMatricula || ''),
           csvField(card.tecnicoNome || ''),
@@ -2468,7 +2477,13 @@
       ['','TALABARTE DE POSICIONAMENTO DBI','UN','Kit Turbina',null],
       ['','TALABARTE DE POSICIONAMENTO HONEYWELL','UN','Kit Turbina',null],
       ['','TALABARTE DE POSICIONAMENTO STELL','UN','Kit Turbina',null],
-      ['','MOSQUETÕES SIMPLES OVAL','UN','Alpinismo',null]
+      ['','MOSQUETÕES SIMPLES OVAL','UN','Alpinismo',null],
+      [367,'TECIDO TRIAXIAL TV1800 - TRIAX 750 BIZERO','KG','Consumíveis',null],
+      [387,'TECIDO UNIDIRECIONAL VEW360 - (ALTO MODULO) - UD 1200G/M² OCV','KG','Consumíveis',null],
+      [369,'MAT COMBINADO X3000 - BIAX 1000/1200 G/M²','KG','Consumíveis',null],
+      ['','ALICATE DE CORTE DE CABO','UN','Ferramentas',null],
+      ['','LUVA DE EMENDA (50 MM)','UN','Consumíveis',null],
+      ['','LUVA DE EMENDA (70 MM)','UN','Consumíveis',null]
     ];
     var MATERIAL_CATEGORIES = ['Consumíveis','Químicos','Ferramentas','Kit Turbina','Alpinismo'];
     var catalogActiveCategory = 'all';
@@ -2633,8 +2648,23 @@
       64:{'GE (MCU)':0,'NORDEX':1,'VESTAS':0,'NORDEX MX':0,'GAMESA POLYESTER':1,'GE EPOXI':1,'GAMESA EPOXI':1,'HONDA':0}, // loctite 243
     };
     var PROJECT_TYPES = ['GE','GE (MCU)','NORDEX','SIEMENS','VESTAS','NORDEX MX','GAMESA POLYESTER','GE EPOXI','GAMESA EPOXI','HONDA'];
-    function stdQtyFor(idx, projectType){
+    /* ===== Padrão NORDEX por modelo de pá (índices do MATERIAL_CATALOG) =====
+       Químicos: planilha de planejamento (aba do modelo). Demais itens: requisições de referência. */
+    var NORDEX_QUIM = {40:10, 41:4.5, 42:30, 43:9, 44:3, 49:12, 50:3, 51:2, 52:18, 53:2.88, 54:2, 62:1};
+    var NORDEX_BASE = {65:3, 66:2, 67:1, 68:1, 69:1, 70:1, 71:1, 72:1, 73:2, 74:1, 76:2, 77:1, 78:2, 79:1, 80:2, 81:1, 82:1, 83:2, 84:1, 85:1, 88:1, 89:1, 90:1, 91:1, 92:1, 94:1, 95:2, 96:3, 97:1, 98:1, 99:6, 100:2, 101:1, 102:1, 103:1, 104:3, 105:1, 106:1, 107:9, 108:1, 109:1, 112:3, 123:3, 124:3, 125:3, 127:3, 128:3, 129:5, 130:3, 131:6, 132:3, 133:3, 134:2, 136:9, 137:6, 138:6, 139:1, 140:1, 141:2, 142:2, 143:1, 144:1, 145:10, 146:10, 147:1, 151:3, 153:39, 157:1};   // ferramentas, kit turbina e alpinismo: iguais nos 3 modelos
+    function nordexModelo(consumiveis){ return Object.assign({}, NORDEX_QUIM, NORDEX_BASE, consumiveis); }
+    var NORDEX_MODELOS = {
+      'AW 61.2': nordexModelo({2:15, 4:1, 5:1, 7:2, 12:30, 13:30, 14:30, 15:7, 16:2, 17:5, 18:30, 19:5, 20:5, 22:30, 23:30, 24:2, 25:40, 26:40, 27:1, 28:10, 29:10, 36:25, 37:40, 38:25, 154:25, 155:15, 158:15}),   // REQ-153
+      'AW 64.1': nordexModelo({0:15, 2:15, 4:1, 5:1, 7:2, 12:40, 13:40, 14:40, 15:10, 16:2, 17:2, 18:40, 19:5, 20:5, 22:40, 23:25, 24:2, 25:40, 26:40, 27:1, 28:10, 29:10, 36:25, 37:40, 38:25, 156:20, 158:15}),   // REQ-154
+      'NR81.5 (N163)': nordexModelo({4:1, 9:1, 11:2, 12:40, 13:40, 14:40, 15:10, 16:2, 17:2, 18:40, 19:5, 20:5, 22:40, 23:25, 24:2, 25:40, 26:40, 27:1, 28:10, 29:10, 31:20, 32:20, 33:15, 36:25, 37:40, 38:25, 158:5, 159:5}),   // REQ-157
+    };
+    function stdQtyFor(idx, projectType, modelo){
       if(PROJECT_TYPES.indexOf(projectType) === -1) return null;
+      if(projectType === 'NORDEX'){
+        var tab = NORDEX_MODELOS[modelo];
+        if(!tab) return null;
+        return Object.prototype.hasOwnProperty.call(tab, idx) ? tab[idx] : 0;
+      }
       var rec = EQUIPMENT_STANDARDS[idx];
       if(rec){
         var pi = PROJECT_TYPES.indexOf(projectType);
@@ -2937,6 +2967,7 @@
       catalogCardRendered = card ? card.id : '__novo__';
       catalogDirty = false;
       document.getElementById('catalogProjectType').value = (card && card.tipoProjeto) || '';
+      document.getElementById('catalogBladeModel').value = (card && card.modeloPa) || '';
       var filtersContainer = document.getElementById('catalogFilters');
       if(filtersContainer){
         filtersContainer.querySelectorAll('.catalog-filter-chip').forEach(function(c){
@@ -3184,7 +3215,16 @@
       applyFormDisabledState();
     }
 
+    // devolve o modelo escolhido (só vale para materiais NORDEX) e mostra/esconde o seletor
+    function modeloNaTela(){
+      var sel = document.getElementById('catalogBladeModel');
+      var mostra = catalogTipo !== 'epi' && document.getElementById('catalogProjectType').value === 'NORDEX';
+      sel.hidden = !mostra;
+      return mostra ? sel.value : '';
+    }
+
     function updateStandardColumn(){
+      var modelo = modeloNaTela();
       var projectType = document.getElementById('catalogProjectType').value;
       var headerStd = document.getElementById('catalogHeaderStd');
       if(headerStd) headerStd.classList.toggle('active', !!projectType);
@@ -3192,7 +3232,7 @@
         var idx = parseInt(rowEl.getAttribute('data-catalog-idx'), 10);
         var stdEl = rowEl.querySelector('.catalog-std');
         if(!stdEl) return;
-        var std = projectType ? stdQtyFor(idx, projectType) : null;
+        var std = projectType ? stdQtyFor(idx, projectType, modelo) : null;
         if(std === null || std === undefined){
           stdEl.textContent = '—';
           stdEl.classList.remove('has-std');
@@ -3207,15 +3247,29 @@
       if(readOnly || saveInFlight) return;
       var projectType = document.getElementById('catalogProjectType').value;
       if(!projectType){ showToast('Selecione um tipo de projeto/equipe primeiro.', 'error'); return; }
+      var modelo = modeloNaTela();
+      if(projectType === 'NORDEX' && !modelo){
+        showToast('Selecione o modelo da pá (AW 61.2, AW 64.1 ou NR81.5).', 'error');
+        document.getElementById('catalogBladeModel').focus();
+        return;
+      }
+      var nomePadrao = projectType + (modelo ? ' · ' + modelo : '');
+      var toClear = [];   // ao trocar de modelo, zera o que só vale para outro modelo
       var toFill = [];
       document.querySelectorAll('#catalogListContainer .catalog-row').forEach(function(rowEl){
         var idx = parseInt(rowEl.getAttribute('data-catalog-idx'), 10);
-        var std = stdQtyFor(idx, projectType);
+        var std = stdQtyFor(idx, projectType, modelo);
         if(std && std > 0){ toFill.push([rowEl, std]); }
+        else if(modelo && parseFloat(rowEl.querySelector('.catalog-qty').value) > 0
+                && Object.keys(NORDEX_MODELOS).some(function(m){ return NORDEX_MODELOS[m][idx] > 0; })){ toClear.push(rowEl); }
       });
-      if(toFill.length === 0){ showToast('Nenhuma quantidade padrão definida para ' + projectType + '.', 'error'); return; }
-      var alreadyFilled = toFill.some(function(pair){ return parseFloat(pair[0].querySelector('.catalog-qty').value) > 0; });
-      if(alreadyFilled && !confirm('Isso vai substituir as quantidades já preenchidas pelos valores padrão de ' + projectType + '. Continuar?')) return;
+      if(toFill.length === 0){ showToast('Nenhuma quantidade padrão definida para ' + nomePadrao + '.', 'error'); return; }
+      var alreadyFilled = toClear.length > 0 || toFill.some(function(pair){ return parseFloat(pair[0].querySelector('.catalog-qty').value) > 0; });
+      if(alreadyFilled && !confirm('Isso vai substituir as quantidades já preenchidas pelos valores padrão de ' + nomePadrao + '. Continuar?')) return;
+      toClear.forEach(function(rowEl){
+        rowEl.querySelector('.catalog-qty').value = '';
+        rowEl.classList.remove('has-qty');
+      });
       toFill.forEach(function(pair){
         var input = pair[0].querySelector('.catalog-qty');
         input.value = pair[1];
@@ -3224,7 +3278,7 @@
       catalogDirty = true;
       updateCatalogSelectedCount();
       applyCatalogSearchFilter();   // atualiza a lista se o filtro "Só com quantidade" estiver ativo
-      showToast(toFill.length + ' quantidade(s) padrão aplicada(s) para ' + projectType + '. Confira e clique em Salvar.');
+      showToast(toFill.length + ' quantidade(s) padrão aplicada(s) para ' + nomePadrao + '. Confira e clique em Salvar.');
     }
 
     function updateCatalogSelectedCount(){
@@ -3440,12 +3494,14 @@
         var doc = new window.jspdf.jsPDF({ unit: 'pt', format: 'a4' });
         var W = 595, H = 842, M = 36;
         var projeto = document.getElementById('f_projeto').value.trim();
+        var modeloPdf = modeloNaTela();
         var info = [
           ['DATA DA SOLICITAÇÃO:', formatDateBR((card.createdAt || nowISO()).slice(0, 10))],
           ['NOME DO SOLICITANTE:', document.getElementById('f_solicitante').value.trim()],
           ['PROJETO:', projeto],
           ['DATA DE NECESSIDADE:', document.getElementById('f_data').value ? formatDateBR(document.getElementById('f_data').value) : ''],
           catalogTipo === 'epi' ? ['TIPO DE SOLICITAÇÃO:', 'EPI (EHS)'] : ['TIPO DE PROJETO / EQUIPE:', document.getElementById('catalogProjectType').value],
+          modeloPdf ? ['MODELO DA PÁ:', modeloPdf] : null,
           catalogTipo === 'epi' ? ['TÉCNICO:', (function(){ var tc = lerTecnico(); return (tc.matricula ? tc.matricula + ' - ' : '') + tc.nome; })()] : null,
           ['ENDEREÇO DE ENTREGA:', document.getElementById('f_endereco').value.trim()]
         ].filter(Boolean);
@@ -3472,7 +3528,7 @@
         // colunas: [chave, título, x inicial, largura]
         // comparativo com as quantidades padrão do tipo de projeto (19/12/2026, pedido da Thayná)
         var tipoProj = catalogTipo === 'epi' ? '' : document.getElementById('catalogProjectType').value;
-        var comPadrao = !!tipoProj && PROJECT_TYPES.indexOf(tipoProj) !== -1;
+        var comPadrao = !!tipoProj && PROJECT_TYPES.indexOf(tipoProj) !== -1 && (tipoProj !== 'NORDEX' || !!modeloPdf);
         var resumoPad = { acima: 0, abaixo: 0, igual: 0, sem: 0 };
         var cols = comPadrao
           ? [['foto','FOTO',M,30],['id','ID',M+30,32],['desc','DESCRIÇÃO',M+62,188],['um','UM',M+250,30],['qtd','QUANTIDADE SOLICITADA',M+280,90],['pad','PADRÃO',M+370,44],['dif','DIF. %',M+414,44],['cat','CATEGORIA',M+458,W-M-(M+458)]]
@@ -3498,7 +3554,7 @@
           doc.setFont('helvetica', 'bold');
           doc.text(pdfQtd(it.quantidade), C.qtd.cx, ay, { align: 'center' });
           if(comPadrao){
-            var std = (it.catIdx !== null && it.catIdx !== undefined) ? stdQtyFor(it.catIdx, tipoProj) : null;
+            var std = (it.catIdx !== null && it.catIdx !== undefined) ? stdQtyFor(it.catIdx, tipoProj, modeloPdf) : null;
             doc.setFont('helvetica', 'normal'); doc.setFontSize(8);
             if(std && std > 0){
               var pct = Math.round((Number(it.quantidade) - std) / std * 100);
@@ -4037,6 +4093,7 @@
         observacoes: document.getElementById('f_obs').value.trim(),
         itens: collectCatalogItens(),
         tipoProjeto: catalogTipo === 'epi' ? clienteEpi : document.getElementById('catalogProjectType').value,
+        modeloPa: modeloNaTela(),
         funcaoEpi: (catalogTipo === 'epi' && defCliente(clienteEpi) && defCliente(clienteEpi).funcoes) ? funcaoEpi : '',
         tipoSolicitacao: catalogTipo
       };
@@ -4073,6 +4130,7 @@
 
     document.getElementById('catalogSearchInput').addEventListener('input', applyCatalogSearchFilter);
     document.getElementById('catalogProjectType').addEventListener('change', function(){ catalogDirty = true; updateStandardColumn(); });
+    document.getElementById('catalogBladeModel').addEventListener('change', function(){ catalogDirty = true; updateStandardColumn(); });
     document.getElementById('useCatalogStandardsBtn').addEventListener('click', applyStandardQuantities);
     document.getElementById('solTabMat').addEventListener('click', function(){ setCatalogTipo('materiais'); });
     document.getElementById('solTabEpi').addEventListener('click', function(){ setCatalogTipo('epi'); });
