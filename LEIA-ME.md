@@ -643,6 +643,18 @@ dia.
 
 ## Histórico de versões
 
+### v1.35.0 — 23/12/2026
+- **Mobilização de Equipes de volta ao portal**, ainda só para a matrícula 166 (`MOB_TESTE_MATRICULAS` em
+  `config/config.js`; lista vazia = todos). Junta as prévias v1.22.0 a v1.25.0 (abaixo) com o portal atual:
+  Almoxarifado lê a REQ da Solicitação de Materiais; Logística com Passagem/Hospedagem/Veículo e a viagem lida da
+  Mob e Desmob do Painel; card nasce da Reunião Diária; escolher pessoas só entre disponíveis; tela de celular.
+- Setores: Almoxarifado virou setor próprio nos avisos (`Notificacoes.gs`; antes caía em Logística). Só a
+  Mobilização manda avisos por setor, então nada muda nos outros módulos.
+- `assets/notificacoes.js` volta a mostrar os avisos da Mobilização (só para quem está na lista de teste);
+  `config/modulos.js` volta com o card MOB; a tela usa `assets/tela.js` (não consulta com a tela fora de vista).
+- Apps Script: `MobilizacaoEquipes.gs` inteiro, linha do ALMOXARIFADO no `Notificacoes.gs`, rotas `mob...` no
+  `doPost` e rodar `configurarMobilizacao` (acionadores de 6h e 15 min). `sw.js` v42.
+
 ### v1.34.1 — 23/12/2026
 - **Checklists: só fecha a avaliação com todas as fotos.** `vceDecidir_` recusa quando falta foto ou item sem foto, vem repetido ou não é do envio. Vale para o Portal e para o app Movimentação (antes dava para aprovar mandando só uma).
 - **Ponte com o app Movimentação:** envio que não pode ser publicado (ex.: pasta apagada) espera de 5 min a 1 h para tentar de novo, em vez de repetir o erro no LOG a cada minuto. Mudança nova na pasta não espera.
@@ -839,6 +851,69 @@ dia.
 - Apps Script: arquivo novo `Chamados.gs` + 5 linhas no `doPost`. Rodar `configurarChamados` uma vez: cria as abas
   CHAMADOS e CHAMADOS_MSG na planilha do portal e a pasta "Extreme Wind — Anexos de Chamados" no Drive.
 - `sw.js` v27.
+
+### Prévia v1.25.0 da Mobilização (entrou na v1.35.0) — 23/12/2026
+- **Viagem lançada no Painel marca o card sozinha** (`apps-script/MobilizacaoEquipes.gs`, `modulos/mobilizacao.html`).
+  O servidor lê a planilha MOB_DESMOB_EVENTOS (aba EVENTOS) da tela "Mob e Desmob" do Painel, pelas colunas do cabeçalho
+  (ID_EVENTO, DATA, TIPO, MAT, PARQUE, CHEGADA, PLANO), com cache de 5 min. Casa o evento com a pessoa do card pela
+  matrícula + ParkID da Reunião Diária (`rd_park_id`; na TROCA, o do card pai), só eventos a partir de 30 dias antes do card.
+  Passagem = OK com a MOB lançada; Check-in = OK quando a chegada (ou a saída) já passou; Retorno = OK com a DESMOB depois
+  da MOB, quando a data já passou. Marca como `por: 'PAINEL'` (sublinhado azul, igual à VAGAS MESTRE), só na leitura,
+  sem gravar na aba. Marcação manual (OK ou bloqueado) sempre vence.
+- Bloco novo no card, da etapa Logística em diante: "Viagem (Mob e Desmob do Painel)" com o botão "Lançar viagem no Painel".
+- Planilha do Painel trocável pela propriedade `MOB_VIAGENS_ID`. Se a conta do servidor não tiver acesso, o card mostra
+  o erro e os itens continuam manuais.
+
+### Prévia v1.24.0 da Mobilização (entrou na v1.35.0) — 23/12/2026
+- **Mobilização legível no celular** (`modulos/mobilizacao.html`, só telas até 600 px; mesmo visual).
+  Quadro: colunas empilhadas (as vazias encolhem, sem arrastar para o lado). Card: cada pessoa vira uma ficha com o nome do item acima de cada botão; "Todos OK · <item>" acima das fichas; Voltar etapa / Avançar fixos no rodapé (Incluir pessoa e Reconferir ficam no corpo). Painel: números em 2×2 e Bloqueios/REQs em fichas.
+  No computador só muda o rodapé do card: Incluir/Reconferir numa linha e Voltar/Avançar na de baixo.
+
+### Prévia v1.23.0 da Mobilização (entrou na v1.35.0) — 17/12/2026
+- **A Reunião Diária avisa o start.** Quando a Reunião avança um projeto para o Bloco 2, ela manda um aviso ao portal
+  (ação `mobAvisoRD`, sem login: só faz o portal ler a Reunião na hora, o que é seguro repetir; no máximo 1 leitura a
+  cada 20 s). O card nasce na hora, em vez de esperar até 15 min. A tela mostra "🚀 A Reunião Diária deu o start" e
+  destaca o card novo; a leitura de 15 min continua como reserva se o aviso falhar.
+  Precisa de 3 linhas no `dashboard-reuniao-diaria.html` (pacote separado, depende de autorização do dono da Reunião).
+- **Escolher pessoas mostra só quem está disponível.** Saem da lista: quem está na equipe de um projeto em Parques
+  Ativos (Bloco 1) da Reunião, mesmo que a VAGAS MESTRE ainda diga Reserva; quem não está em Reservas/Aguardando
+  convocação; quem já está em outra mobilização ou neste card. A janela diz quantos ficaram de fora e por quê.
+  A caixa "Só disponíveis" saiu (agora é sempre). O servidor recusa de novo na hora de incluir.
+  A equipe que a própria Reunião montou entra no card como veio (sem esse filtro).
+- Apps Script: só o `MobilizacaoEquipes.gs` + 1 linha no `doPost` (`mobAvisoRD`).
+
+### Prévia v1.22.0 da Mobilização (entrou na v1.35.0) — 17/12/2026
+- Mobilização ganha duas etapas, a pedido do usuário:
+  - **Almoxarifado** (depois da Documentação/EHS). A requisição é feita **só na Solicitação de Materiais** (para não
+    ter dois lugares de pedir): o supervisor faz a REQ lá escrevendo o código da mobilização (ex.: MOB-0002) no
+    projeto ou nas observações, e ela aparece sozinha no card; ou a Coordenação vincula uma REQ que já existe.
+    A Mobilização só lê a coluna da REQ no quadro de Materiais: separação OK quando a REQ sai da coluna Separação
+    (Envio, Em deslocamento ou Concluído). Substitui o antigo item "Kit EPI (REQ)" da Logística.
+  - **Integração** (antes de Mobilizado): integração no cliente (Segurança, por pessoa; saiu da EHS) e a coleta do
+    material no dia da integração = REQ em Concluído no quadro de Materiais. A data da integração vem da Reunião Diária.
+- Novo setor **Almoxarifado** no sino (antes caía junto da Logística). "Devolução do material" na Desmobilização passa ao almoxarifado.
+- A troca agora junta no card original só depois da Integração.
+- Apps Script: ações `mobVincularReq` e `mobReqs` (2 linhas novas no `doPost`); a aba MOB_CARDS ganha as colunas `data_integracao`
+  e `almox` (REQs vinculadas). A Mobilização só lê a aba MAT_CARDS; o Materiais.gs não muda.
+
+### v1.19.0 — 14/12/2026
+- **Mobilização: o start vem da Reunião Diária.** A mobilização só nasce quando a Reunião Diária avança o projeto
+  para o Bloco 2 (Mobilização). O portal confere a Reunião a cada 15 minutos (e ao abrir a tela) e cria o card
+  sozinho, com parque, cliente, datas (Data + Duração), supervisor, cidade, as vagas e as pessoas da equipe montada
+  lá (achadas pelo nome na VAGAS MESTRE). O botão "Novo pedido" saiu; entrou "Puxar da Reunião Diária".
+  - O portal só **lê** a Reunião (mesmo endereço público que o site dela usa). Nada é gravado na planilha nem no
+    Apps Script da Reunião, que são de outro setor.
+  - Se a Reunião voltar o projeto para o Bloco 3 ou apagá-lo depois do start, o card ganha a etiqueta
+    "Reunião: ..." e a Coordenação recebe aviso no sino. O card não é cancelado sozinho.
+  - Card cancelado não volta a nascer da Reunião.
+- **Troca de integrante.** O botão **Trocar** na pessoa tira ela do card e abre um card de troca (ex.: MOB-0003-T1)
+  só para a vaga dela. A coluna **Troca** aparece no quadro só quando há troca esperando substituto. Escolhido o
+  substituto, o card de troca anda pelo fluxo (Seleção → Convocação → EHS → Logística) e, quando alcança a etapa do
+  card original (ou passa da Logística), o substituto entra no original e o card de troca some.
+  - Enquanto a troca anda, a vaga não conta como faltando no original. Cancelar o original cancela as trocas dele.
+- Apps Script: `MobilizacaoEquipes.gs` atualizado + 2 linhas no `doPost` (`mobTrocar`, `mobPuxarRD`). A aba MOB_CARDS
+  ganha 7 colunas no fim (sozinha). Rodar de novo `configurarMobilizacao` para ligar a leitura a cada 15 minutos.
+- `sw.js` v28. (Publicada depois da v1.20.0, que subiu antes por pedido.)
 
 ### v1.18.1 — 14/12/2026
 - **Sino de notificações liberado para todos**, com a faixa "🧪 Em testes" no topo da lista, igual à da Frequência e Assiduidade.

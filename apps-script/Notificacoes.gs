@@ -47,7 +47,8 @@ const NOTIF_SETORES = {
   COORDENACAO: { nome: 'Coordenação', palavras: ['COORDENACAO', 'COORDENADOR', 'OPERACOES', 'OPERACAO', 'DIRETORIA', 'GESTAO'] },
   RH:          { nome: 'RH',          palavras: ['RH', 'DP', 'RECURSOS HUMANOS', 'DEPARTAMENTO PESSOAL', 'PESSOAL'] },
   SEGURANCA:   { nome: 'Segurança',   palavras: ['SEGURANCA', 'EHS', 'SST', 'SESMT', 'QSMS', 'MEIO AMBIENTE'] },
-  LOGISTICA:   { nome: 'Logística',   palavras: ['LOGISTICA', 'ALMOXARIFADO', 'SUPRIMENTOS', 'COMPRAS'] },
+  LOGISTICA:   { nome: 'Logística',   palavras: ['LOGISTICA', 'SUPRIMENTOS', 'COMPRAS'] },
+  ALMOXARIFADO: { nome: 'Almoxarifado', palavras: ['ALMOXARIFADO', 'ESTOQUE'] },   // prévia v1.22.0: saiu da Logística
   FROTA:       { nome: 'Frota',       palavras: ['FROTA', 'TRANSPORTE'] }
 };
 
