@@ -659,6 +659,11 @@ dia.
   CHAMADOS e CHAMADOS_MSG na planilha do portal e a pasta "Extreme Wind — Anexos de Chamados" no Drive.
 - `sw.js` v27.
 
+### v1.24.0 (prévia local, NÃO publicada) — 23/12/2026
+- **Mobilização legível no celular** (`modulos/mobilizacao.html`, só telas até 600 px; mesmo visual).
+  Quadro: colunas empilhadas (as vazias encolhem, sem arrastar para o lado). Card: cada pessoa vira uma ficha com o nome do item acima de cada botão; "Todos OK · <item>" acima das fichas; Voltar etapa / Avançar fixos no rodapé (Incluir pessoa e Reconferir ficam no corpo). Painel: números em 2×2 e Bloqueios/REQs em fichas.
+  No computador só muda o rodapé do card: Incluir/Reconferir numa linha e Voltar/Avançar na de baixo.
+
 ### v1.23.0 (prévia local, NÃO publicada) — 17/12/2026
 - **A Reunião Diária avisa o start.** Quando a Reunião avança um projeto para o Bloco 2, ela manda um aviso ao portal
   (ação `mobAvisoRD`, sem login: só faz o portal ler a Reunião na hora, o que é seguro repetir; no máximo 1 leitura a
