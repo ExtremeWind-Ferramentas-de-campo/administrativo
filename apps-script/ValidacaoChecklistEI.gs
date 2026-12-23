@@ -57,6 +57,8 @@
  *    ValidacaoRDO.gs): reprovação com o prazo de quarta 14:00; depois do prazo,
  *    prazo encerrado (fica 7 dias). Parque sem líder achado: vai para a
  *    Coordenação.
+ *  - Técnico: checklist aprovado (informativo, fica 7 dias). Chave "chk-ok|", à
+ *    parte das outras.
  *  Atualizados ao listar, ao avaliar e de hora em hora pelo gatilho
  *  vceAvisosHora (rode instalarGatilhoChecklistEI() uma vez no editor).
  * ============================================================================
@@ -65,6 +67,7 @@
 const VCE_LINK_CAMPO = 'https://extremewind-ferramentas-de-campo.github.io/Claude/Checklist%20Almoxarifado/equipamentos-individuais.html';
 const VCE_LINK_PORTAL = 'modulos/solicitacao-materiais.html';
 const VCE_DIAS_AVISO_PERDEU = 7;
+const VCE_DIAS_AVISO_APROVADO = 7;
 
 const VCE_PASTA_PADRAO = '/02 - EXTREME WIND/3 - SUPRIMENTOS/01 - ALMOXARIFADO/05 - BD/6 - PENDENCIA DE CHECKLIST';
 const VCE_SUB = 'EQUIPAMENTOS INDIVIDUAIS (APP)';
@@ -485,7 +488,7 @@ function vceLideresDoParque_(parque, mapaSup, lideres) {
  * cria, atualiza e resolve sozinho os avisos com chave "chk-ei|".
  */
 function vceSincronizarAvisos_(lista) {
-  const agora = new Date(), desejados = [];
+  const agora = new Date(), desejados = [], aprovados = [];
   const almox = vceMatriculasAlmox_();
   let mapaSup = {}, lideres = [];
   try { mapaSup = supervisoresPorParque_(); lideres = lideresDeHub_(); } catch (e) { /* sem RD: avisa a Coordenação */ }
@@ -508,6 +511,15 @@ function vceSincronizarAvisos_(lista) {
     }
     // 2) Técnico + líder: reprovação com prazo, ou prazo perdido
     s.envios.forEach(function (e) {
+      // 3) Técnico: aprovado
+      if (e.status === 'APROVADO' && agora - new Date(e.decididoEm) <= VCE_DIAS_AVISO_APROVADO * 86400000) {
+        aprovados.push({
+          chave: 'chk-ok|' + s.sem + '|' + e.mat + '|' + e.recebidoEm, para_tipo: 'MATRICULA', para: e.mat,
+          titulo: 'Checklist aprovado (' + s.sem + ')',
+          texto: 'O Almoxarifado aprovou o seu checklist de Equipamentos Individuais' + (e.rodada > 1 ? ', já com as fotos corrigidas' : '') + '. Não precisa fazer mais nada.',
+          link: VCE_LINK_CAMPO, nivel: 'info'
+        });
+      }
       if (e.status !== 'REPROVADO') return;
       let para = vceLideresDoParque_(e.parque, mapaSup, lideres);
       const semLider = !para.length;
@@ -536,6 +548,7 @@ function vceSincronizarAvisos_(lista) {
     });
   });
   notifSincronizar_('checklistEI', 'chk-ei|', desejados);
+  notifSincronizar_('checklistEI', 'chk-ok|', aprovados);
   return desejados.length;
 }
 
