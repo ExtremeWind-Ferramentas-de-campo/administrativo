@@ -225,7 +225,12 @@ function acaoChecklistsEIListar_(p) {
 function acaoChecklistEIDetalhe_(p) {
   const ok = vcePermissao_(p);
   if (ok.erro) return ok.erro;
-  const item = vceAchar_(vceMontarLista_(false), p.sem, p.mat);
+  return vceDetalhe_(ok.matricula, p, vceMontarLista_(false));
+}
+
+/** Sem conferir sessão: só para chamadas de dentro do projeto (a ação acima e PonteChecklistApp.gs). */
+function vceDetalhe_(matricula, p, lista) {
+  const item = vceAchar_(lista, p.sem, p.mat);
   if (!item) return { ok: false, motivo: 'NAO_ENCONTRADO' };
   let dados = null;
   try { dados = vceBaixarJson_(item.pasta + '/dados.json'); } catch (e) { /* segue sem as respostas */ }
@@ -237,7 +242,7 @@ function acaoChecklistEIDetalhe_(p) {
     fotos = (r.entries || []).filter(function (x) { return x['.tag'] === 'file' && /\.jpe?g$/i.test(x.name) && !/^R\d+_/i.test(x.name); })
       .map(function (x) { return x.name; }).sort();
   } catch (e) {
-    registrar_(ok.matricula, 'VCE_DETALHE', 'FALHA', item.sem + ' mat ' + item.mat + ': ' + String(e).slice(0, 200));
+    registrar_(matricula, 'VCE_DETALHE', 'FALHA', item.sem + ' mat ' + item.mat + ': ' + String(e).slice(0, 200));
     return { ok: false, motivo: 'DROPBOX' };
   }
   const decisoes = vceBaixarJson_(vceSub_() + '/' + item.sem + '/decisoes.json') || {};
@@ -306,7 +311,11 @@ function acaoChecklistEIFoto_(p) {
 function acaoChecklistEIDecidir_(p) {
   const ok = vcePermissao_(p);
   if (ok.erro) return ok.erro;
-  const matricula = ok.matricula;
+  return vceDecidir_(ok.matricula, vceNome_(ok.matricula), p, 'Portal Administrativo - Solicitação de Materiais > Checklists');
+}
+
+/** Sem conferir sessão: só para chamadas de dentro do projeto (a ação acima e PonteChecklistApp.gs). */
+function vceDecidir_(matricula, nome, p, origem) {
   const fotos = Array.isArray(p.fotos) ? p.fotos : [];
   if (!fotos.length) return { ok: false, motivo: 'DADOS' };
   for (let i = 0; i < fotos.length; i++) {
@@ -374,8 +383,8 @@ function acaoChecklistEIDecidir_(p) {
       // reprovou de novo uma correção feita a tempo, já depois do prazo: não há mais como corrigir
       prazoPerdido: status === 'REPROVADO' && agoraD > new Date(prazoCorrecao),
       fotos: fotosFinais, historico: historico,
-      por: { matricula: String(matricula), nome: vceNome_(matricula) }, em: agora,
-      origem: 'Portal Administrativo - Solicitação de Materiais > Checklists'
+      por: { matricula: String(matricula), nome: nome }, em: agora,
+      origem: origem
     };
     vceSubirJson_(caminho, decisoes);
 
