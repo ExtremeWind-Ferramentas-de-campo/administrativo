@@ -51,8 +51,8 @@
  *  líder recebem "prazo de correção encerrado".
  *
  * AVISOS NO SINO (Notificacoes.gs, módulo "checklistEI")
- *  - Almoxarifado (setor com "almox"): checklists para validar, com o prazo;
- *    vermelho depois de terça 14:00.
+ *  - Almoxarifado: sem aviso no portal desde 23/12/2026; valida e é avisado no
+ *    app Movimentação de Equipamentos (PonteChecklistApp.gs).
  *  - Técnico + Líder de HUB do parque (supervisor do card na Reunião Diária,
  *    ValidacaoRDO.gs): reprovação com o prazo de quarta 14:00; depois do prazo,
  *    prazo encerrado (fica 7 dias). Parque sem líder achado: vai para a
@@ -489,26 +489,10 @@ function vceLideresDoParque_(parque, mapaSup, lideres) {
  */
 function vceSincronizarAvisos_(lista) {
   const agora = new Date(), desejados = [], aprovados = [];
-  const almox = vceMatriculasAlmox_();
   let mapaSup = {}, lideres = [];
   try { mapaSup = supervisoresPorParque_(); lideres = lideresDeHub_(); } catch (e) { /* sem RD: avisa a Coordenação */ }
 
   lista.forEach(function (s) {
-    // 1) Almoxarifado: o que falta validar na semana
-    const fila = s.envios.filter(function (e) { return e.status === 'nova' || e.status === 'correcao'; });
-    if (fila.length && almox.length) {
-      const novas = fila.filter(function (e) { return e.status === 'nova'; });
-      const prazo = novas.length ? novas.map(function (e) { return e.prazoAvaliacao; }).sort()[0] : '';
-      const atrasado = prazo && agora > new Date(prazo);
-      const corr = fila.length - novas.length;
-      desejados.push({
-        chave: 'chk-ei|validar|' + s.sem, para_tipo: 'MATRICULA', para: almox.join(','),
-        titulo: (atrasado ? 'Atrasado: ' : '') + fila.length + ' checklist' + (fila.length > 1 ? 's' : '') + ' de Equipamentos Individuais para validar (' + s.sem + ')',
-        texto: (novas.length ? novas.length + ' novo' + (novas.length > 1 ? 's' : '') + ', avaliar até ' + vceFmt_(prazo) + (atrasado ? ' (prazo vencido)' : '') + '. ' : '')
-             + (corr ? corr + ' correç' + (corr > 1 ? 'ões' : 'ão') + ' reenviada' + (corr > 1 ? 's' : '') + ' pelo técnico.' : ''),
-        link: VCE_LINK_PORTAL, nivel: atrasado ? 'alerta' : 'acao'
-      });
-    }
     // 2) Técnico + líder: reprovação com prazo, ou prazo perdido
     s.envios.forEach(function (e) {
       // 3) Técnico: aprovado
