@@ -329,7 +329,8 @@ function vceDecidir_(matricula, nome, p, origem) {
   const trava = LockService.getScriptLock();
   if (!trava.tryLock(20000)) return { ok: false, motivo: 'OCUPADO' };
   try {
-    const item = vceAchar_(vceMontarLista_(true), p.sem, p.mat);
+    const lista = vceMontarLista_(true);
+    const item = vceAchar_(lista, p.sem, p.mat);
     if (!item) return { ok: false, motivo: 'NAO_ENCONTRADO' };
     if (item.recebidoEm !== String(p.recebidoEm || '')) return { ok: false, motivo: 'REENVIADO' };   // técnico mandou de novo enquanto a tela estava aberta
     if (item.status !== 'nova' && item.status !== 'correcao') return { ok: false, motivo: 'JA_DECIDIDO' };
@@ -347,6 +348,13 @@ function vceDecidir_(matricula, nome, p, origem) {
     let fotosFinais, rodada, prazoCorrecao, historico = [];
 
     if (item.status === 'nova') {
+      // tem de vir decisão para cada foto do envio (e cada item sem foto), uma vez só, e só para elas
+      const det = vceDetalhe_(matricula, p, lista);
+      if (!det.ok) return det;
+      const recebidas = {};
+      fotos.forEach(function (f) { recebidas[String(f.arquivo)] = true; });
+      if (det.fotos.some(function (f) { return !recebidas[f.arquivo]; })) return { ok: false, motivo: 'FALTA_FOTO' };
+      if (fotos.length !== det.fotos.length) return { ok: false, motivo: 'DADOS' };
       fotosFinais = fotos.map(limpa);
       rodada = 1;
       // quarta 14:00; se a 1ª avaliação sair depois disso, 24 h a partir dela

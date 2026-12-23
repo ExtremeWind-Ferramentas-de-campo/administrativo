@@ -643,6 +643,10 @@ dia.
 
 ## Histórico de versões
 
+### v1.34.1 — 23/12/2026
+- **Checklists: só fecha a avaliação com todas as fotos.** `vceDecidir_` recusa quando falta foto ou item sem foto, vem repetido ou não é do envio. Vale para o Portal e para o app Movimentação (antes dava para aprovar mandando só uma).
+- **Ponte com o app Movimentação:** envio que não pode ser publicado (ex.: pasta apagada) espera de 5 min a 1 h para tentar de novo, em vez de repetir o erro no LOG a cada minuto. Mudança nova na pasta não espera.
+
 ### v1.34.0 — 23/12/2026
 - **Sino também na Ferramenta de Campo.** `Notificacoes.gs`: `notifResumo`, `notifListar` e `notifMarcarLidas` aceitam o login do campo (`tokenCampo`, conferido por `tecnicoDoCampo_` do `MateriaisComprovantes.gs`). Por ele a pessoa vê só os avisos da própria matrícula; avisos de setor e de perfil continuam só no Portal.
 - O contador do campo tem cache separado do contador do Portal. Nada muda no sino do Portal.

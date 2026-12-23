@@ -46,7 +46,8 @@ function pcaMudou_(props) {
 function ponteChecklistApp_(forcar) {
   const cache = CacheService.getScriptCache(), props = PropertiesService.getScriptProperties();
   if (cache.get('pca_rodando')) return;
-  const pendente = props.getProperty('PCA_PENDENTE') === '1';
+  // envio que falhou espera cada vez mais (5 min até 1 h); mudança nova na pasta não espera
+  const pendente = props.getProperty('PCA_PENDENTE') === '1' && !cache.get('pca_espera');
   if (!forcar && !pendente && cache.get('pca_visto')) return;
   cache.put('pca_rodando', '1', 330);
   try {
@@ -58,6 +59,14 @@ function ponteChecklistApp_(forcar) {
   } finally { cache.remove('pca_rodando'); }
 }
 
+function pcaEsperar_(falhou) {
+  const props = PropertiesService.getScriptProperties();
+  if (!falhou) { props.deleteProperty('PCA_FALHAS'); return; }
+  const n = Number(props.getProperty('PCA_FALHAS') || 0) + 1;
+  props.setProperty('PCA_FALHAS', String(n));
+  CacheService.getScriptCache().put('pca_espera', '1', Math.min(300 * n, 3600));
+}
+
 /** Grava os arquivos que faltam e a lista. -> true quando tudo coube nesta rodada. */
 function pcaPublicar_() {
   const inicio = Date.now(), pasta = pcaPasta_();
@@ -66,7 +75,7 @@ function pcaPublicar_() {
   (antes.semanas || []).forEach(function (s) { s.envios.forEach(function (e) { velhos[s.sem + '|' + e.mat] = e; }); });
 
   const lista = vceMontarLista_(true), usados = {};
-  let completo = true;
+  let completo = true, falhou = false, faltouTempo = false;
   const semanas = lista.map(function (s) {
     return { sem: s.sem, envios: s.envios.map(function (x) {
       const e = Object.assign({}, x); delete e.pasta;
@@ -75,10 +84,10 @@ function pcaPublicar_() {
       const mesmo = v && v.recebidoEm === x.recebidoEm;
       e.arquivo = mesmo ? (v.arquivo || '') : ''; e.sig = mesmo ? (v.sig || '') : ''; e.partes = mesmo ? (v.partes || []) : [];
       if (e.sig !== sig) {
-        if (Date.now() - inicio > PCA_MAX_MS) completo = false;
+        if (Date.now() - inicio > PCA_MAX_MS) { completo = false; faltouTempo = true; }
         else {
           try { pcaEnvio_(pasta, lista, x, e); e.sig = sig; }
-          catch (err) { completo = false; registrar_('APP', 'PCA_ENVIO', 'FALHA', s.sem + ' mat ' + x.mat + ': ' + String(err).slice(0, 200)); }
+          catch (err) { completo = false; falhou = true; registrar_('APP', 'PCA_ENVIO', 'FALHA', s.sem + ' mat ' + x.mat + ': ' + String(err).slice(0, 200)); }
         }
       }
       if (e.arquivo) usados[e.arquivo] = true;
@@ -96,6 +105,7 @@ function pcaPublicar_() {
       try { dbxPortal_('https://api.dropboxapi.com/2/files/delete_v2', { path: pasta + '/' + n }); } catch (e) { /* já foi */ }
     });
   });
+  if (!faltouTempo) pcaEsperar_(falhou);
   return completo;
 }
 
