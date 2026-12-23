@@ -659,6 +659,18 @@ dia.
   CHAMADOS e CHAMADOS_MSG na planilha do portal e a pasta "Extreme Wind — Anexos de Chamados" no Drive.
 - `sw.js` v27.
 
+### v1.25.0 (prévia local, NÃO publicada) — 23/12/2026
+- **Viagem lançada no Painel marca o card sozinha** (`apps-script/MobilizacaoEquipes.gs`, `modulos/mobilizacao.html`).
+  O servidor lê a planilha MOB_DESMOB_EVENTOS (aba EVENTOS) da tela "Mob e Desmob" do Painel, pelas colunas do cabeçalho
+  (ID_EVENTO, DATA, TIPO, MAT, PARQUE, CHEGADA, PLANO), com cache de 5 min. Casa o evento com a pessoa do card pela
+  matrícula + ParkID da Reunião Diária (`rd_park_id`; na TROCA, o do card pai), só eventos a partir de 30 dias antes do card.
+  Passagem = OK com a MOB lançada; Check-in = OK quando a chegada (ou a saída) já passou; Retorno = OK com a DESMOB depois
+  da MOB, quando a data já passou. Marca como `por: 'PAINEL'` (sublinhado azul, igual à VAGAS MESTRE), só na leitura,
+  sem gravar na aba. Marcação manual (OK ou bloqueado) sempre vence.
+- Bloco novo no card, da etapa Logística em diante: "Viagem (Mob e Desmob do Painel)" com o botão "Lançar viagem no Painel".
+- Planilha do Painel trocável pela propriedade `MOB_VIAGENS_ID`. Se a conta do servidor não tiver acesso, o card mostra
+  o erro e os itens continuam manuais.
+
 ### v1.24.0 (prévia local, NÃO publicada) — 23/12/2026
 - **Mobilização legível no celular** (`modulos/mobilizacao.html`, só telas até 600 px; mesmo visual).
   Quadro: colunas empilhadas (as vazias encolhem, sem arrastar para o lado). Card: cada pessoa vira uma ficha com o nome do item acima de cada botão; "Todos OK · <item>" acima das fichas; Voltar etapa / Avançar fixos no rodapé (Incluir pessoa e Reconferir ficam no corpo). Painel: números em 2×2 e Bloqueios/REQs em fichas.

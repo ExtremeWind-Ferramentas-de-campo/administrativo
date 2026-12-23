@@ -253,7 +253,8 @@ function acaoMobCarregar_(p) {
     base: base.info,
     rd: { lida: props.getProperty('MOB_RD_LIDA') || '', erro: props.getProperty('MOB_RD_ERRO') || '',
       aviso: props.getProperty('MOB_RD_AVISO') || '' },
-    perfis: mobPerfisPedido_(base)
+    perfis: mobPerfisPedido_(base),
+    viagens: { erro: d.viagens.erro, total: d.viagens.lista.length, link: MOB_VIAGENS_LINK }
   };
 }
 
@@ -693,6 +694,96 @@ function mobAlmoxFeito_(card, item) {
   return !!(card.almoxStatus && card.almoxStatus[k]);
 }
 
+/* ===========================================================================
+   VIAGENS DA MOB E DESMOB DO PAINEL (prévia 23/12/2026)
+   A Logística lança a viagem de cada técnico na tela "Mob e Desmob" do Painel
+   Geral (planilha MOB_DESMOB_EVENTOS, só leitura aqui). Pela matrícula + parque
+   da Reunião Diária (ParkID), três itens ficam OK sozinhos:
+     Passagem  = há mobilização lançada para a pessoa neste parque;
+     Check-in  = a chegada (ou a saída, se não houver chegada) já passou;
+     Retorno   = há desmobilização lançada e a chegada em casa já passou.
+   Marca feita à mão (OK ou bloqueio) sempre vale mais que a do Painel.
+   Nada é gravado: a marca é calculada a cada leitura (como a REQ do Almox).
+   =========================================================================== */
+const MOB_VIAGENS_ID_PADRAO = '1dLPC5wc1oD9DHItKOwm3lAMXc85OBnfKYcZJ5MH16kQ';   // propriedade MOB_VIAGENS_ID troca
+const MOB_VIAGENS_ABA = 'EVENTOS';
+const MOB_VIAGENS_LINK = 'https://extreme-wind-repair.github.io/extreme-wind-app-mobile/dashboard-mob-desmob.html';
+const MOB_VIAGENS_JANELA_DIAS = 30;   // viagem conta se saiu até 30 dias antes de o card nascer
+
+/** { lista: [{ tipo, mat, parque, saida, chegada, plano, id }], erro } (cache de 5 min). */
+function mobLerViagens_() {
+  const cache = CacheService.getScriptCache();
+  const guardado = cache.get('mob_viagens_v1');
+  if (guardado) return mobJson_(guardado, { lista: [], erro: '' });
+  let r = { lista: [], erro: '' };
+  try {
+    const id = PropertiesService.getScriptProperties().getProperty('MOB_VIAGENS_ID') || MOB_VIAGENS_ID_PADRAO;
+    const aba = SpreadsheetApp.openById(id).getSheetByName(MOB_VIAGENS_ABA);
+    if (!aba) throw new Error('aba ' + MOB_VIAGENS_ABA + ' não encontrada');
+    const v = aba.getDataRange().getValues();
+    const cab = (v[0] || []).map(function (c) { return String(c).trim().toUpperCase(); });
+    const col = function (nome) { return cab.indexOf(nome); };
+    const c = { id: col('ID_EVENTO'), data: col('DATA'), tipo: col('TIPO'), mat: col('MAT'), parque: col('PARQUE'),
+      chegada: col('CHEGADA'), plano: col('PLANO') };
+    if (c.data < 0 || c.tipo < 0 || c.mat < 0 || c.parque < 0) throw new Error('colunas DATA/TIPO/MAT/PARQUE não encontradas');
+    for (let i = 1; i < v.length; i++) {
+      const tipo = String(v[i][c.tipo]).trim().toUpperCase();
+      if (tipo !== 'MOB' && tipo !== 'DESMOB') continue;   // CANCEL e outros não contam
+      const saida = mobViagemIso_(v[i][c.data]);
+      const mat = String(v[i][c.mat]).replace(/^'/, '').trim();
+      if (!saida || !mat) continue;
+      r.lista.push({ tipo: tipo, mat: mat, parque: String(v[i][c.parque]).trim(), saida: saida,
+        chegada: c.chegada >= 0 ? mobViagemIso_(v[i][c.chegada]) : '', plano: c.plano >= 0 ? String(v[i][c.plano] || '') : '',
+        id: c.id >= 0 ? String(v[i][c.id] || '') : '' });
+    }
+  } catch (e) {
+    r = { lista: [], erro: String(e && e.message || e).slice(0, 200) };
+  }
+  try { cache.put('mob_viagens_v1', JSON.stringify(r), r.erro ? 60 : 300); } catch (e) { }
+  return r;
+}
+
+/** Data da planilha do Painel (Date ou "dd/mm/aaaa") -> "aaaa-mm-dd". */
+function mobViagemIso_(v) {
+  if (v instanceof Date && !isNaN(v)) return Utilities.formatDate(v, MOB_FUSO, 'yyyy-MM-dd');
+  const m = String(v == null ? '' : v).trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  return m ? m[3] + '-' + m[2] + '-' + m[1] : mobIso_(v);
+}
+
+/** Sobrepõe (só na memória) as marcas vindas do Painel nos itens ainda sem marca manual. */
+function mobAplicarViagens_(cards, porCard, viagens) {
+  if (!viagens.lista.length) return;
+  const hoje = mobHoje_();
+  const porId = {};
+  cards.forEach(function (c) { porId[c.id] = c; });
+  cards.forEach(function (c) {
+    const pai = c.origem === 'TROCA' ? porId[c.troca_de] : null;
+    const parque = c.rd_park_id || (pai && pai.rd_park_id) || '';
+    if (!parque) return;
+    const desde = c.criado_em ? Utilities.formatDate(new Date(mobData_(c.criado_em.slice(0, 10)) - MOB_VIAGENS_JANELA_DIAS * 864e5), 'UTC', 'yyyy-MM-dd') : '';
+    (porCard[c.id] || []).forEach(function (x) {
+      if (!x.ativo) return;
+      const dele = viagens.lista.filter(function (e) { return e.mat === x.matricula && e.parque === parque && e.saida >= desde; })
+        .sort(function (a, b) { return a.saida < b.saida ? -1 : a.saida > b.saida ? 1 : 0; });
+      const mob = dele.filter(function (e) { return e.tipo === 'MOB'; }).pop();
+      const des = mob ? dele.filter(function (e) { return e.tipo === 'DESMOB' && e.saida >= mob.saida; }).pop() : null;
+      const marca = function (item, viagem, quando) {
+        const atual = x.itens[item];
+        if (atual && (atual.v === 's' || atual.v === 'x')) return;   // marca manual vale mais
+        x.itens[item] = { v: 's', por: 'PAINEL', em: mobBr_(quando),
+          obs: (viagem.tipo === 'MOB' ? 'Mobilização' : 'Desmobilização') + ' lançada na Mob e Desmob do Painel: saída ' + mobBr_(viagem.saida) +
+            (viagem.chegada ? ', chegada ' + mobBr_(viagem.chegada) : '') + (viagem.plano ? ' · ' + viagem.plano : '') };
+      };
+      if (mob) {
+        marca('passagem', mob, mob.saida);
+        const chegou = mob.chegada || mob.saida;
+        if (chegou <= hoje) marca('checkin', mob, chegou);
+      }
+      if (des && (des.chegada || des.saida) <= hoje) marca('retorno', des, des.chegada || des.saida);
+    });
+  });
+}
+
 /** { id, motivo } -> cancela a mobilização. */
 function acaoMobCancelar_(p) {
   const eu = mobQuem_(p.token);
@@ -1019,8 +1110,10 @@ function mobLerTudo_() {
   }
   const reqs = mobLerReqs_();
   cards.forEach(function (c) { c.almoxStatus = mobAlmoxStatus_(c, reqs); });
+  const viagens = mobLerViagens_();
+  mobAplicarViagens_(cards, porCard, viagens);
   return {
-    cards: cards, todos: todos, encerradas: encerradas, reqs: reqs,
+    cards: cards, todos: todos, encerradas: encerradas, reqs: reqs, viagens: viagens,
     pessoasDe: function (id) { return porCard[id] || []; },
     trocasDe: function (id) { return cards.filter(function (c) { return c.origem === 'TROCA' && c.troca_de === id; }); }
   };
