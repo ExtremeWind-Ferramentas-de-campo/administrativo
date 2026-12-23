@@ -1043,3 +1043,17 @@ dia.
 ### v1.0.0 — 03/12/2026
 - Marco inicial da numeração: estado do portal até o commit b63f056 (inclui a coluna "Em deslocamento",
   o comprovante de entrega e os validadores na Solicitação de Materiais).
+
+## Frota — Controle de veículos (23/12/2026)
+
+Segunda opção do módulo **Frota** (`modulos/controle-frota.html`): mostra todos os carros da Getrak (inclusive México), com
+bloqueado/desbloqueado, ignição, condutor, projeto e último comando, e **bloqueia/desbloqueia** um carro ou vários de uma vez.
+Também lista os pedidos que os técnicos fizeram **fora do horário (06:00 às 18:00)** para a administração liberar com um toque.
+
+- **Quem vê:** só quem está com **ADMINISTRATIVO, ADMINISTRATIVO/ ENG ou DIRETORIA na coluna C da Mini Master** (25 pessoas em 23/12/2026).
+  A opção fica escondida para os demais; quem recusa de verdade é o servidor.
+- **Como funciona:** o módulo só pede. O Apps Script do RDO (`API_FROTA_VEICULOS` em `config/config.js`, ações `veiculoAdmin*`) confere o
+  login deste portal (ação `sessao`) e a coluna C, grava o comando e o bot do WhatsApp (Chico Ventania) executa na Getrak em cerca de 1 minuto
+  e avisa o grupo. O rastreador pode levar até 15 minutos para confirmar. A situação dos carros vem do bot a cada 10 minutos.
+- Substitui a tela que existiu por algumas horas no site Ferramentas de Campo (`Claude/controle-frota/`, removida).
+- `sw.js` subiu para `ew-portal-v41`.
