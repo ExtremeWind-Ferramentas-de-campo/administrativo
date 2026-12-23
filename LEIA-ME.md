@@ -643,6 +643,13 @@ dia.
 
 ## Histórico de versões
 
+### v1.33.0 — 23/12/2026
+- Checklists de Equipamentos Individuais: item que **ficou no outro parque** aparece destacado, com o parque de registro e a observação do técnico. Já vem aceito; quem avalia pode trocar por **Pedir foto**, e o técnico manda pela correção normal.
+- Item de outro parque que está com o técnico mostra os dois parques.
+- Corrigido: as respostas não apareciam na avaliação dos envios feitos com o checklist por item (app v1.13.0 em diante), porque o nome agora traz o ID.
+- Fotos do envio: limite da listagem de 100 para 300 arquivos (envio de 60 fotos mais as correções).
+- (v1.32.0 é a troca de dados com o sistema do Almoxarifado, ainda não publicada.)
+
 ### v1.31.1 — 23/12/2026
 - **Checklists de Equipamentos Individuais sem menção a bônus.** Os avisos do sino (técnico + Líder de HUB) e a aba Checklists deixam de dizer que o técnico "perdeu o bônus":
   agora dizem **"Prazo de correção encerrado"**. A regra não mudou (correção até quarta 14:00; depois, "REPROVADO (prazo perdido)" na planilha).

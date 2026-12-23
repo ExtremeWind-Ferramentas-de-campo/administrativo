@@ -77,6 +77,7 @@ const VCE_MOTIVOS = [
   'Equipamento diferente do informado',
   'Foto mostra defeito marcado como conforme',
   'Foto não é do equipamento',
+  'Precisa de foto deste item',
   'Outro'
 ];
 
@@ -172,6 +173,7 @@ function vceMontarLista_(forcar) {
         sem: s.sem, mat: String(x.mat), tecnico: x.tecnico, parque: x.parque, data: x.data,
         recebidoEm: x.recebidoEm, qtdFotos: x.qtdFotos, equipamentoNC: x.equipamentoNC,
         checklist: x.checklist, observacoes: x.observacoes, foraDoNome: x.foraDoNome || [],
+        ficouOutroParque: x.ficouOutroParque || 0, comigoOutroParque: x.comigoOutroParque || 0,
         reenvios: x.reenvios || 0, pasta: x.pasta,
         // nova | correcao (reenvio esperando reavaliação) | APROVADO | REPROVADO
         status: !vale ? 'nova' : corr ? 'correcao' : d.status, motivo: vale ? d.motivo : '',
@@ -230,7 +232,7 @@ function acaoChecklistEIDetalhe_(p) {
   let fotos = [];
   try {
     const r = JSON.parse(dbxPortal_('https://api.dropboxapi.com/2/files/list_folder',
-      { path: item.pasta, recursive: false, limit: 100 }).getContentText());
+      { path: item.pasta, recursive: false, limit: 300 }).getContentText());
     // fotos do envio; as de correção (R<rodada>_...) vêm pela decisão e pelo reenvio
     fotos = (r.entries || []).filter(function (x) { return x['.tag'] === 'file' && /\.jpe?g$/i.test(x.name) && !/^R\d+_/i.test(x.name); })
       .map(function (x) { return x.name; }).sort();
@@ -254,9 +256,26 @@ function acaoChecklistEIDetalhe_(p) {
     fotos: fotos.map(function (n) {
       const x = porArq[n] || {};
       return { arquivo: n, titulo: vceTitulo_(n), atual: x.atual || n, novo: x.novo || '' };
-    }),
+    }).concat(vceSemFoto_(dados && dados.respostas).map(function (s) {
+      const x = porArq[s.arquivo] || {};
+      const tem = x.atual && x.atual !== s.arquivo;          // já mandou a foto pedida
+      return { arquivo: s.arquivo, titulo: s.item, atual: tem ? x.atual : '', novo: x.novo || '', semFoto: true, item: s.item };
+    })),
     decisao: dec
   };
+}
+
+/**
+ * v1.33.0: item que "ficou no outro parque" vem sem foto. Entra na avaliação com um
+ * nome de arquivo que não existe no Dropbox (00_<ITEM>.jpg): aceitar = válida;
+ * pedir foto = inválida, e o técnico manda a foto pela correção normal (R1_00_...).
+ */
+function vceSemFoto_(respostas) {
+  return Object.keys(respostas || {}).filter(function (k) { return respostas[k] && respostas[k].onde === 'ficou'; })
+    .map(function (k) {
+      const nome = k.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').toUpperCase().slice(0, 100);
+      return { item: k, arquivo: '00_' + nome + '.jpg' };
+    });
 }
 
 function vceTitulo_(arq) { return String(arq).replace(/^R\d+_/i, '').replace(/^\d+_/, '').replace(/\.jpe?g$/i, '').replace(/-/g, ' '); }

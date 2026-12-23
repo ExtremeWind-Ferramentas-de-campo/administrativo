@@ -174,6 +174,8 @@
       + '<div class="chk-card-l2">mat. ' + esc(e.mat) + ' · ' + esc(e.parque) + ' · ' + esc(e.data) + (e.reenvios ? ' · reenvio do checklist' : '') + '</div>'
       + '<div class="chk-card-l3">' + esc(e.qtdFotos) + ' fotos'
       + (nc ? ' · <span class="chk-nc">Não conforme: ' + esc(e.equipamentoNC) + '</span>' : ' · sem não conformidade marcada')
+      + (e.ficouOutroParque ? ' · <span class="chk-nc">' + esc(e.ficouOutroParque) + (e.ficouOutroParque > 1 ? ' ficaram' : ' ficou') + ' em outro parque</span>' : '')
+      + (e.comigoOutroParque ? ' · ' + esc(e.comigoOutroParque) + ' com o técnico, de outro parque' : '')
       + ((e.foraDoNome || []).length ? ' · <span class="chk-nc">' + e.foraDoNome.length + ' fora do nome</span>' : '') + '</div>'
       + linhaPrazo(e)
       + ((e.status === 'REPROVADO' || e.status === 'correcao') && e.motivo ? '<div class="chk-motivo">' + esc(e.motivo) + '</div>' : '')
@@ -201,6 +203,8 @@
         if(res.decisao) (res.decisao.fotos || []).forEach(function(f){ ABERTO.anterior[f.arquivo] = f; });
         // na correção só as fotos reenviadas são marcadas; na leitura mostra o que foi decidido
         if(ABERTO.modo === 'leitura') ABERTO.marcas = JSON.parse(JSON.stringify(ABERTO.anterior));
+        // item sem foto já vem aceito (vale a observação); quem avalia pode trocar por "Pedir foto"
+        if(ABERTO.modo === 'nova') ABERTO.fotos.forEach(function(f){ if(f.semFoto) ABERTO.marcas[f.arquivo] = { valida: true }; });
         renderModal();
         baixarFotos(ABERTO);
       })
@@ -217,7 +221,7 @@
   function arquivosParaBaixar(ab){
     var out = [];
     ab.fotos.forEach(function(f){
-      out.push(f.atual || f.arquivo);
+      if(!f.semFoto || f.atual) out.push(f.atual || f.arquivo);
       if(f.novo) out.push(f.novo);
     });
     return out.filter(function(a){ return !FOTOS[chave(ab, a)]; });
@@ -260,17 +264,31 @@
     return '<div class="chk-foto-wrap" data-foto-slot="' + esc(arq) + '"' + r + '>' + etq + '<img class="chk-foto-img" data-ampliar="' + esc(arq) + '" src="' + u + '" alt=""></div>';
   }
 
+  /* item da resposta a que a foto pertence. Desde a v1.15.0 do app a resposta traz o
+     número das fotos; antes disso: pelo ID no título, ou pelo tipo do equipamento. */
   function equipDaFoto(f){
-    var t = String(f.arquivo).toUpperCase();
-    for(var i = 0; i < EQUIP.length; i++) if(EQUIP[i][1].test(t)) return EQUIP[i][0];
-    return 'Outras fotos';
+    if(f.item) return f.item;
+    var rs = ABERTO.respostas || {}, nomes = nomesItens(), t = String(f.arquivo).toUpperCase(), n = parseInt(t, 10), i;
+    for(i = 0; i < nomes.length; i++) if((rs[nomes[i]].fotos || []).indexOf(n) > -1) return nomes[i];
+    var tipo = '';
+    for(i = 0; i < EQUIP.length && !tipo; i++) if(EQUIP[i][1].test(t)) tipo = EQUIP[i][0];
+    var cand = tipo ? nomes.filter(function(k){ return k === tipo || k.indexOf(tipo + ' (') === 0; }) : nomes;
+    if(tipo && cand.length === 1) return cand[0];
+    var porId = cand.filter(function(k){ var m = /\(ID ([^,)]+)/.exec(k); return m && new RegExp('-ID-' + m[1].toUpperCase().replace(/[^A-Z0-9]+/g, '-') + '\\.JPG$').test(t); });
+    return porId.length === 1 ? porId[0] : 'Outras fotos';
+  }
+  function nomesItens(){
+    var rs = ABERTO.respostas || {};
+    return Object.keys(rs).filter(function(k){ return rs[k] && typeof rs[k] === 'object'; });
   }
 
   function blocoRespostas(nome){
     var r = ABERTO.respostas && ABERTO.respostas[nome];
     if(!r) return '';
     if(r.situacao) return '<div class="chk-resp"><span class="chk-nc">' + esc(r.situacao) + '</span></div>';
-    var h = '';
+    var h = '', reg = esc((r.equipamento && r.equipamento.local) || 'outro parque');
+    if(r.onde === 'ficou') h += '<div class="chk-obs chk-nc"><b>Ficou no outro parque</b> · registrado em ' + reg + '</div>';
+    if(r.onde === 'comigo') h += '<div class="chk-obs"><b>Está com o técnico em ' + esc(ABERTO.envio.parque) + '</b> · registrado em ' + reg + '</div>';
     var campos = r.campos || {};
     var cs = Object.keys(campos).filter(function(k){ return campos[k]; });
     if(cs.length) h += '<div class="chk-campos">' + cs.map(function(k){ return '<span><i>' + esc(k) + ':</i> ' + esc(campos[k]) + '</span>'; }).join('') + '</div>';
@@ -319,9 +337,8 @@
     var obsGeral = ABERTO.respostas && ABERTO.respostas['Observações gerais'];
     if(obsGeral) h += '<div class="chk-obs"><i>Observações gerais:</i> ' + esc(obsGeral) + '</div>';
 
-    var grupos = {}, ordem = [];
-    EQUIP.forEach(function(q){ grupos[q[0]] = []; ordem.push(q[0]); });
-    grupos['Outras fotos'] = []; ordem.push('Outras fotos');
+    var grupos = {}, ordem = nomesItens().concat(['Outras fotos']);
+    ordem.forEach(function(nome){ grupos[nome] = []; });
     ABERTO.fotos.forEach(function(f){ grupos[equipDaFoto(f)].push(f); });
     var soCorr = ABERTO.modo === 'correcao';
     ordem.forEach(function(nome){
@@ -357,24 +374,26 @@
     $('chkModalPe').innerHTML = pe;
   }
 
+  var SEM_FOTO = '<div class="chk-foto-img erro">Sem foto</div>';
   function blocoFoto(f){
     var decidir = aDecidir().indexOf(f) > -1;
     var m = ABERTO.marcas[f.arquivo] || {};
     var ant = (ABERTO.anterior || {})[f.arquivo];
     var h = '<div class="chk-foto' + (m.valida === true ? ' ok' : m.valida === false ? ' nok' : '') + (f.novo && ABERTO.modo === 'correcao' ? ' dupla' : '') + '">';
+    var vazia = f.semFoto && !f.atual;
     if(ABERTO.modo === 'correcao' && f.novo){
-      h += '<div class="chk-par">' + imgFoto(ABERTO, f.atual || f.arquivo, 'Recusada') + imgFoto(ABERTO, f.novo, 'Nova') + '</div>'
-        + (ant && ant.valida === false ? '<div class="chk-foto-ant">Recusada por: ' + esc(ant.motivo) + (ant.obs ? ' (' + esc(ant.obs) + ')' : '') + '</div>' : '');
+      h += '<div class="chk-par">' + (vazia ? SEM_FOTO : imgFoto(ABERTO, f.atual || f.arquivo, 'Recusada')) + imgFoto(ABERTO, f.novo, 'Nova') + '</div>'
+        + (ant && ant.valida === false ? '<div class="chk-foto-ant">' + (vazia ? 'Foto pedida: ' : 'Recusada por: ') + esc(ant.motivo) + (ant.obs ? ' (' + esc(ant.obs) + ')' : '') + '</div>' : '');
     } else {
-      h += imgFoto(ABERTO, f.atual || f.arquivo, f.atual && f.atual !== f.arquivo ? 'Corrigida' : '');
+      h += vazia ? SEM_FOTO : imgFoto(ABERTO, f.atual || f.arquivo, f.atual && f.atual !== f.arquivo ? 'Corrigida' : '');
     }
     h += '<div class="chk-foto-tit">' + esc(f.titulo) + '</div>';
     if(!decidir){
-      h += '<div class="chk-foto-dec">' + (m.valida === true ? '✓ Válida' : m.valida === false ? '✗ Inválida: ' + esc(m.motivo) + (m.obs ? ' (' + esc(m.obs) + ')' : '') : '—') + '</div>';
+      h += '<div class="chk-foto-dec">' + (m.valida === true ? (vazia ? '✓ Aceito sem foto' : '✓ Válida') : m.valida === false ? (vazia ? 'Foto pedida: ' : '✗ Inválida: ') + esc(m.motivo) + (m.obs ? ' (' + esc(m.obs) + ')' : '') : '—') + '</div>';
     } else {
       h += '<div class="chk-foto-bts">'
-        + '<button type="button" class="chk-bt ok' + (m.valida === true ? ' marcado' : '') + '" data-marcar="ok" data-arq="' + esc(f.arquivo) + '">✓ Válida</button>'
-        + '<button type="button" class="chk-bt nok' + (m.valida === false ? ' marcado' : '') + '" data-marcar="nok" data-arq="' + esc(f.arquivo) + '">✗ Inválida</button></div>';
+        + '<button type="button" class="chk-bt ok' + (m.valida === true ? ' marcado' : '') + '" data-marcar="ok" data-arq="' + esc(f.arquivo) + '">' + (vazia && !f.novo ? '✓ Aceitar sem foto' : '✓ Válida') + '</button>'
+        + '<button type="button" class="chk-bt nok' + (m.valida === false ? ' marcado' : '') + '" data-marcar="nok" data-arq="' + esc(f.arquivo) + '">' + (vazia && !f.novo ? 'Pedir foto' : '✗ Inválida') + '</button></div>';
       if(m.valida === false){
         h += '<select class="chk-sel" data-motivo="' + esc(f.arquivo) + '"><option value="">Motivo…</option>'
           + ESTADO.motivos.map(function(t){ return '<option' + (m.motivo === t ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join('') + '</select>'
@@ -454,6 +473,7 @@
       if(t.dataset.marcar){
         var m = ABERTO.marcas[t.dataset.arq] || (ABERTO.marcas[t.dataset.arq] = {});
         m.valida = t.dataset.marcar === 'ok';
+        if(!m.valida && !m.motivo && ABERTO.fotos.some(function(f){ return f.arquivo === t.dataset.arq && f.semFoto && !f.atual && !f.novo; })) m.motivo = 'Precisa de foto deste item';
         if(m.valida){ m.motivo = ''; m.obs = ''; }
         renderModal();
       }
