@@ -14,6 +14,11 @@ const MODO_DEMO = false;
 const API_URL = 'https://script.google.com/macros/s/AKfycbyIT6qWi8CXQog8eQ6EHg65_CDVc1JPevbCGUj9wziNuhHDhyWXmOXvk-9shPrNwuxe/exec';
 
 
+/* Apps Script do RDO: fila de comandos e situação dos carros do Controle de veículos (modulos/controle-frota.html).
+   O servidor de lá confere o login deste portal e a coluna C da Mini Master (ADMINISTRATIVO ou DIRETORIA). */
+const API_FROTA_VEICULOS = 'https://script.google.com/macros/s/AKfycbxoOpV339g76UpYa7sO28C6lS99TAz7po2c0dNAk0i1X1HgsyKC_KXIuuBAS7qbBzLG/exec';
+
+
 /* EM TESTE (v1.18.1, 14/12/2026): a Mobilização de Equipes (card, tela e os avisos dela
    no sino) aparece só para estas matrículas. O sino em si é de todos.
    Para liberar a Mobilização para todos, deixe a lista vazia: [] */
