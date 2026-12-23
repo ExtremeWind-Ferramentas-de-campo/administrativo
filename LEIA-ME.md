@@ -643,6 +643,10 @@ dia.
 
 ## Histórico de versões
 
+### v1.34.0 — 23/12/2026
+- **Sino também na Ferramenta de Campo.** `Notificacoes.gs`: `notifResumo`, `notifListar` e `notifMarcarLidas` aceitam o login do campo (`tokenCampo`, conferido por `tecnicoDoCampo_` do `MateriaisComprovantes.gs`). Por ele a pessoa vê só os avisos da própria matrícula; avisos de setor e de perfil continuam só no Portal.
+- O contador do campo tem cache separado do contador do Portal. Nada muda no sino do Portal.
+
 ### v1.33.0 — 23/12/2026
 - Checklists de Equipamentos Individuais: item que **ficou no outro parque** aparece destacado, com o parque de registro e a observação do técnico. Já vem aceito; quem avalia pode trocar por **Pedir foto**, e o técnico manda pela correção normal.
 - Item de outro parque que está com o técnico mostra os dois parques.

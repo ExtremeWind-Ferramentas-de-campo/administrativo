@@ -56,12 +56,15 @@ const NOTIF_SETORES = {
    AÇÕES (chamadas pelo doPost do Codigo.gs)
    =========================================================================== */
 
-/** { } -> { ok, naoLidas, abertas } — o sino chama isto a cada 2 minutos. */
+/* Valem para os dois sinos: o do Portal manda { token }; o da Ferramenta de Campo
+   (sino.js do repositório Claude) manda { tokenCampo } e vê só o que é da matrícula. */
+
+/** { } -> { ok, naoLidas, abertas } — o sino confere o contador por aqui. */
 function acaoNotifResumo_(p) {
-  const eu = notifQuem_(p.token);
-  if (!eu) return { ok: false, motivo: 'SESSAO' };
+  const eu = notifQuemPediu_(p);
+  if (eu.motivo) return { ok: false, motivo: eu.motivo };
   const cache = CacheService.getScriptCache();
-  const chave = 'notifres_' + notifVersao_() + '_' + eu.matricula;
+  const chave = 'notifres_' + notifVersao_() + '_' + (eu.campo ? 'campo_' : '') + eu.matricula;
   const guardado = cache.get(chave);
   if (guardado) return JSON.parse(guardado);
   let naoLidas = 0, abertas = 0;
@@ -77,8 +80,8 @@ function acaoNotifResumo_(p) {
 
 /** { } -> { ok, itens:[{id, quando, modulo, titulo, texto, link, nivel, lida, resolvida}] } */
 function acaoNotifListar_(p) {
-  const eu = notifQuem_(p.token);
-  if (!eu) return { ok: false, motivo: 'SESSAO' };
+  const eu = notifQuemPediu_(p);
+  if (eu.motivo) return { ok: false, motivo: eu.motivo };
   const itens = notifDoUsuario_(eu)
     .sort(function (a, b) {
       if (a.resolvida !== b.resolvida) return a.resolvida ? 1 : -1;   // abertas primeiro
@@ -90,8 +93,8 @@ function acaoNotifListar_(p) {
 
 /** { ids:[...] } ou { todas:true } -> { ok, marcadas } */
 function acaoNotifMarcarLidas_(p) {
-  const eu = notifQuem_(p.token);
-  if (!eu) return { ok: false, motivo: 'SESSAO' };
+  const eu = notifQuemPediu_(p);
+  if (eu.motivo) return { ok: false, motivo: eu.motivo };
   const trava = LockService.getScriptLock();
   if (!trava.tryLock(20000)) return { ok: false, motivo: 'OCUPADO' };
   try {
@@ -272,6 +275,17 @@ function notifAba_() {
     aba.getRange('L:L').setNumberFormat('dd/mm/yyyy hh:mm');
   }
   return aba;
+}
+
+/** Quem pediu, pelo login do Portal ou da Ferramenta de Campo -> pessoa ou { motivo }.
+ *  Do campo vai sem perfil e sem setores: avisos de setor ficam só no Portal. */
+function notifQuemPediu_(p) {
+  if (!p.tokenCampo) return notifQuem_(p.token) || { motivo: 'SESSAO' };
+  let t;
+  try { t = tecnicoDoCampo_(p.tokenCampo); }   // MateriaisComprovantes.gs
+  catch (e) { return { motivo: 'CAMPO_INDISPONIVEL' }; }
+  if (!t) return { motivo: 'SESSAO_CAMPO' };
+  return { matricula: String(t.mat), nome: t.nome, perfil: '', setor: '', setores: [], campo: true };
 }
 
 /** Quem está chamando: matrícula, perfil e setores. */
