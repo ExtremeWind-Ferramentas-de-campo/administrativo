@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Controle de veículos — Extreme Wind</title>
+<link rel="manifest" href="../manifest.json">
+<meta name="theme-color" content="#2b7fd0">
+<link rel="stylesheet" href="../assets/base.css">
+<!--
+  CONTROLE DE VEÍCULOS (23/12/2026) — módulo Frota
+  Só para quem está com ADMINISTRATIVO, ADMINISTRATIVO/ ENG ou DIRETORIA na coluna C da Mini Master. Mostra todos os carros
+  da Getrak (inclusive México) e bloqueia/desbloqueia por aqui.
+
+  Como funciona: este módulo só PEDE. O Apps Script do RDO (SolicitacaoVeiculo.gs, ações veiculoAdmin*) confere o login do portal
+  (ação "sessao" do Apps Script do portal) e a regra da coluna C, grava o comando na aba COMANDOS_FROTA e o bot do WhatsApp
+  (Chico Ventania) executa na Getrak em cerca de 1 minuto e avisa o grupo. A situação dos carros vem do bot a cada 10 min.
+  Esconder a opção no módulo Frota é só conforto: quem recusa é o servidor.
+-->
+<style>
+  .cf-sub{font-size:.85rem;color:var(--muted);margin-bottom:16px}
+  .cf-ferr{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+  .cf-ferr input[type=search]{flex:1;min-width:200px;background:var(--card-2);color:var(--ink);border:1px solid var(--linha);border-radius:10px;padding:11px 12px;min-height:44px;font-family:inherit;font-size:.95rem}
+  .cf-ferr input[type=search]:focus{outline:2px solid var(--azul);outline-offset:1px;border-color:var(--azul)}
+  .cf-filtros{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
+  .cf-filtro{border:1px solid var(--linha);background:var(--card);color:var(--ink);border-radius:999px;padding:7px 14px;font-size:.82rem;font-weight:700;cursor:pointer;font-family:inherit}
+  .cf-filtro.on{background:var(--azul);border-color:var(--azul);color:#fff}
+  .cf-grupo{display:flex;justify-content:space-between;gap:10px;margin:22px 0 10px;padding:8px 12px;border-radius:10px;background:var(--azul-fraco);color:var(--azul);font-weight:800;font-size:.85rem}
+  .cf-grupo:first-child{margin-top:0}
+  .cf-car{display:grid;gap:10px}
+  .cf-lin1{display:flex;gap:10px;align-items:flex-start}
+  .cf-lin1 input[type=checkbox]{width:20px;height:20px;flex:none;margin-top:3px;accent-color:var(--azul);cursor:pointer}
+  .cf-pl{font-weight:800;font-size:1.05rem}
+  .cf-cd{font-size:.82rem;color:var(--muted);overflow-wrap:anywhere}
+  .cf-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+  .cf-ult{font-size:.78rem;color:var(--muted);overflow-wrap:anywhere}
+  .cf-acoes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .cf-bloq{background:var(--erro)}
+  .cf-desb{background:var(--ok)}
+  .cf-ped{border-left:4px solid var(--alerta);display:grid;gap:6px}
+  .cf-barra{position:fixed;left:0;right:0;bottom:0;z-index:60;background:var(--card);border-top:2px solid var(--azul);padding:10px 16px;display:none;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+  .cf-barra.on{display:flex}
+  .cf-barra .qtd{font-weight:700;font-size:.9rem}
+  .cf-barra .bts{display:flex;gap:8px;flex-wrap:wrap}
+  .cf-gira{display:inline-block;width:16px;height:16px;border:2px solid var(--linha);border-top-color:var(--azul);border-radius:50%;animation:cfgira .8s linear infinite;vertical-align:-3px;margin-right:8px}
+  @keyframes cfgira{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<header class="topo">
+  <div class="topo-marca">
+    <span class="topo-titulo">Controle de veículos</span>
+    <span class="topo-sub">Frota · Extreme Wind</span>
+  </div>
+  <div class="topo-espaco"></div>
+  <span class="topo-sub" id="quemSou"></span>
+  <button class="topo-btn" id="btAtualizar" type="button">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 11-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+    <span class="rotulo">Atualizar</span>
+  </button>
+  <a class="topo-btn" href="frota.html">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+    <span class="rotulo">Frota</span>
+  </a>
+</header>
+
+<main class="conteudo">
+  <div class="aviso" id="aviso" role="status" aria-live="polite"></div>
+
+  <div class="cartao" id="vCarregando"><span class="cf-gira" aria-hidden="true"></span>Carregando os veículos…</div>
+
+  <div id="vPainel" hidden>
+    <section id="vPedidos" hidden style="margin-bottom:26px">
+      <h2 class="secao-tit">Pedidos aguardando a administração</h2>
+      <p class="cf-sub">Feitos pelos técnicos fora do horário (06:00 às 18:00). Toque em <b>Liberar agora</b> para desbloquear o carro.</p>
+      <div class="grade" id="listaPedidos"></div>
+    </section>
+
+    <section>
+      <h2 class="secao-tit">Veículos da Getrak</h2>
+      <p class="cf-sub" id="estadoEm">—</p>
+      <div class="cf-ferr">
+        <input type="search" id="busca" placeholder="Buscar placa, projeto ou condutor" autocomplete="off">
+      </div>
+      <div class="cf-filtros" id="filtros"></div>
+      <div id="listaVeic"></div>
+    </section>
+  </div>
+</main>
+
+<div class="cf-barra" id="barra">
+  <span class="qtd" id="qtd">0 selecionado(s)</span>
+  <span class="bts">
+    <button class="btn btn--vazado" id="btLimpar" type="button">Limpar</button>
+    <button class="btn cf-bloq" id="btBloqSel" type="button">🔒 Bloquear</button>
+    <button class="btn cf-desb" id="btDesbSel" type="button">🔓 Desbloquear</button>
+  </span>
+</div>
+
+<div class="bloqueio" id="bloqueio" hidden>
+  <div class="bloqueio-cx">
+    <p class="bloqueio-msg" id="bloqueioMsg"></p>
+    <button class="btn" id="bloqueioAcao" type="button">Ir para o portal</button>
+  </div>
+</div>
+<div class="recado" id="recado" hidden></div>
+
+<script src="../config/config.js"></script>
+<script src="../assets/tela.js"></script>
+<script src="../assets/base.js"></script>
+<script>
+/* Apps Script do RDO (onde ficam a fila de comandos e a situação dos carros). Se trocar o endereço lá, troque em config/config.js. */
+var API_FROTA = (typeof API_FROTA_VEICULOS !== 'undefined') ? API_FROTA_VEICULOS
+  : 'https://script.google.com/macros/s/AKfycbxoOpV339g76UpYa7sO28C6lS99TAz7po2c0dNAk0i1X1HgsyKC_KXIuuBAS7qbBzLG/exec';
+
+/* ---------- servidor: POST e, se o navegador barrar, JSONP ---------- */
+function jsonpFrota(params){
+  return new Promise(function(resolve){
+    var cb = '__cfCb' + Date.now() + Math.floor(Math.random() * 1000), pronto = false;
+    window[cb] = function(j){ pronto = true; resolve(j); try{ delete window[cb]; }catch(e){ window[cb] = null; } };
+    var qs = 'callback=' + cb;
+    Object.keys(params).forEach(function(k){ if(params[k] != null) qs += '&' + k + '=' + encodeURIComponent(params[k]); });
+    var sc = document.createElement('script');
+    sc.src = API_FROTA + '?' + qs;
+    sc.onerror = function(){ if(!pronto) resolve(null); };
+    document.head.appendChild(sc);
+    setTimeout(function(){ if(!pronto) resolve(null); }, 45000);
+  });
+}
+function chamarFrota(corpo){
+  corpo.token = SESSAO ? SESSAO.token : null;
+  return fetch(API_FROTA, { method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' }, redirect:'follow', body: JSON.stringify(corpo) })
+    .then(function(r){ return r.json(); })
+    .catch(function(){ return null; })
+    .then(function(j){ return j || jsonpFrota(corpo); });
+}
+
+/* ---------- estado ---------- */
+var D = null, marcados = {}, filtro = 'todos', termo = '', timer = null, enviando = false;
+var NOME_ACAO = { bloquear:'Bloqueio', desbloquear:'Desbloqueio' };
+var NOME_ST = { PENDENTE:'na fila do bot', PROCESSANDO:'em andamento', EXECUTADO:'executado', FALHA:'FALHOU' };
+var $ = function(id){ return document.getElementById(id); };
+
+function aviso(tipo, texto){
+  var el = $('aviso'); el.setAttribute('data-tipo', tipo); el.textContent = texto;
+  window.scrollTo({ top:0, behavior:'smooth' });
+}
+function limparAviso(){ var el = $('aviso'); el.removeAttribute('data-tipo'); el.textContent = ''; }
+function mostrar(id){ ['vCarregando','vPainel'].forEach(function(t){ $(t).hidden = (t !== id); }); }
+function hora(q){ var m = /(\d{2}\/\d{2})\/\d{4} (\d{2}:\d{2})/.exec(q || ''); return m ? m[1] + ' ' + m[2] : (q || ''); }
+function qtdMarcados(){ return Object.keys(marcados).length; }
+
+function carregar(silencioso){
+  if(!silencioso){ limparAviso(); mostrar('vCarregando'); }
+  if(!navigator.onLine){ if(!silencioso) bloquear('Sem internet. Tente de novo quando tiver sinal.', false); return Promise.resolve(); }
+  return chamarFrota({ acao:'veiculoAdminLista' }).then(function(j){
+    if(!j){ if(!silencioso) bloquear('Não consegui falar com o servidor agora. Confira a internet e tente de novo.'); return; }
+    if(j.sessao === false){ encerrarSessao(); bloquear('Sua sessão expirou. Entre de novo pelo portal.'); return; }
+    if(j.bloqueado){ bloquear('Esta ferramenta ainda não foi liberada.'); return; }
+    if(j.admin === false){ bloquear(j.erro || 'O Controle de veículos é só para o pessoal administrativo.'); return; }
+    if(!j.ok){ if(!silencioso) bloquear(j.erro || 'Não foi possível carregar os veículos.'); return; }
+    D = j; desbloquear(); mostrar('vPainel'); desenhar();
+    clearTimeout(timer);
+    // com comando na fila/andamento confere de novo em 15 s; senão a cada 60 s (só com a tela à vista)
+    var pend = (j.comandos || []).some(function(c){ return c.status === 'PENDENTE' || c.status === 'PROCESSANDO'; });
+    timer = setTimeout(function(){ if(telaVisivel()) carregar(true); else timer = setTimeout(function(){ carregar(true); }, 15000); }, pend ? 15000 : 60000);
+  });
+}
+
+/* ---------- desenho ---------- */
+function desenhar(){
+  var quem = $('quemSou');
+  if(D.nome) quem.textContent = D.nome + ' · ' + perfilAtual();
+  $('estadoEm').textContent = D.estadoEm
+    ? 'Situação lida da Getrak em ' + hora(D.estadoEm) + ' (atualiza a cada 10 min). Depois de um comando o rastreador pode levar até 15 min para confirmar.'
+    : 'O bot ainda não mandou a situação dos carros: a lista vem da planilha da frota, sem o estado de bloqueio.';
+  desenharPedidos(); desenharFiltros(); desenharLista(); atualizarBarra();
+}
+
+function desenharPedidos(){
+  var ps = D.pendentes || [];
+  $('vPedidos').hidden = !ps.length;
+  $('listaPedidos').innerHTML = ps.map(function(p){
+    var dia = p.data ? p.data.split('-').reverse().slice(0, 2).join('/') : '';
+    return '<div class="cartao cf-ped"><b>' + esc(p.placa) + (p.frota ? ' · ' + esc(p.frota) : '') + ' — ' + esc(p.solicitante) + '</b>' +
+      '<span class="cf-cd">Equipe ' + esc(p.equipe) + ' · ' + esc(dia) + ' ' + esc(p.saida) + ' às ' + esc(p.retorno) + '</span>' +
+      '<span class="cf-cd">' + esc(p.destino) + ' · ' + esc(p.motivo) + '</span>' +
+      '<span class="cf-cd">Protocolo ' + esc(p.id) + ' · pedido em ' + esc(hora(p.criado_em)) + '</span>' +
+      '<button type="button" class="btn cf-desb" data-liberar="' + esc(p.placa) + '" data-prot="' + esc(p.id) + '">🔓 Liberar agora</button></div>';
+  }).join('');
+}
+
+function desenharFiltros(){
+  var v = D.veiculos || [];
+  var n = { todos: v.length, bloqueados: v.filter(function(x){ return x.bloqueado === true; }).length, desbloqueados: v.filter(function(x){ return x.bloqueado === false; }).length };
+  $('filtros').innerHTML = [['todos','Todos'],['bloqueados','🔒 Bloqueados'],['desbloqueados','🔓 Desbloqueados']].map(function(f){
+    return '<button type="button" class="cf-filtro' + (filtro === f[0] ? ' on' : '') + '" data-f="' + f[0] + '">' + f[1] + ' (' + n[f[0]] + ')</button>';
+  }).join('');
+}
+
+function passa(v){
+  if(filtro === 'bloqueados' && v.bloqueado !== true) return false;
+  if(filtro === 'desbloqueados' && v.bloqueado !== false) return false;
+  if(termo){ var alvo = (v.placa + ' ' + v.projeto + ' ' + v.condutor + ' ' + v.frota).toLowerCase(); if(alvo.indexOf(termo) < 0) return false; }
+  return true;
+}
+
+function cartao(v){
+  var est = v.bloqueado === true ? '<span class="etiqueta etiqueta--falta">🔒 Bloqueado</span>'
+    : v.bloqueado === false ? '<span class="etiqueta etiqueta--ok">🔓 Desbloqueado</span>'
+    : '<span class="etiqueta">❔ Sem leitura</span>';
+  var ign = v.ignicao === 1 ? '<span class="etiqueta etiqueta--neutra">🔑 Ignição ligada</span>' : '';
+  var lib = (v.bloqueado === false && v.estado === 'S') ? '<span class="etiqueta etiqueta--neutra">⚠️ Sem liberação do grupo</span>' : '';
+  var ult = '';
+  if(v.ultimo){
+    ult = '<div class="cf-ult">Último comando: ' + esc(NOME_ACAO[v.ultimo.acao] || v.ultimo.acao) + ' — <b>' + esc(NOME_ST[v.ultimo.status] || v.ultimo.status) + '</b>' +
+      (v.ultimo.detalhe ? ' (' + esc(v.ultimo.detalhe) + ')' : '') + ' · ' + esc(hora(v.ultimo.quando)) + ' · ' + esc(v.ultimo.por) + '</div>';
+  }
+  return '<div class="cartao cf-car">' +
+    '<div class="cf-lin1"><input type="checkbox" data-sel="' + esc(v.placa) + '"' + (marcados[v.placa] ? ' checked' : '') + ' aria-label="Selecionar ' + esc(v.placa) + '">' +
+    '<div><div class="cf-pl mono">' + esc(v.placa) + (v.pais === 'MX' ? ' 🇲🇽' : '') + (v.frota ? ' · ' + esc(v.frota) : '') + '</div>' +
+    '<div class="cf-cd">' + esc(v.condutor || 'sem condutor') + '</div>' +
+    '<div class="cf-tags">' + est + ign + lib + '</div></div></div>' + ult +
+    '<div class="cf-acoes"><button type="button" class="btn cf-bloq" data-cmd="bloquear" data-placa="' + esc(v.placa) + '">🔒 Bloquear</button>' +
+    '<button type="button" class="btn cf-desb" data-cmd="desbloquear" data-placa="' + esc(v.placa) + '">🔓 Desbloquear</button></div></div>';
+}
+
+function desenharLista(){
+  var box = $('listaVeic'), todos = D.veiculos || [], lista = todos.filter(passa);
+  if(!todos.length){ box.innerHTML = '<div class="vazio">Nenhum veículo encontrado.</div>'; return; }
+  if(!lista.length){ box.innerHTML = '<div class="vazio">Nada encontrado com esse filtro.</div>'; return; }
+  var html = '', atual = null, aberto = false;
+  lista.forEach(function(v){
+    var g = v.projeto || 'Projeto não identificado';
+    if(g !== atual){
+      if(aberto) html += '</div>';
+      atual = g; aberto = true;
+      var qtd = lista.filter(function(x){ return (x.projeto || 'Projeto não identificado') === g; }).length;
+      html += '<div class="cf-grupo"><span>' + esc(g) + '</span><span>' + qtd + ' veículo(s)</span></div><div class="grade">';
+    }
+    html += cartao(v);
+  });
+  if(aberto) html += '</div>';
+  box.innerHTML = html;
+}
+
+function atualizarBarra(){
+  var n = qtdMarcados();
+  $('qtd').textContent = n + ' selecionado(s)';
+  $('barra').classList.toggle('on', n > 0);
+}
+
+/* ---------- eventos ---------- */
+$('busca').addEventListener('input', function(e){ termo = e.target.value.trim().toLowerCase(); desenharLista(); });
+$('filtros').addEventListener('click', function(e){ var b = e.target.closest('[data-f]'); if(!b) return; filtro = b.getAttribute('data-f'); desenharFiltros(); desenharLista(); });
+$('listaVeic').addEventListener('change', function(e){
+  var c = e.target.closest('[data-sel]'); if(!c) return;
+  if(c.checked) marcados[c.getAttribute('data-sel')] = 1; else delete marcados[c.getAttribute('data-sel')];
+  atualizarBarra();
+});
+$('listaVeic').addEventListener('click', function(e){
+  var b = e.target.closest('[data-cmd]'); if(!b) return;
+  enviar(b.getAttribute('data-cmd'), [b.getAttribute('data-placa')]);
+});
+$('listaPedidos').addEventListener('click', function(e){
+  var b = e.target.closest('[data-liberar]'); if(!b) return;
+  enviar('desbloquear', [b.getAttribute('data-liberar')], b.getAttribute('data-prot'));
+});
+$('btLimpar').addEventListener('click', function(){ marcados = {}; desenharLista(); atualizarBarra(); });
+$('btBloqSel').addEventListener('click', function(){ enviar('bloquear', Object.keys(marcados)); });
+$('btDesbSel').addEventListener('click', function(){ enviar('desbloquear', Object.keys(marcados)); });
+$('btAtualizar').addEventListener('click', function(){ carregar(false); });
+aoVoltarATela(function(){ if(D) carregar(true); });
+
+function enviar(comando, placas, protocolo){
+  if(enviando || !placas.length) return;
+  var verbo = comando === 'bloquear' ? 'BLOQUEAR' : 'DESBLOQUEAR';
+  var lista = placas.length <= 6 ? placas.join(', ') : placas.slice(0, 6).join(', ') + ' e mais ' + (placas.length - 6);
+  if(!confirm(verbo + ' ' + placas.length + ' veículo(s)?\n' + lista + '\n\nO bot executa na Getrak e avisa o grupo. Pode levar até 15 minutos para o rastreador confirmar.')) return;
+  enviando = true; limparAviso();
+  chamarFrota({ acao:'veiculoAdminComando', comando:comando, placas:placas, protocolo:protocolo || '' }).then(function(j){
+    enviando = false;
+    if(!j){ aviso('erro', 'Sem resposta do servidor. Confira a internet e veja a lista antes de tentar de novo.'); return; }
+    if(j.sessao === false){ encerrarSessao(); bloquear('Sua sessão expirou. Entre de novo pelo portal.'); return; }
+    if(!j.ok){ aviso('erro', j.erro || 'Não foi possível enviar o comando.'); return; }
+    marcados = {};
+    var ign = (j.ignorados || []).length ? ' (já estavam na fila: ' + j.ignorados.join(', ') + ')' : '';
+    aviso('ok', 'Comando enviado: ' + (j.ids || []).length + ' veículo(s) na fila do bot' + ign + '. Ele executa em até ~1 minuto; o rastreador pode levar até 15 minutos para confirmar. Esta tela atualiza sozinha.');
+    carregar(true);
+  });
+}
+
+if(iniciarModulo()){ carregar(false); }
+</script>
+</body>
+</html>

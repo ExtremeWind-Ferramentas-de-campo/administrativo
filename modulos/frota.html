@@ -62,6 +62,19 @@
       <span class="desc">Plano de ação 5W2H da frota (painel, quadro e kanban) e a rotina semanal de cada responsável, com marcação do que foi feito.</span>
       <span class="abrir">Abrir →</span>
     </a>
+
+    <!-- Controle de veículos (23/12/2026): só aparece para quem está com ADMINISTRATIVO ou DIRETORIA na coluna C da Mini Master.
+         Quem decide é o servidor (veiculoAdminStatus); esconder aqui é só conforto, a trava de verdade está no Apps Script. -->
+    <a class="escolha" id="opcVeiculos" href="controle-frota.html" style="--c:#a3281b" hidden>
+      <span class="icone">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/><circle cx="12" cy="15.5" r="1.2"/>
+        </svg>
+      </span>
+      <span class="nome">Controle de veículos</span>
+      <span class="desc">Veja todos os carros da Getrak e bloqueie ou desbloqueie na hora. Também libera os pedidos feitos fora do horário.</span>
+      <span class="abrir">Abrir →</span>
+    </a>
   </div>
 </main>
 
@@ -76,7 +89,26 @@
 <script src="../config/config.js"></script>
 <script src="../assets/base.js"></script>
 <script>
-  iniciarModulo();
+  if(iniciarModulo()) mostrarControleDeVeiculos();
+
+  /* Só o administrativo vê a opção "Controle de veículos": o servidor responde (resposta guardada 10 min nesta aba). */
+  function mostrarControleDeVeiculos(){
+    var el = document.getElementById('opcVeiculos');
+    var api = (typeof API_FROTA_VEICULOS !== 'undefined') ? API_FROTA_VEICULOS
+      : 'https://script.google.com/macros/s/AKfycbxoOpV339g76UpYa7sO28C6lS99TAz7po2c0dNAk0i1X1HgsyKC_KXIuuBAS7qbBzLG/exec';
+    try{
+      var g = JSON.parse(sessionStorage.getItem('ew_frota_veic') || 'null');
+      if(g && g.m === SESSAO.matricula && (Date.now() - g.t) < 10 * 60 * 1000){ el.hidden = !g.v; return; }
+    }catch(e){}
+    fetch(api, { method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' }, redirect:'follow', body: JSON.stringify({ acao:'veiculoAdminStatus', token: SESSAO.token }) })
+      .then(function(r){ return r.json(); })
+      .then(function(j){
+        var adm = !!(j && j.ok && j.admin);
+        if(j && j.ok){ try{ sessionStorage.setItem('ew_frota_veic', JSON.stringify({ v: adm, t: Date.now(), m: SESSAO.matricula })); }catch(e){} }
+        el.hidden = !adm;
+      })
+      .catch(function(){ /* sem resposta: a opção continua escondida */ });
+  }
 </script>
 </body>
 </html>
