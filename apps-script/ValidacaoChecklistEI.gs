@@ -48,14 +48,14 @@
  *  tempo, mesmo que a reavaliação saia depois.
  *  Prazo vencido com reprovação e sem reenvio pendente: decisoes.json ganha
  *  prazoPerdido, a planilha mostra "REPROVADO (prazo perdido)" e técnico e
- *  líder recebem "perdeu o prazo de envio e o bônus".
+ *  líder recebem "prazo de correção encerrado".
  *
  * AVISOS NO SINO (Notificacoes.gs, módulo "checklistEI")
  *  - Almoxarifado (setor com "almox"): checklists para validar, com o prazo;
  *    vermelho depois de terça 14:00.
  *  - Técnico + Líder de HUB do parque (supervisor do card na Reunião Diária,
  *    ValidacaoRDO.gs): reprovação com o prazo de quarta 14:00; depois do prazo,
- *    perda do bônus (fica 7 dias). Parque sem líder achado: vai para a
+ *    prazo encerrado (fica 7 dias). Parque sem líder achado: vai para a
  *    Coordenação.
  *  Atualizados ao listar, ao avaliar e de hora em hora pelo gatilho
  *  vceAvisosHora (rode instalarGatilhoChecklistEI() uma vez no editor).
@@ -491,8 +491,8 @@ function vceSincronizarAvisos_(lista) {
         if (agora - new Date(e.prazoCorrecao) > VCE_DIAS_AVISO_PERDEU * 86400000) return;
         desejados.push({
           chave: 'chk-ei|perdeu|' + s.sem + '|' + e.mat, para_tipo: tipo, para: dest,
-          titulo: 'Prazo perdido: sem bônus na semana ' + s.sem,
-          texto: quem + ' perdeu o prazo de envio da correção do checklist de Equipamentos Individuais e o bônus desta semana. Motivo da reprovação: ' + e.motivo,
+          titulo: 'Prazo de correção encerrado: semana ' + s.sem,
+          texto: 'A correção do checklist de Equipamentos Individuais (' + quem + ') não chegou até o fim do prazo. Motivo da reprovação: ' + e.motivo,
           link: VCE_LINK_CAMPO, nivel: 'alerta'
         });
       } else {
@@ -500,7 +500,7 @@ function vceSincronizarAvisos_(lista) {
           chave: 'chk-ei|pend|' + s.sem + '|' + e.mat, para_tipo: tipo, para: dest,
           titulo: 'Checklist reprovado: corrigir até ' + vceFmt_(e.prazoCorrecao),
           texto: quem + ': o Almoxarifado recusou foto(s) do checklist de Equipamentos Individuais. ' + e.motivo
-               + '. Reenvie só as fotos recusadas pelo app até ' + vceFmt_(e.prazoCorrecao) + '; depois disso perde o prazo e o bônus da semana.'
+               + '. Reenvie só as fotos recusadas pelo app até ' + vceFmt_(e.prazoCorrecao) + '; depois disso o prazo de correção se encerra.'
                + (semLider ? ' (Líder de HUB do parque não encontrado na Reunião Diária.)' : ''),
           link: VCE_LINK_CAMPO, nivel: 'acao'
         });

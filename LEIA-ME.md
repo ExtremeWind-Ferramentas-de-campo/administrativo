@@ -643,6 +643,12 @@ dia.
 
 ## Histórico de versões
 
+### v1.31.1 — 23/12/2026
+- **Checklists de Equipamentos Individuais sem menção a bônus.** Os avisos do sino (técnico + Líder de HUB) e a aba Checklists deixam de dizer que o técnico "perdeu o bônus":
+  agora dizem **"Prazo de correção encerrado"**. A regra não mudou (correção até quarta 14:00; depois, "REPROVADO (prazo perdido)" na planilha).
+- Arquivos: `apps-script/ValidacaoChecklistEI.gs` (textos dos avisos) e `modulos/checklists-validacao.js` (textos da aba).
+- Lado do campo: Ferramentas de Campo v1.14.0.
+
 ### v1.31.0 — 21/12/2026
 - **Checklists: correção, prazos e avisos.** Reprovado = o técnico reenvia pela Ferramenta de Campo só as fotos recusadas até **quarta 14:00** (prazo gravado na 1ª reprovação; se ela sair depois de quarta 14:00, ele ganha 24 h a partir dela). O envio volta na aba como **Correção** (primeiro da fila), com a foto recusada e a nova lado a lado; só elas são avaliadas, as outras seguem válidas. Foto reenviada antes do prazo conta a tempo.
 - **Prazo perdido:** reprovado sem correção até quarta 14:00 → `prazoPerdido` no `decisoes.json`, planilha com **"REPROVADO (prazo perdido)"** e aviso "perdeu o prazo de envio e o bônus" para técnico e líder (fica 7 dias no sino).

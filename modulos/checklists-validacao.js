@@ -160,7 +160,7 @@
     }
     if(e.status === 'correcao') return '<div class="chk-prazo">Fotos recusadas reenviadas em ' + fmt(e.reenvioEm) + ': avaliar de novo</div>';
     if(e.status === 'REPROVADO'){
-      if(e.prazoPerdido || venceu(e.prazoCorrecao)) return '<div class="chk-prazo atrasado">Não corrigiu até ' + fmt(e.prazoCorrecao) + ': perdeu o prazo e o bônus</div>';
+      if(e.prazoPerdido || venceu(e.prazoCorrecao)) return '<div class="chk-prazo atrasado">Não corrigiu até ' + fmt(e.prazoCorrecao) + ': prazo de correção encerrado</div>';
       return '<div class="chk-prazo">Técnico corrige até ' + fmt(e.prazoCorrecao) + '</div>';
     }
     return '';
@@ -306,7 +306,7 @@
         + '. Avalie só essas: à esquerda a recusada, à direita a nova. As outras continuam válidas.</div>';
     } else if(dec){
       var perdeu = dec.status === 'REPROVADO' && (dec.prazoPerdido || venceu(dec.prazoCorrecao));
-      h += '<div class="chk-msg ' + (dec.status === 'APROVADO' ? 'ok' : 'nok') + '"><b>' + (dec.status === 'APROVADO' ? 'Aprovado' : perdeu ? 'Reprovado · prazo perdido (sem bônus)' : 'Reprovado') + '</b>'
+      h += '<div class="chk-msg ' + (dec.status === 'APROVADO' ? 'ok' : 'nok') + '"><b>' + (dec.status === 'APROVADO' ? 'Aprovado' : perdeu ? 'Reprovado · prazo de correção encerrado' : 'Reprovado') + '</b>'
         + (dec.rodada > 1 ? ' na ' + dec.rodada + 'ª avaliação' : '') + ' por ' + esc(dec.por && dec.por.nome) + ' em ' + esc(new Date(dec.em).toLocaleString('pt-BR'))
         + (dec.status === 'REPROVADO' ? '<br>' + esc(dec.motivo) + (perdeu ? '' : '<br>O técnico corrige até ' + esc(fmt(dec.prazoCorrecao)) + '.') : '') + '</div>';
     }
@@ -406,7 +406,7 @@
           return;
         }
         M.showToast(res.status === 'APROVADO' ? 'Checklist aprovado.'
-          : res.prazoPerdido ? 'Reprovado. O prazo de correção já passou: o técnico perdeu o bônus.'
+          : res.prazoPerdido ? 'Reprovado. O prazo de correção já passou.'
           : 'Reprovado. Técnico e líder foram avisados; correção até ' + fmt(res.prazoCorrecao) + '.');
         if(!res.planilhaOk) M.showToast('A avaliação foi gravada, mas a planilha da semana não foi refeita agora. Ela é refeita no próximo envio ou avaliação.', 'error');
         fechar();
