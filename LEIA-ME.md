@@ -654,6 +654,10 @@ dia.
   `config/modulos.js` volta com o card MOB; a tela usa `assets/tela.js` (não consulta com a tela fora de vista).
 - Apps Script: `MobilizacaoEquipes.gs` inteiro, linha do ALMOXARIFADO no `Notificacoes.gs`, rotas `mob...` no
   `doPost` e rodar `configurarMobilizacao` (acionadores de 6h e 15 min). `sw.js` v42.
+- **Leitura das viagens do Painel DESLIGADA por enquanto:** a conta do servidor não tem acesso à `MOB_DESMOB_EVENTOS`,
+  e abrir planilha sem acesso derruba a chamada inteira, mesmo com `try/catch`. Passagem, Check-in e Retorno são
+  marcados à mão. Para ligar: compartilhar a planilha com a conta do servidor e rodar `ligarViagensPainel()`.
+- Servidor: implantação versão 120 (24/12/2026). A 119 dava "sem permissão" por ter saído sem essa trava.
 
 ### v1.34.1 — 23/12/2026
 - **Checklists: só fecha a avaliação com todas as fotos.** `vceDecidir_` recusa quando falta foto ou item sem foto, vem repetido ou não é do envio. Vale para o Portal e para o app Movimentação (antes dava para aprovar mandando só uma).

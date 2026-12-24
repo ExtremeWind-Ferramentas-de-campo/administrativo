@@ -216,6 +216,16 @@ function testarMobilizacao() {
     b2.map(function (x) { return x.NomeParque; }).join(' | '));
 }
 
+/** Rode pelo editor DEPOIS que a conta do servidor tiver acesso à MOB_DESMOB_EVENTOS.
+ *  Testa a leitura; só liga se der certo. Para desligar: apague a propriedade MOB_VIAGENS_ID. */
+function ligarViagensPainel() {
+  SpreadsheetApp.openById(MOB_VIAGENS_ID_PADRAO).getSheetByName(MOB_VIAGENS_ABA).getLastRow();   // sem acesso, para aqui
+  PropertiesService.getScriptProperties().setProperty('MOB_VIAGENS_ID', MOB_VIAGENS_ID_PADRAO);
+  CacheService.getScriptCache().remove('mob_viagens_v1');
+  const r = mobLerViagens_();
+  Logger.log('Viagens do Painel ligadas: %s evento(s) MOB/DESMOB. Erro: %s', r.lista.length, r.erro || 'nenhum');
+}
+
 function desligarMobilizacao() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
     if (['mobRotinaDiaria', 'mobSincronizarRD'].indexOf(t.getHandlerFunction()) > -1) ScriptApp.deleteTrigger(t);
@@ -704,8 +714,11 @@ function mobAlmoxFeito_(card, item) {
      Retorno   = há desmobilização lançada e a chegada em casa já passou.
    Marca feita à mão (OK ou bloqueio) sempre vale mais que a do Painel.
    Nada é gravado: a marca é calculada a cada leitura (como a REQ do Almox).
+   DESLIGADA até rodar ligarViagensPainel(): se a conta do servidor não puder abrir a
+   planilha, o Google marca a execução inteira como falha (mesmo com try/catch) e a
+   tela cairia. Por isso só lê com a propriedade MOB_VIAGENS_ID gravada.
    =========================================================================== */
-const MOB_VIAGENS_ID_PADRAO = '1dLPC5wc1oD9DHItKOwm3lAMXc85OBnfKYcZJ5MH16kQ';   // propriedade MOB_VIAGENS_ID troca
+const MOB_VIAGENS_ID_PADRAO = '1dLPC5wc1oD9DHItKOwm3lAMXc85OBnfKYcZJ5MH16kQ';   // MOB_DESMOB_EVENTOS do Painel
 const MOB_VIAGENS_ABA = 'EVENTOS';
 const MOB_VIAGENS_LINK = 'https://extreme-wind-repair.github.io/extreme-wind-app-mobile/dashboard-mob-desmob.html';
 const MOB_VIAGENS_JANELA_DIAS = 30;   // viagem conta se saiu até 30 dias antes de o card nascer
@@ -715,9 +728,10 @@ function mobLerViagens_() {
   const cache = CacheService.getScriptCache();
   const guardado = cache.get('mob_viagens_v1');
   if (guardado) return mobJson_(guardado, { lista: [], erro: '' });
+  const id = PropertiesService.getScriptProperties().getProperty('MOB_VIAGENS_ID');
+  if (!id) return { lista: [], erro: 'DESLIGADA' };
   let r = { lista: [], erro: '' };
   try {
-    const id = PropertiesService.getScriptProperties().getProperty('MOB_VIAGENS_ID') || MOB_VIAGENS_ID_PADRAO;
     const aba = SpreadsheetApp.openById(id).getSheetByName(MOB_VIAGENS_ABA);
     if (!aba) throw new Error('aba ' + MOB_VIAGENS_ABA + ' não encontrada');
     const v = aba.getDataRange().getValues();

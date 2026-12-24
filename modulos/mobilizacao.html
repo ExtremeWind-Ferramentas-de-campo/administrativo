@@ -533,7 +533,8 @@ th .todos{margin-top:4px}
     at.forEach(function (p) { ['passagem', 'checkin', 'retorno'].forEach(function (k) { if (p.itens[k] && p.itens[k].por === 'PAINEL') painel++; }); });
     var link = v.link ? '<a class="btn btn--pequeno" href="' + esc(v.link) + '" target="_blank" rel="noopener">Lançar viagem no Painel</a>' : '';
     return '<div class="bloco"><h3>Viagem (Mob e Desmob do Painel)</h3>' +
-      (v.erro ? '<p class="secao-sub" style="margin:0 0 6px;color:var(--erro)">Não foi possível ler as viagens do Painel agora (' + esc(v.erro) + '). Marque Passagem, Check-in e Retorno à mão enquanto isso.</p>' :
+      (v.erro === 'DESLIGADA' ? '<p class="secao-sub" style="margin:0 0 6px">A leitura automática do Painel ainda não foi ligada. Por enquanto, marque Passagem, Check-in e Retorno à mão.</p>' :
+       v.erro ? '<p class="secao-sub" style="margin:0 0 6px;color:var(--erro)">Não foi possível ler as viagens do Painel agora (' + esc(v.erro) + '). Marque Passagem, Check-in e Retorno à mão enquanto isso.</p>' :
         '<p class="secao-sub" style="margin:0 0 6px">Saída, chegada e plano de cada técnico são lançados na tela Mob e Desmob do Painel Geral. ' +
         'Quando a viagem aparece lá (pela matrícula e pelo parque da Reunião Diária), <strong>Passagem</strong> fica OK; na data da chegada, <strong>Check-in</strong>; ' +
         'e na volta para casa, <strong>Retorno</strong>.' + (painel ? ' ' + painel + ' item(ns) deste card já vieram do Painel.' : '') + '</p>') +
