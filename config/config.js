@@ -22,7 +22,7 @@ const API_FROTA_VEICULOS = 'https://script.google.com/macros/s/AKfycbxoOpV339g76
 /* EM TESTE (v1.18.1, 14/12/2026): a Mobilização de Equipes (card, tela e os avisos dela
    no sino) aparece só para estas matrículas. O sino em si é de todos.
    Para liberar a Mobilização para todos, deixe a lista vazia: [] */
-const MOB_TESTE_MATRICULAS = ['166'];
+const MOB_TESTE_MATRICULAS = [];
 
 /* ----------------------------------------------------------------------------
    CAMPOS DO PERFIL

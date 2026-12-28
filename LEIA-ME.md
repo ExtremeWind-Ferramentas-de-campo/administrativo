@@ -644,6 +644,8 @@ dia.
 ## Histórico de versões
 
 ### v1.36.0 — 28/12/2026
+- **Mobilização liberada para todos** (`MOB_TESTE_MATRICULAS` vazia em `config/config.js`). Os avisos do sino passam a
+  aparecer para RH, Segurança, Almoxarifado, Logística e Frota.
 - **Mobilização alimentada pela Reunião Diária.** O card nasce quando o projeto está no Bloco 3 (Aprovação de
   Documentações) ou no Bloco 2 (antes, só no 2, que vive vazio). Até Mobilizado, cada leitura (15 min ou o botão) leva
   para o card datas, cliente, supervisor, local, vagas e gente nova. O que foi editado no portal não é trocado (a tela
