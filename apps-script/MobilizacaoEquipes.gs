@@ -1727,10 +1727,17 @@ function mobPodeMarcar_(eu, item) {
   return eu.destrava || eu.setores.indexOf(MOB_ITENS[item].setor) > -1;
 }
 
+/* O Google guarda leituras e gravações da planilha em memória. Sem descarregar ao pegar e ao
+   soltar a trava, duas execuções juntas não se enxergam e o mesmo card nasce duas vezes. */
 function mobComTrava_(fn) {
   const trava = LockService.getScriptLock();
   if (!trava.tryLock(20000)) return { ok: false, motivo: 'OCUPADO' };
-  try { return fn(); } finally { trava.releaseLock(); }
+  try {
+    SpreadsheetApp.flush();
+    const r = fn();
+    SpreadsheetApp.flush();
+    return r;
+  } finally { trava.releaseLock(); }
 }
 
 function mobMudarEtapa_(id, etapa, eu, detalhe) {

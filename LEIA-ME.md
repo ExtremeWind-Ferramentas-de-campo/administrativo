@@ -643,6 +643,13 @@ dia.
 
 ## Histórico de versões
 
+### v1.36.1 — 28/12/2026
+
+**Mobilização: card não nasce mais em dobro**
+- Quando a Reunião Diária era lida por duas execuções ao mesmo tempo (acionador de 15 min e
+  chamada da tela), o mesmo projeto podia virar dois cards com o mesmo número. A trava agora
+  descarrega a planilha ao entrar e ao sair (`mobComTrava_`). Só muda `MobilizacaoEquipes.gs`.
+
 ### v1.36.0 — 28/12/2026
 - **Mobilização liberada para todos** (`MOB_TESTE_MATRICULAS` vazia em `config/config.js`). Os avisos do sino passam a
   aparecer para RH, Segurança, Almoxarifado, Logística e Frota.
