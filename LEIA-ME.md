@@ -643,6 +643,16 @@ dia.
 
 ## Histórico de versões
 
+### v1.37.0 — 28/12/2026
+
+**Mobilização: sem a etapa Convocação e quadro maior**
+- A etapa Convocação e o item Aceite (RH) saíram: da Seleção o card vai direto para
+  Documentação/EHS. Card que ainda estiver em Convocação aparece em Documentação/EHS
+  (`MOB_ETAPAS_ANTIGAS`). Vaga sem gente segura o card só na Seleção.
+- Quadro na largura toda da tela: coluna cheia fica mais larga, com os cards lado a lado, e
+  coluna vazia vira uma faixa fina. Topo da página mais baixo. No celular nada muda no desenho.
+- Arquivos: `MobilizacaoEquipes.gs`, `modulos/mobilizacao.html`, `sw.js` (cache v44).
+
 ### v1.36.1 — 28/12/2026
 
 **Mobilização: card não nasce mais em dobro**

@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="../assets/base.css">
 <!--
   MOBILIZAÇÃO DE EQUIPES (v1.18.0, 14/12/2026; v1.19.0 no mesmo dia)
-  Do pedido até a equipe no parque, em 7 etapas. Cada setor marca a sua parte
+  Do pedido até a equipe no parque, em 8 etapas. Cada setor marca a sua parte
   e o card só avança quando tudo da etapa (e das anteriores) estiver OK.
   v1.19.0: a mobilização só nasce quando a Reunião Diária avança o projeto para
   o Bloco 2 (Mobilização); e "Trocar" numa pessoa abre um card de troca, que
@@ -19,6 +19,8 @@
   separação/coleta vêm da coluna dela no quadro de Materiais.
   v1.36.0 (28/12/2026): alimentada pela Reunião Diária desde o Bloco 3; a tela
   abre com a última cópia guardada no navegador e atualiza em segundo plano.
+  v1.37.0 (28/12/2026): sem a etapa Convocação; quadro na largura toda, coluna
+  cheia mais larga (cards lado a lado) e coluna vazia fininha.
   Servidor: apps-script/MobilizacaoEquipes.gs (+ Notificacoes.gs para o sino).
   Pessoas: cópia diária da VAGAS MESTRE (aba MOB_BASE), só leitura.
 -->
@@ -35,7 +37,7 @@
 .tab[aria-selected="true"]{color:var(--ink);border-color:var(--azul)}
 .so-meu{display:flex;align-items:center;gap:8px;font-size:.86rem;color:var(--muted);cursor:pointer;padding:8px 0}
 .so-meu input{width:18px;height:18px;accent-color:var(--azul)}
-.quadro{display:grid;grid-template-columns:repeat(var(--n,7),minmax(215px,1fr));gap:10px;overflow-x:auto;padding-bottom:10px}
+.quadro{display:grid;grid-template-columns:var(--colunas);gap:8px;overflow-x:auto;padding-bottom:10px}
 .col--troca{background:var(--alerta-fraco);border-color:var(--alerta)}
 .card--troca{border-left:4px solid var(--alerta)}
 .card--novo{box-shadow:0 0 0 3px var(--primaria,#1f6feb);animation:mobPisca 1.2s ease-in-out 3}
@@ -67,6 +69,20 @@
 .barrinha{height:5px;border-radius:3px;background:var(--linha);margin:8px 0 5px;overflow:hidden}
 .barrinha span{display:block;height:100%;background:var(--c)}
 .card .etiqueta{margin:4px 4px 0 0}
+.col-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr));gap:9px;align-items:start}
+.col-cards .card{margin-bottom:0}
+@media(min-width:601px){
+  .conteudo{padding-top:16px}
+  .cab{align-items:flex-start;margin-bottom:6px}
+  .cab>div:first-child{flex:1 1 420px}
+  .cab p{max-width:none}
+  .col-t{gap:5px;padding:3px 0 2px 2px;font-size:.82rem}
+  .barra-filtro{margin-bottom:10px}
+  .col--fina{padding:10px 0;display:flex;justify-content:center}
+  .col--fina .col-t{writing-mode:vertical-rl;padding:0;font-weight:600;color:var(--muted)}
+  .col--fina .col-n{margin:0}
+  .col--fina .col-q,.col--fina .vazio-col{display:none}
+}
 .vazio-col{font-size:.78rem;color:var(--faint);margin:6px 4px}
 /* gaveta */
 .fundo{position:fixed;inset:0;background:rgba(6,20,36,.45);z-index:60}
@@ -172,7 +188,7 @@ th .todos{margin-top:4px}
   </a>
 </header>
 
-<main class="conteudo" style="max-width:1640px">
+<main class="conteudo" style="max-width:none">
   <div class="cab">
     <div>
       <h1>Mobilização de Equipes</h1>
@@ -219,9 +235,9 @@ th .todos{margin-top:4px}
   }
 
   var $ = function (s, r) { return (r || document).querySelector(s); };
-  var CORES = ['#6b7c8f', '#2b7fd0', '#7a5af0', '#c26a12', '#8a5a2b', '#0f8a8a', '#b4478a', '#15803d', '#4f6273'];
+  var CORES = ['#6b7c8f', '#2b7fd0', '#c26a12', '#8a5a2b', '#0f8a8a', '#b4478a', '#15803d', '#4f6273'];
 
-  var QUEM = { TROCA: 'Coordenação escolhe o substituto', PEDIDO: 'Coordenação', SELECAO: 'Coordenação, Segurança e RH', CONVOCACAO: 'RH',
+  var QUEM = { TROCA: 'Coordenação escolhe o substituto', PEDIDO: 'Coordenação', SELECAO: 'Coordenação, Segurança e RH',
     EHS: 'RH e Segurança', ALMOX: 'REQ na Solicitação de Materiais', LOGISTICA: 'Logística e Frota',
     INTEGRACAO: 'Segurança e coleta da REQ', MOBILIZADO: 'RH e Coordenação', DESMOB: 'Logística e RH' };
 
@@ -379,17 +395,26 @@ th .todos{margin-top:4px}
     $('#soMeuRot').hidden = !S.eu.setores.length && !S.eu.coordena;
   }
 
+  /* Coluna cheia ganha largura (cards lado a lado, menos rolagem); coluna vazia vira uma faixa fina. */
+  function larguras(cols, total) {
+    return cols.map(function (k) {
+      if (!k.cards.length) return total ? '44px' : 'minmax(120px,1fr)';
+      return 'minmax(172px,' + Math.min(4, Math.ceil(k.cards.length / 3)) + 'fr)';
+    }).join(' ');
+  }
+
   function quadro() {
     var cards = S.cards.filter(function (c) { return !S.soMeu || temMeuSetor(c); });
     // A coluna Troca só aparece quando alguém precisa ser substituído.
     var temTroca = S.cards.some(function (c) { return c.etapa === 'TROCA'; });
     var cols = (temTroca ? [{ et: S.etapaTroca, cor: 'var(--alerta)', classe: ' col--troca' }] : [])
       .concat(S.etapas.map(function (et, i) { return { et: et, cor: CORES[i], classe: '' }; }));
-    $('#vQuadro').innerHTML = '<div class="quadro" style="--n:' + cols.length + '">' + cols.map(function (k) {
-      var cs = cards.filter(function (c) { return c.etapa === k.et.id; });
-      return '<div class="col' + k.classe + (cs.length ? '' : ' col--vazia') + '" style="--c:' + k.cor + '"><div class="col-t"><i></i>' + esc(k.et.nome) + '<span class="col-n">' + cs.length + '</span></div>' +
+    cols.forEach(function (k) { k.cards = cards.filter(function (c) { return c.etapa === k.et.id; }); });
+    $('#vQuadro').innerHTML = '<div class="quadro" style="--colunas:' + larguras(cols, cards.length) + '">' + cols.map(function (k) {
+      var cs = k.cards;
+      return '<div class="col' + k.classe + (cs.length ? '' : ' col--vazia' + (cards.length ? ' col--fina' : '')) + '" style="--c:' + k.cor + '" title="' + esc(k.et.nome + ': ' + (QUEM[k.et.id] || '')) + '"><div class="col-t"><i></i>' + esc(k.et.nome) + '<span class="col-n">' + cs.length + '</span></div>' +
         '<p class="col-q">' + esc(QUEM[k.et.id] || '') + '</p>' +
-        (cs.map(cardHtml).join('') || '<p class="vazio-col">Nada aqui.</p>') + '</div>';
+        (cs.length ? '<div class="col-cards">' + cs.map(cardHtml).join('') + '</div>' : '<p class="vazio-col">Nada aqui.</p>') + '</div>';
     }).join('') + '</div>' +
     (S.cards.length ? '' : '<p class="vazio" style="margin-top:14px">Nenhuma mobilização em andamento. Elas nascem sozinhas quando um projeto entra na Reunião Diária em Aprovação de Documentações (Bloco 3) ou Mobilização (Bloco 2).</p>');
   }
@@ -417,7 +442,7 @@ th .todos{margin-top:4px}
       (c.bloqueios ? '<span class="etiqueta etiqueta--falta">' + c.bloqueios + ' bloqueio(s)</span>' : '') +
       (meus ? '<span class="etiqueta etiqueta--azul">' + meus + ' do meu setor</span>' : '') +
       (!inicial(c) && !c.pendentes ? '<span class="etiqueta etiqueta--ok">pronta p/ avançar</span>' : '') +
-      (c.faltam.length && idx(c.etapa) <= idx('CONVOCACAO') && !inicial(c) ? '<span class="etiqueta etiqueta--neutra">faltam ' + c.faltam.reduce(function (s, f) { return s + f.qtd; }, 0) + ' vaga(s)</span>' : '') +
+      (c.faltam.length && idx(c.etapa) <= idx('SELECAO') && !inicial(c) ? '<span class="etiqueta etiqueta--neutra">faltam ' + c.faltam.reduce(function (s, f) { return s + f.qtd; }, 0) + ' vaga(s)</span>' : '') +
       '</button>';
   }
 
@@ -783,7 +808,7 @@ th .todos{margin-top:4px}
       else if (act === 'trocar') {
         var pt = c.pessoas.filter(function (x) { return x.matricula === a.getAttribute('data-mat') && x.ativo; })[0];
         janelaMotivo('Trocar ' + (pt ? pt.nome : ''), 'A pessoa sai deste card e nasce um card de troca na coluna Troca, só para a vaga de ' + esc(pt ? pt.perfil : '') +
-          '. O substituto passa por Seleção, Convocação, EHS e Logística e entra aqui quando alcançar esta etapa.', 'Abrir troca', 'confTrocar', ' data-mat="' + esc(a.getAttribute('data-mat')) + '"');
+          '. O substituto passa por Seleção, EHS e Logística e entra aqui quando alcançar esta etapa.', 'Abrir troca', 'confTrocar', ' data-mat="' + esc(a.getAttribute('data-mat')) + '"');
       }
       else if (act === 'vincularReq') janelaVincular(c);
       else if (act === 'soltarReq') acao('mobVincularReq', { id: c.id, code: a.getAttribute('data-code'), desvincular: true }, a.getAttribute('data-code') + ' desvinculada.').catch(function (er) { recado(traduzirErro(er), 'erro'); });

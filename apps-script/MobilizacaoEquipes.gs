@@ -22,7 +22,7 @@
  *     montada lá. Não existe mais "Novo pedido" solto.
  *   - TROCA: "Precisa trocar" numa pessoa tira ela e abre um card de troca
  *     (MOB-0003-T1) só para aquela vaga. Ele aparece na coluna Troca, entra no
- *     fluxo (Seleção → Convocação → EHS → Logística) e, quando alcança a etapa
+ *     fluxo (Seleção → EHS → Logística) e, quando alcança a etapa
  *     do card original (ou passa da Integração), o substituto entra no original.
  *
  * prévia v1.23.0 (17/12/2026, só local):
@@ -43,7 +43,7 @@
  *   - A troca agora junta no original depois da Integração.
  *
  * FLUXO (um card por mobilização, MOB-0001, número dado pelo servidor):
- *   [Reunião Diária: Bloco 3 ou 2] → Pedido → Seleção → Convocação → Documentação/EHS →
+ *   [Reunião Diária: Bloco 3 ou 2] → Pedido → Seleção → Documentação/EHS →
  *   Almoxarifado → Logística → Integração → Mobilizado → Desmobilização → encerrada
  * Cada etapa tem itens por pessoa, e cada item é de um setor (MOB_ITENS).
  * O card só avança quando todos os itens desta etapa E das anteriores estão
@@ -92,7 +92,6 @@ const MOB_PERFIS_COORDENAM = ['ADMIN', 'SUPERVISOR'];
 const MOB_ETAPAS = [
   { id: 'PEDIDO',     nome: 'Pedido',           itens: [] },
   { id: 'SELECAO',    nome: 'Seleção',          itens: ['perfil', 'treinamentos', 'documentos'] },
-  { id: 'CONVOCACAO', nome: 'Convocação',       itens: ['aceite'] },
   { id: 'EHS',        nome: 'Documentação/EHS', itens: ['aso', 'tdoc', 'cert_validade'] },
   { id: 'ALMOX',      nome: 'Almoxarifado',     itens: [], doCard: ['almox_solicitacao', 'almox_separacao'] },
   { id: 'LOGISTICA',  nome: 'Logística',        itens: ['passagem', 'hospedagem', 'veiculo'] },
@@ -109,7 +108,6 @@ const MOB_ITENS = {
   perfil:        { nome: 'Perfil',                setor: 'COORDENACAO' },
   treinamentos:  { nome: 'Treinamentos',          setor: 'SEGURANCA' },
   documentos:    { nome: 'Documentos',            setor: 'RH' },
-  aceite:        { nome: 'Aceite',                setor: 'RH' },
   aso:           { nome: 'ASO',                   setor: 'RH' },
   integracao:    { nome: 'Integração no cliente', setor: 'SEGURANCA' },
   tdoc:          { nome: 'TDOC do parque',        setor: 'SEGURANCA' },
@@ -151,6 +149,8 @@ const MOB_RD_BLOCO_CAMPO = 'b1';                 // equipe destes projetos está
 const MOB_REQS_CACHE = 'mob_reqs_v1';
 const MOB_AVISO_RD_SEG = 20;                     // aviso da Reunião: no máximo 1 leitura a cada 20 s
 const MOB_RD_EU = { matricula: 'RD', nome: 'Reunião Diária', rotulo: 'Reunião Diária (automático)', setores: [] };
+// Etapa que saiu do fluxo -> onde o card que ficou nela continua (Convocação retirada na v1.37.0).
+const MOB_ETAPAS_ANTIGAS = { CONVOCACAO: 'EHS' };
 const MOB_ETAPA_TROCA = { id: 'TROCA', nome: 'Troca' };
 
 /* Coluna nova entra sempre no FIM: a aba antiga ganha o cabeçalho sozinha.
@@ -574,9 +574,9 @@ function acaoMobAvancar_(p) {
     const pend = mobPendencias_(card, pessoas);
     if (pend.total) return { ok: false, motivo: 'PENDENTE', pendentes: pend.total };
     const i = mobIndiceEtapa_(card.etapa);
-    // Vaga sem gente só segura o card até a Convocação; depois disso a equipe já foi definida.
+    // Vaga sem gente só segura o card até a Seleção; depois disso a equipe já foi definida.
     // Vaga que já tem card de troca andando não conta como faltando.
-    const faltam = i <= mobIndiceEtapa_('CONVOCACAO')
+    const faltam = i <= mobIndiceEtapa_('SELECAO')
       ? mobFaltamComTrocas_(card, pessoas, d).filter(function (f) { return f.qtd > 0; }) : [];
     if (faltam.length && !p.forcar) return { ok: false, motivo: 'FALTA_GENTE', faltam: faltam };
     if (i === MOB_ETAPAS.length - 1) {
@@ -1143,7 +1143,7 @@ function mobLerTudo_() {
       if (o.situacao !== 'ATIVA') { encerradas++; return; }
       cards.push({
         linha: i + 2, id: Number(o.id), codigo: String(o.codigo), cliente: String(o.cliente), parque: String(o.parque),
-        inicio: mobIso_(o.inicio), fim: mobIso_(o.fim), etapa: String(o.etapa), necessidade: mobJson_(o.necessidade, []),
+        inicio: mobIso_(o.inicio), fim: mobIso_(o.fim), etapa: MOB_ETAPAS_ANTIGAS[o.etapa] || String(o.etapa), necessidade: mobJson_(o.necessidade, []),
         observacoes: String(o.observacoes || ''), situacao: String(o.situacao),
         criado_por: String(o.criado_por || ''), criado_em: mobFmt_(o.criado_em),
         atualizado_por: String(o.atualizado_por || ''), atualizado_em: mobFmt_(o.atualizado_em),
