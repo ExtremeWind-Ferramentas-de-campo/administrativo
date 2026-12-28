@@ -643,6 +643,19 @@ dia.
 
 ## Histórico de versões
 
+### v1.36.0 — 28/12/2026
+- **Mobilização alimentada pela Reunião Diária.** O card nasce quando o projeto está no Bloco 3 (Aprovação de
+  Documentações) ou no Bloco 2 (antes, só no 2, que vive vazio). Até Mobilizado, cada leitura (15 min ou o botão) leva
+  para o card datas, cliente, supervisor, local, vagas e gente nova. O que foi editado no portal não é trocado (a tela
+  mostra a diferença) e quem sai da equipe lá é avisado, nunca tirado sozinho. "TROCA · …" vira card e herda o cliente
+  do projeto original; "TÉCNICO · …" não vira card.
+- **Mais rápida.** Abrir a tela não lê mais a Reunião (15 s); ela desenha na hora a última cópia guardada no navegador
+  (mesma matrícula, até 12 h, sem telefones) e atualiza em seguida. REQs ficam 60 s em cache; avisos gravados em lote.
+- A trava do servidor é a mesma de todos os módulos: cada card novo pega e solta a sua, para não deixar os outros em
+  "ocupado".
+- Apps Script: `MobilizacaoEquipes.gs` inteiro (coluna nova `rd_dados` no fim da `MOB_CARDS`, criada sozinha).
+  Atenção: o acionador de 15 min usa o código assim que ele é SALVO, antes de publicar. `sw.js` v43.
+
 ### v1.35.0 — 23/12/2026
 - **Mobilização de Equipes de volta ao portal**, ainda só para a matrícula 166 (`MOB_TESTE_MATRICULAS` em
   `config/config.js`; lista vazia = todos). Junta as prévias v1.22.0 a v1.25.0 (abaixo) com o portal atual:

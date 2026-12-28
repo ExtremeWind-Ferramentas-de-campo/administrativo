@@ -17,6 +17,8 @@
   prévia v1.22.0 (17/12/2026, só local): etapas Almoxarifado e Integração. A
   requisição é feita só na Solicitação de Materiais; aqui a REQ é vinculada e a
   separação/coleta vêm da coluna dela no quadro de Materiais.
+  v1.36.0 (28/12/2026): alimentada pela Reunião Diária desde o Bloco 3; a tela
+  abre com a última cópia guardada no navegador e atualiza em segundo plano.
   Servidor: apps-script/MobilizacaoEquipes.gs (+ Notificacoes.gs para o sino).
   Pessoas: cópia diária da VAGAS MESTRE (aba MOB_BASE), só leitura.
 -->
@@ -40,6 +42,7 @@
 @keyframes mobPisca{50%{box-shadow:0 0 0 6px transparent}}
 .cand-fora{margin:6px 0 0;font-size:.85rem;color:var(--texto-suave,#666)}
 .origem{font-size:.74rem;color:var(--muted);margin-top:4px}
+.na-rd{padding-left:16px;margin-bottom:0}
 .ligacao{border-left:4px solid var(--alerta);background:var(--alerta-fraco)}
 .etiqueta--alerta{background:var(--alerta);color:#fff;border-color:transparent}
 .passos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:4px 0 10px}
@@ -232,30 +235,61 @@ th .todos{margin-top:4px}
     DROPBOX: 'Não consegui baixar a VAGAS MESTRE do Dropbox agora. Tente de novo em instantes.',
     EM_OUTRA: 'Essas pessoas já estão em outra mobilização em andamento.',
     INDISPONIVEL: 'Essas pessoas não estão disponíveis (em campo ou fora de Reservas/Aguardando convocação).',
-    SO_PELA_RD: 'A mobilização nasce sozinha quando a Reunião Diária avança o projeto para o Bloco 2 (Mobilização).',
+    SO_PELA_RD: 'A mobilização nasce sozinha quando o projeto entra na Reunião Diária em Aprovação de Documentações (Bloco 3) ou Mobilização (Bloco 2).',
     TROCA_NAO_CABE: 'Não dá para abrir troca aqui: num card de troca, tire a pessoa e escolha outra; antes da Seleção ou na Desmobilização não há troca.',
     TROCA_ABERTA: 'Há uma troca andando para esta mobilização. Termine ou cancele a troca antes de encerrar.',
     REUNIAO: 'Não consegui ler a Reunião Diária agora. Tente de novo em instantes.',
     REQ_NAO_EXISTE: 'Não achei essa REQ no quadro da Solicitação de Materiais.'
   });
 
-  var S = { carregado: false, aberto: null, view: 'quadro', soMeu: false };
+  var S = { carregado: false, aberto: null, view: 'quadro', soMeu: false, mexidas: 0, daFoto: false };
 
   /* ---------------- servidor ---------------- */
   function carregar() {
+    var mexidas = S.mexidas;
     return chamar('mobCarregar', {}).then(function (r) {
       if (!r.ok) throw r;
-      S.eu = r.eu; S.etapas = r.etapas; S.itens = r.itens; S.setores = r.setores;
-      S.cards = r.cards; S.base = r.base; S.perfis = r.perfis; S.encerradas = r.encerradas;
-      S.etapaTroca = r.etapaTroca || { id: 'TROCA', nome: 'Troca' }; S.rd = r.rd || {}; S.blocosRD = r.blocosRD || {}; S.viagens = r.viagens || {};
-      S.carregado = true;
+      // Alguém marcou algo aqui enquanto esta resposta vinha: ela já nasceu velha.
+      if (mexidas !== S.mexidas) return carregar();
+      receber(r);
+      S.daFoto = false;
+      guardarFoto(r);
       avisarStartRD();
       tudo();
     }).catch(function (e) { if (e && e.motivo !== 'SESSAO') recado(traduzirErro(e), 'erro'); });
   }
+
+  function receber(r) {
+    S.eu = r.eu; S.etapas = r.etapas; S.itens = r.itens; S.setores = r.setores;
+    S.cards = r.cards; S.base = r.base; S.perfis = r.perfis; S.encerradas = r.encerradas;
+    S.etapaTroca = r.etapaTroca || { id: 'TROCA', nome: 'Troca' }; S.rd = r.rd || {}; S.blocosRD = r.blocosRD || {}; S.viagens = r.viagens || {};
+    S.blocosStart = r.blocosStart || ['b2'];
+    S.carregado = true;
+  }
+
+  /* Última cópia do quadro neste navegador, para a tela abrir na hora. Vale só para a mesma
+     pessoa, logada, e por 12 h; telefones não são guardados. */
+  var FOTO = 'mob_foto', FOTO_HORAS = 12;
+  function guardarFoto(r) {
+    try {
+      localStorage.setItem(FOTO, JSON.stringify({ quem: S.eu.matricula, em: Date.now(), r: r },
+        function (k, v) { return k === 'telefone' ? '' : v; }));
+    } catch (e) { apagarFoto(); }
+  }
+  function apagarFoto() { try { localStorage.removeItem(FOTO); } catch (e) { /* sem armazenamento */ } }
+  function abrirFoto() {
+    var f = null, s = lerSessao();
+    try { f = JSON.parse(localStorage.getItem(FOTO) || 'null'); } catch (e) { f = null; }
+    if (!f) return;
+    if (!s || f.quem !== String(s.matricula) || Date.now() - f.em > FOTO_HORAS * 3600000) { apagarFoto(); return; }
+    receber(f.r);
+    S.daFoto = true;
+    tudo();
+  }
   function acao(nome, dados, msgOk) {
     return chamar(nome, dados).then(function (r) {
       if (!r.ok) throw r;
+      S.mexidas++;
       if (r.card) {
         var i = S.cards.map(function (c) { return c.id; }).indexOf(r.card.id);
         if (i > -1) S.cards[i] = r.card; else S.cards.unshift(r.card);
@@ -287,8 +321,12 @@ th .todos{margin-top:4px}
     if (!novos.length) return;
     S.novos = S.novos || {};
     novos.forEach(function (c) { S.novos[c.id] = true; });
-    recado('🚀 A Reunião Diária deu o start: ' + novos.map(function (c) { return c.codigo + ' ' + c.parque; }).join(', ') + '.', 'ok');
+    recado('🚀 ' + novos.length + ' mobilização(ões) nova(s) da Reunião Diária: ' + listaCurta(novos) + '.', 'ok');
     setTimeout(function () { S.novos = {}; if (S.view === 'quadro') tudo(); }, 15000);
+  }
+
+  function listaCurta(cards) {
+    return cards.slice(0, 3).map(function (c) { return c.codigo + ' ' + c.parque; }).join(', ') + (cards.length > 3 ? ' e mais ' + (cards.length - 3) : '');
   }
 
   /* ---------------- regras na tela (o servidor confere de novo) ---------------- */
@@ -333,7 +371,8 @@ th .todos{margin-top:4px}
     $('#baseInfo').innerHTML = t + (b.erro ? ' · <strong>Última cópia automática falhou</strong>' : '') +
       '<br>Reunião Diária: ' + (rd.lida ? 'conferida em ' + esc(dataHora(rd.lida)) : 'ainda não conferida') +
       (rd.aviso ? ' · último start avisado pela Reunião em ' + esc(dataHora(rd.aviso)) : '') +
-      (rd.erro ? ' · <strong>a última leitura falhou</strong>' : '') + ' · a mobilização nasce quando o projeto é avançado para o Bloco 2 (Mobilização).';
+      (rd.erro ? ' · <strong>a última leitura falhou</strong>' : '') + ' · a mobilização nasce quando o projeto entra no Bloco 3 (Aprovação de Documentações) ou no Bloco 2 (Mobilização) e acompanha a Reunião até Mobilizado.' +
+      (S.daFoto ? '<br><strong>Mostrando a última cópia; atualizando…</strong>' : '');
     $('#baseInfo').className = 'base-info' + (b.erro || rd.erro ? ' erro' : '');
     $('#acoesTopo').innerHTML = S.eu.coordena
       ? '<button class="btn btn--vazado" id="btBase" type="button">Atualizar VAGAS MESTRE</button><button class="btn" id="btPuxar" type="button">Puxar da Reunião Diária</button>' : '';
@@ -352,7 +391,7 @@ th .todos{margin-top:4px}
         '<p class="col-q">' + esc(QUEM[k.et.id] || '') + '</p>' +
         (cs.map(cardHtml).join('') || '<p class="vazio-col">Nada aqui.</p>') + '</div>';
     }).join('') + '</div>' +
-    (S.cards.length ? '' : '<p class="vazio" style="margin-top:14px">Nenhuma mobilização em andamento. Elas nascem sozinhas quando a Reunião Diária avança um projeto para o Bloco 2 (Mobilização).</p>');
+    (S.cards.length ? '' : '<p class="vazio" style="margin-top:14px">Nenhuma mobilização em andamento. Elas nascem sozinhas quando um projeto entra na Reunião Diária em Aprovação de Documentações (Bloco 3) ou Mobilização (Bloco 2).</p>');
   }
 
   function cardHtml(c) {
@@ -363,7 +402,7 @@ th .todos{margin-top:4px}
     }
     var meus = Object.keys(c.pendenciasPorSetor || {}).filter(function (s) { return S.eu.setores.indexOf(s) > -1; })
       .reduce(function (s, k) { return s + c.pendenciasPorSetor[k].total; }, 0);
-    var rdFora = c.rd_park_id && c.rd_bloco && c.rd_bloco !== 'b2';
+    var rdFora = c.rd_park_id && c.rd_bloco && S.blocosStart.indexOf(c.rd_bloco) < 0, rd = c.naRD || {};
     return '<button class="card' + (c.origem === 'TROCA' ? ' card--troca' : '') + (S.novos && S.novos[c.id] ? ' card--novo' : '') + '" data-id="' + c.id + '" type="button"><div class="card-id">' + codigo(c) + '</div>' +
       '<div class="card-t">' + esc(c.parque) + '</div>' +
       '<div class="card-m">' + esc(c.cliente) + ' · ' + (at.length || total(c)) + ' pessoa(s) · ' + esc(dataBonita(c.inicio)) + '</div>' +
@@ -373,6 +412,8 @@ th .todos{margin-top:4px}
       (c.origem === 'TROCA' && c.pai ? '<span class="etiqueta etiqueta--alerta">troca na ' + esc(c.pai.codigo) + '</span>' : '') +
       (c.trocas && c.trocas.length ? '<span class="etiqueta etiqueta--alerta">' + c.trocas.length + ' troca(s) andando</span>' : '') +
       (rdFora ? '<span class="etiqueta etiqueta--falta">Reunião: ' + esc(S.blocosRD[c.rd_bloco] || c.rd_bloco) + '</span>' : '') +
+      (rd.sairam && rd.sairam.length ? '<span class="etiqueta etiqueta--falta">' + rd.sairam.length + ' saiu(ram) na Reunião</span>' : '') +
+      (rd.semNome ? '<span class="etiqueta etiqueta--neutra">' + rd.semNome + ' sem nome na Reunião</span>' : '') +
       (c.bloqueios ? '<span class="etiqueta etiqueta--falta">' + c.bloqueios + ' bloqueio(s)</span>' : '') +
       (meus ? '<span class="etiqueta etiqueta--azul">' + meus + ' do meu setor</span>' : '') +
       (!inicial(c) && !c.pendentes ? '<span class="etiqueta etiqueta--ok">pronta p/ avançar</span>' : '') +
@@ -437,6 +478,23 @@ th .todos{margin-top:4px}
     if (S.cards.some(function (c) { return c.id === +m[1]; })) abrir(+m[1]);
     else { history.replaceState(null, '', location.pathname); recado('Esta mobilização já foi encerrada ou cancelada.', 'erro'); }
   }
+  /* O que a Reunião Diária diz deste projeto e ainda não bate com o card. */
+  function naReuniao(c) {
+    var rd = c.naRD, NOMES = { inicio: 'início', fim: 'fim', supervisor: 'supervisor' };
+    if (!rd) return '';
+    var l = [];
+    if (rd.troca) l.push(rd.troca);
+    if (rd.diferente.length) l.push('Lá consta ' + rd.diferente.map(function (d) {
+      return NOMES[d.campo] + ' ' + (d.campo === 'supervisor' ? d.valor : dataBonita(d.valor));
+    }).join(', ') + '; aqui foi editado e não muda sozinho');
+    if (rd.datas) l.push('Data e duração lá: ' + rd.datas);
+    if (rd.semNome) l.push(rd.semNome + ' vaga(s) sem nome na equipe de lá');
+    if (rd.sairam.length) l.push('Saíram da equipe lá: ' + rd.sairam.join(', '));
+    if (rd.semCadastro.length) l.push('Não achei na VAGAS MESTRE: ' + rd.semCadastro.join(', '));
+    if (rd.emOutra.length) l.push('Já em outra mobilização: ' + rd.emOutra.join(', '));
+    return l.length ? '<ul class="origem na-rd"><li>' + l.map(esc).join('</li><li>') + '</li></ul>' : '';
+  }
+
   function cardAberto() { return S.cards.filter(function (c) { return c.id === S.aberto; })[0]; }
 
   function gaveta() {
@@ -450,7 +508,7 @@ th .todos{margin-top:4px}
       '<h2>' + esc(c.parque) + '</h2><div class="card-m">' + esc(c.cliente) + ' · ' + (c.inicio ? esc(dataBonita(c.inicio)) : 'início a definir') + ' a ' + (c.fim ? esc(dataBonita(c.fim)) : 'fim a definir') +
       (c.supervisor ? ' · Supervisor: ' + esc(c.supervisor) : '') + (c.local ? ' · ' + esc(c.local) : '') +
       (c.data_integracao ? ' · Integração: ' + esc(dataBonita(c.data_integracao)) : '') + '</div>' +
-      (c.origem === 'RD' ? '<div class="origem">Nasceu da Reunião Diária · lá está em: <strong>' + esc(S.blocosRD[c.rd_bloco] || c.rd_bloco || '—') + '</strong></div>' : '') +
+      (c.origem === 'RD' ? '<div class="origem">Nasceu da Reunião Diária · lá está em: <strong>' + esc(S.blocosRD[c.rd_bloco] || c.rd_bloco || '—') + '</strong></div>' + naReuniao(c) : '') +
       '</div><button class="fechar" type="button" data-a="fechar" aria-label="Fechar">×</button></div>' +
       '<div class="trilha">' + trilha.map(function (x) {
         var k = x.id === 'TROCA' ? -1 : idx(x.id), agora = naTroca ? -1 : i;
@@ -697,8 +755,10 @@ th .todos{margin-top:4px}
       t.disabled = true; t.textContent = 'Lendo a Reunião…';
       chamar('mobPuxarRD', {}).then(function (r) {
         if (!r.ok) throw r;
-        recado(r.criadas.length ? r.criadas.length + ' mobilização(ões) nova(s): ' + r.criadas.map(function (x) { return x.codigo + ' ' + x.parque; }).join(', ') + '.'
-                                : 'Nada novo: ' + r.noBloco2 + ' projeto(s) no Bloco 2 da Reunião, todos já com mobilização.', 'ok');
+        recado((r.criadas.length ? r.criadas.length + ' mobilização(ões) nova(s): ' + listaCurta(r.criadas) + '. ' : '') +
+          (r.atualizadas ? r.atualizadas + ' atualizada(s). ' : '') +
+          (r.restam ? 'Faltam ' + r.restam + ': entram na próxima leitura (até 15 min).'
+                    : r.criadas.length || r.atualizadas ? '' : 'Nada mudou: ' + r.projetos + ' projeto(s) em preparo na Reunião, todos já aqui.'), 'ok');
         return carregar();
       }).catch(function (er) { recado(traduzirErro(er), 'erro'); tudo(); });
       return;
@@ -837,6 +897,7 @@ th .todos{margin-top:4px}
 
   function dataHora(iso) { var p = String(iso || '').split('T'); return p.length === 2 ? dataBonita(p[0]) + ' ' + p[1] : '—'; }
 
+  abrirFoto();
   carregar();
   setInterval(function () { if (telaVisivel() && !$('#janela').innerHTML) carregar(); }, 60000);
 })();
