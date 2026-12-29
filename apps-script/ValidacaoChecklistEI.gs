@@ -546,6 +546,7 @@ function vceSincronizarAvisos_(lista) {
 
 /** Gatilho de hora em hora: marca prazos perdidos e acerta o sino. */
 function vceAvisosHora() {
+  try { pceAvisosHora_(); } catch (e) { registrar_('sistema', 'PCE_AVISOS', 'FALHA', String(e).slice(0, 200)); }   // PrazoChecklistEI.gs
   const lista = vceMontarLista_(true);
   if (vceMarcarPrazosPerdidos_(lista).length) {
     vceSincronizarAvisos_(vceMontarLista_(true));

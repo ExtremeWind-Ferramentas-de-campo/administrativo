@@ -643,6 +643,15 @@ dia.
 
 ## Histórico de versões
 
+### v1.38.0 — 29/12/2026
+
+**Pedidos de prazo do checklist de Equipamentos Individuais**
+- Técnico que perdeu o prazo pede para enviar fora dele, com o motivo, pela Ferramenta de Campo (v1.19.0). O Almoxarifado recebe o aviso no sino e responde em Solicitação de Materiais > **Pedidos de prazo**: libera até o dia e a hora que escolher (até 7 dias) ou recusa. A resposta chega no sino do técnico.
+- O botão só aparece para o setor Almoxarifado e para ADMIN; quem confere é o servidor.
+- Novos: `apps-script/PrazoChecklistEI.gs` e `modulos/checklist-prazos.js`. Grava `prazos_extras.json` na pasta EQUIPAMENTOS INDIVIDUAIS (APP) do Dropbox.
+- Instalar no Apps Script Supervisorio: o arquivo novo, as 3 linhas `case` do topo dele no doPost do Código.gs e o `ValidacaoChecklistEI.gs` (1 linha no `vceAvisosHora`).
+- `sw.js`: cache v45 → v46.
+
 ### v1.37.1 — 29/12/2026
 - **Versão do portal à vista**: selo azul ao lado do nome, na tela de login e na inicial.
   O número fica num lugar só, no fim do `index.html` (`[data-versao]`). **Todo commit de versão troca esse número junto com o topo deste LEIA-ME.**

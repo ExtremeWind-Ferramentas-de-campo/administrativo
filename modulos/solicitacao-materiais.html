@@ -611,6 +611,17 @@
   .anexo-foto:hover{ border-color:var(--brand); }
   .attach-name.abrivel{ cursor:pointer; text-decoration:underline; text-underline-offset:2px; }
   .attach-name.abrivel:hover{ color:var(--brand); }
+
+  /* ---------- pedidos de prazo do checklist ---------- */
+  .prazo-item{ border:1px solid var(--border-soft); border-radius:var(--radius); padding:14px; margin-bottom:12px; }
+  .prazo-item.resp{ opacity:.75; }
+  .prazo-meta{ color:var(--ink-soft); font-size:.8rem; margin-top:3px; }
+  .prazo-motivo{ margin:8px 0 12px; overflow-wrap:anywhere; }
+  .prazo-item.resp .prazo-motivo{ margin-bottom:6px; }
+  .prazo-item .field input{ display:block; width:100%; margin-top:5px; color-scheme:dark; }
+  .prazo-ate{ padding:9px 11px; border:1px solid var(--border-soft); border-radius:8px; background:var(--surface); color:var(--ink); font:inherit; }
+  .prazo-acoes{ display:flex; justify-content:flex-end; gap:8px; margin-top:12px; }
+  .prazo-erro{ color:var(--danger); font-size:.85rem; margin:8px 0 0; }
 </style>
 </head>
 <body>
@@ -641,6 +652,7 @@
       </div>
       <button class="btn btn-primary" id="newCardBtn" type="button">+ Nova solicitação</button>
       <button class="btn" id="exportCsvBtn" type="button" title="Baixa uma planilha CSV com todas as solicitações, para uso em painéis externos">Exportar CSV</button>
+      <button class="btn" id="prazosBtn" type="button" hidden title="Técnicos que pediram para enviar o checklist de equipamentos fora do prazo">Pedidos de prazo</button>
       <button class="btn" id="validadoresBtn" type="button" hidden title="Escolher quem pode validar o comprovante e concluir a entrega">Validadores</button>
       <div class="myname-wrap">
         <button class="btn btn-ghost myname-btn" id="myNameBtn" type="button">
@@ -815,6 +827,22 @@
       <div class="modal-foot">
         <span style="color:var(--ink-faint); font-size:0.76rem;" id="modalTimestamps"></span>
       </div>
+    </div>
+  </div>
+
+  <!-- Pedidos para enviar o checklist fora do prazo (checklist-prazos.js) -->
+  <div class="modal-overlay" id="prazosModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="prazosTitulo" style="max-width:560px;">
+      <div class="modal-head">
+        <div>
+          <h2 id="prazosTitulo">Pedidos de prazo do checklist</h2>
+          <div style="color:var(--ink-soft); font-size:0.8rem;">Técnicos que não enviaram o checklist de Equipamentos Individuais a tempo.</div>
+        </div>
+        <button class="modal-close" id="prazosFechar" type="button" aria-label="Fechar">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body"><div id="prazosLista"></div></div>
     </div>
   </div>
 
@@ -4165,5 +4193,6 @@
 
   })();
   </script>
+  <script src="checklist-prazos.js"></script>
 </body>
 </html>
