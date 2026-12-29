@@ -643,6 +643,11 @@ dia.
 
 ## Histórico de versões
 
+### v1.37.1 — 29/12/2026
+- **Versão do portal à vista**: selo azul ao lado do nome, na tela de login e na inicial.
+  O número fica num lugar só, no fim do `index.html` (`[data-versao]`). **Todo commit de versão troca esse número junto com o topo deste LEIA-ME.**
+- `sw.js`: cache v44 → v45.
+
 ### v1.37.0 — 28/12/2026
 
 **Mobilização: sem a etapa Convocação e quadro maior**

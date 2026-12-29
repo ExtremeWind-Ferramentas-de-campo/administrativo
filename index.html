@@ -222,6 +222,7 @@
   .vazio{grid-column:1/-1;color:var(--muted);font-size:.9rem;padding:26px;
     border:1px dashed var(--card-line);border-radius:16px}
 
+  .versao{display:inline-block;vertical-align:middle;font:700 .8rem/1 system-ui,sans-serif;letter-spacing:.02em;text-transform:none;color:#fff;background:#00679a;border-radius:20px;padding:6px 11px;white-space:nowrap}
   footer{text-align:center;color:var(--muted);font-size:.8rem;padding:22px 16px 12px;
     text-shadow:0 1px 8px rgba(255,255,255,.3)}
   :root[data-theme="dark"] footer{text-shadow:0 1px 10px rgba(0,0,0,.5)}
@@ -328,7 +329,7 @@
         <span class="login-marca">
           <span class="marca-img" role="img" aria-label="Extreme Wind Blade Services"></span>
         </span>
-        <p class="eyebrow">Portal administrativo</p>
+        <p class="eyebrow">Portal administrativo <span class="versao" data-versao title="Versão do portal"></span></p>
         <h2 class="cartao__titulo">Entrar</h2>
         <p class="cartao__sub">Use sua matrícula e senha.</p>
       </div>
@@ -500,7 +501,7 @@
     </div>
 
     <div>
-      <h1 class="tit">Portal Administrativo</h1>
+      <h1 class="tit">Portal Administrativo <span class="versao" data-versao title="Versão do portal"></span></h1>
       <p class="subtitle" id="saudacao"></p>
     </div>
 
@@ -1459,6 +1460,10 @@ $('#install-btn').addEventListener('click', async () => {
 });
 window.addEventListener('appinstalled', () => { $('#install-btn').hidden = true; pedidoInstalar = null; });
 
+</script>
+<script>
+/* Versão deste portal, à vista na tela inicial e no login. Trocar em TODO commit de versão, igual ao topo do LEIA-ME.md. */
+document.querySelectorAll('[data-versao]').forEach(function (el) { el.textContent = 'v1.37.1'; });
 </script>
 </body>
 </html>
