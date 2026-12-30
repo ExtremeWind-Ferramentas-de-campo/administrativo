@@ -389,6 +389,7 @@ function doGet(e) {
   const acaoGet = e && e.parameter ? e.parameter.acao : '';
   if (acaoGet === 'ehsValidacoes') return ehsValidacoesResposta_();
   if (acaoGet === 'rdoValidacoes') return rdoValidacoesResposta_();
+  if (acaoGet === 'mobAndamento') return mobAndamentoResposta_();
   return ContentService
     .createTextOutput(JSON.stringify({
       ok: false, motivo: 'USE_POST', servico: NOME_SISTEMA

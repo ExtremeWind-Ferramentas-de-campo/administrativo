@@ -643,6 +643,15 @@ dia.
 
 ## Histórico de versões
 
+### v1.39.0 — 30/12/2026
+
+**Mobilização: a Reunião Diária mostra as etapas concluídas e os pedidos**
+- Novo `apps-script/MobilizacaoPublica.gs`: GET `?acao=mobAndamento` com etapa, data de conclusão, o que falta por setor, REQs e trocas de técnico de cada projeto em preparo. Só leitura. Como o endereço não pede login, não sai nome, matrícula nem motivo escrito.
+- A faixa que mostra isso é da Reunião Diária (Painel v1.30.0, `www/rdo-mobilizacao.js`). O portal não grava nada na planilha da Reunião.
+- Tela da Mobilização: aviso no topo de que a área está em melhoria constante.
+- Instalar no Apps Script Supervisorio: o arquivo novo + 1 linha no `doGet` do Código.gs (`mobAndamento`) e publicar nova versão. Instalar **antes** de publicar o Painel v1.30.0 (sem isso a RD fica como estava).
+- `sw.js`: cache v46 → v47.
+
 ### v1.38.0 — 29/12/2026
 
 **Pedidos de prazo do checklist de Equipamentos Individuais**
