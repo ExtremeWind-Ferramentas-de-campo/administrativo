@@ -54,6 +54,9 @@
 .passo.feito b{color:var(--ok)}
 .passo.agora{border-color:var(--azul);box-shadow:inset 0 0 0 1px var(--azul)}
 .passo span{color:var(--muted);font-size:.76rem}
+.entrega{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 10px;font-size:.84rem}
+.entrega input{min-height:36px;border:1px solid var(--linha);border-radius:8px;padding:0 10px;background:var(--card-2);color:var(--ink);font:inherit}
+.entrega .btn[aria-pressed=true]{background:var(--azul);border-color:var(--azul);color:#fff;opacity:1}
 @media(max-width:600px){.passos{grid-template-columns:1fr}}
 .col{background:var(--card-2);border:1px solid var(--linha);border-radius:var(--raio);padding:9px;min-height:360px}
 .col-t{display:flex;align-items:center;gap:7px;font-weight:700;font-size:.86rem;padding:3px 4px 2px}
@@ -240,7 +243,7 @@ th .todos{margin-top:4px}
 
   var QUEM = { TROCA: 'Coordenação escolhe o substituto', PEDIDO: 'Coordenação', SELECAO: 'Coordenação, Segurança e RH',
     EHS: 'RH e Segurança', ALMOX: 'REQ na Solicitação de Materiais', LOGISTICA: 'Logística e Frota',
-    INTEGRACAO: 'Segurança e coleta da REQ', MOBILIZADO: 'RH e Coordenação', DESMOB: 'Logística e RH' };
+    INTEGRACAO: 'Segurança informa a data marcada pelo parque', MOBILIZADO: 'RH, Segurança, Coordenação e entrega do material', DESMOB: 'Logística e RH' };
 
   Object.assign(MENSAGENS_MODULO, {
     NAO_ENCONTRADA: 'Esta mobilização mudou ou foi encerrada por outra pessoa. O quadro foi atualizado.',
@@ -362,7 +365,7 @@ th .todos{margin-top:4px}
     }
     return out;
   }
-  function almoxFeito(c, it) { var k = { almox_solicitacao: 'solicitacao', almox_separacao: 'separacao', almox_coleta: 'coleta' }[it]; return !!(c.almoxStatus && c.almoxStatus[k]); }
+  function feitoDoCard(c, it) { if (it === 'integracao_data') return !!c.data_integracao; var k = { almox_solicitacao: 'solicitacao', almox_separacao: 'separacao', almox_coleta: 'coleta' }[it]; return !!(c.almoxStatus && c.almoxStatus[k]); }
   function inicial(c) { return c.etapa === 'PEDIDO' || c.etapa === 'TROCA'; }
   function temMeuSetor(c) {
     return Object.keys(c.pendenciasPorSetor || {}).some(function (s) { return S.eu.setores.indexOf(s) > -1; }) ||
@@ -424,7 +427,7 @@ th .todos{margin-top:4px}
     var i = idx(c.etapa), at = ativos(c), tot = 0, ok = 0;
     for (var e = 1; e <= i; e++) {
       S.etapas[e].itens.forEach(function (it) { at.forEach(function (p) { tot++; if (valor(p, it) === 's') ok++; }); });
-      (S.etapas[e].doCard || []).forEach(function (it) { tot++; if (almoxFeito(c, it)) ok++; });
+      (S.etapas[e].doCard || []).forEach(function (it) { tot++; if (feitoDoCard(c, it)) ok++; });
     }
     var meus = Object.keys(c.pendenciasPorSetor || {}).filter(function (s) { return S.eu.setores.indexOf(s) > -1; })
       .reduce(function (s, k) { return s + c.pendenciasPorSetor[k].total; }, 0);
@@ -504,6 +507,16 @@ th .todos{margin-top:4px}
     if (S.cards.some(function (c) { return c.id === +m[1]; })) abrir(+m[1]);
     else { history.replaceState(null, '', location.pathname); recado('Esta mobilização já foi encerrada ou cancelada.', 'erro'); }
   }
+  /* Passou pela porta (Documentação/EHS) e a Reunião ainda não mudou de bloco. */
+  function mudancaDeBloco(c) {
+    var m = c.rd_mover || {}, l = [];
+    var MOTIVOS = { SEM_ESPECIALISTA: 'falta o especialista do projeto na Reunião. Preencha lá', RECUSOU: 'a Reunião não aceitou a mudança', LINHA_MUDOU: 'a planilha da Reunião mudou no meio da gravação' };
+    var linha = function (motivo, falhou, indo) { l.push(motivo ? falhou + ': ' + (MOTIVOS[motivo] || esc(motivo)) + '. O portal tenta de novo a cada 15 minutos' : indo + ' na Reunião…'); };
+    if (m.para) linha(m.motivo, 'Ainda não foi para ' + esc(S.blocosRD[m.para]), 'Indo para ' + esc(S.blocosRD[m.para]));
+    if ('data' in m) linha(m.motivoData, 'A data da integração ainda não foi para a Reunião', 'Gravando a data da integração');
+    return l.length ? '<ul class="origem na-rd"><li>' + l.join('</li><li>') + '</li></ul>' : '';
+  }
+
   /* O que a Reunião Diária diz deste projeto e ainda não bate com o card. */
   function naReuniao(c) {
     var rd = c.naRD, NOMES = { inicio: 'início', fim: 'fim', supervisor: 'supervisor' };
@@ -534,7 +547,7 @@ th .todos{margin-top:4px}
       '<h2>' + esc(c.parque) + '</h2><div class="card-m">' + esc(c.cliente) + ' · ' + (c.inicio ? esc(dataBonita(c.inicio)) : 'início a definir') + ' a ' + (c.fim ? esc(dataBonita(c.fim)) : 'fim a definir') +
       (c.supervisor ? ' · Supervisor: ' + esc(c.supervisor) : '') + (c.local ? ' · ' + esc(c.local) : '') +
       (c.data_integracao ? ' · Integração: ' + esc(dataBonita(c.data_integracao)) : '') + '</div>' +
-      (c.origem === 'RD' ? '<div class="origem">Nasceu da Reunião Diária · lá está em: <strong>' + esc(S.blocosRD[c.rd_bloco] || c.rd_bloco || '—') + '</strong></div>' + naReuniao(c) : '') +
+      (c.origem === 'RD' ? '<div class="origem">Nasceu da Reunião Diária · lá está em: <strong>' + esc(S.blocosRD[c.rd_bloco] || c.rd_bloco || '—') + '</strong></div>' + mudancaDeBloco(c) + naReuniao(c) : '') +
       '</div><button class="fechar" type="button" data-a="fechar" aria-label="Fechar">×</button></div>' +
       '<div class="trilha">' + trilha.map(function (x) {
         var k = x.id === 'TROCA' ? -1 : idx(x.id), agora = naTroca ? -1 : i;
@@ -558,7 +571,7 @@ th .todos{margin-top:4px}
       html += '<div class="bloco"><h3>Próximo passo: ' + (naTroca ? 'escolher o substituto' : 'escolher as pessoas') + '</h3><p class="secao-sub">A lista vem da VAGAS MESTRE: quem está em Reservas ou Aguardando convocação, com o perfil pedido. O sistema já confere treinamentos, passaporte/visto (México) e TDOC do parque.</p>' +
         (co ? '<button class="btn" type="button" data-a="escolher">' + (naTroca ? 'Escolher substituto' : 'Escolher pessoas') + '</button>' : '<p class="secao-sub">Só a Coordenação escolhe as pessoas.</p>') + '</div>';
     } else {
-      if (i >= idx('ALMOX')) html += blocoAlmox(c);
+      if (i >= idx('EHS')) html += blocoIntegracao(c) + blocoAlmox(c);
       if (i >= idx('LOGISTICA')) html += blocoViagem(c, at);
       var pend = Object.keys(c.pendenciasPorSetor || {});
       var podeTrocar = !ehTroca && c.etapa !== 'DESMOB';
@@ -626,18 +639,37 @@ th .todos{margin-top:4px}
       (link ? '<div class="rodape">' + link + '</div>' : '') + '</div>';
   }
 
+  /* Integração: vale a data que o parque informou. É o mesmo campo "Data Integração Cliente" da Reunião. */
+  function blocoIntegracao(c) {
+    var data = c.data_integracao, pode = podeMarcar('integracao_data');
+    return '<div class="bloco"><h3>Integração' + (data ? ' · ' + esc(dataBonita(data)) : '') + '</h3><p class="secao-sub" style="margin:0 0 8px">' +
+      (data ? 'Data informada pelo parque. Se ele mudar, troque aqui e a Logística é avisada.' : 'Falta a data que o parque informar. Com ela preenchida, a etapa Integração fica OK.') +
+      (c.origem === 'RD' ? ' A mesma data aparece na Reunião Diária.' : '') + '</p>' +
+      (pode ? '<div class="entrega"><label for="dtInteg">Data marcada pelo parque</label><input id="dtInteg" type="date" value="' + esc(data) + '">' +
+        '<button class="btn btn--pequeno" type="button" data-a="integracao">Salvar data</button></div>' : '') + '</div>';
+  }
+
   /* Almoxarifado do card: a requisição é feita só na Solicitação de Materiais.
      Aqui aparece a REQ da mobilização e em que coluna ela está lá. */
   function blocoAlmox(c) {
-    var st = c.almoxStatus || { reqs: [] }, i = idx(c.etapa);
+    var st = c.almoxStatus || { reqs: [] }, envio = st.entrega === 'ENVIO';
+    var aCaminho = st.reqs.some(function (r) { return r.coluna === 'deslocamento'; });
+    var escolhe = S.eu.coordena || S.eu.setores.indexOf('ALMOXARIFADO') > -1 || S.eu.setores.indexOf('LOGISTICA') > -1;
+    var forma = function (id, texto, ligada) {
+      return '<button class="btn btn--vazado btn--pequeno" type="button" data-a="entrega" data-forma="' + id + '" aria-pressed="' + ligada + '"' + (escolhe && !ligada ? '' : ' disabled') + '>' + texto + '</button>';
+    };
     var passo = function (feito, titulo, txtFeito, txtFalta, ativo) {
       return '<div class="passo' + (feito ? ' feito' : ativo ? ' agora' : '') + '"><b>' + (feito ? '✓ ' : '') + titulo + '</b><span>' + (feito ? txtFeito : txtFalta) + '</span></div>';
     };
-    var h = '<div class="bloco"><h3>Almoxarifado</h3><div class="passos">' +
+    var h = '<div class="bloco"><h3>Almoxarifado</h3>' +
+      (idx(c.etapa) < idx('ALMOX') ? '<p class="secao-sub" style="margin:0 0 6px">O material já pode ser pedido e separado agora. Só trava o card na etapa Almoxarifado.</p>' : '') + '<div class="passos">' +
       passo(st.solicitacao, 'Requisição', st.reqs.map(function (r) { return esc(r.code); }).join(', '), 'Supervisor faz a REQ na Solicitação de Materiais', !st.solicitacao) +
       passo(st.separacao, 'Separação', 'REQ saiu da Separação no quadro de Materiais', 'Almoxarifado separa (coluna Separação)', st.solicitacao && !st.separacao) +
-      passo(st.coleta, 'Coleta', 'REQ em Concluído', 'No dia da integração' + (c.data_integracao ? ' (' + esc(dataBonita(c.data_integracao)) + ')' : '') + ': mover a REQ para Concluído',
-        st.separacao && !st.coleta && i >= idx('INTEGRACAO')) + '</div>';
+      passo(st.coleta, envio ? 'Envio até os técnicos' : 'Coleta pela equipe', envio ? 'Material entregue (REQ em Concluído)' : 'Material com a equipe (REQ em Concluído)',
+        envio ? (aCaminho ? 'A caminho: ao entregar, mover a REQ para Concluído' : 'Logística envia; ao entregar, mover a REQ para Concluído')
+          : 'Na mobilização: a equipe retira, sai para o destino e a REQ vai para Concluído', st.separacao && !st.coleta) + '</div>' +
+      '<div class="entrega"><span>Como o material chega na equipe:</span>' +
+        forma('COLETA', 'Equipe coleta e sai para o destino', !envio) + forma('ENVIO', 'Enviar até os técnicos', envio) + '</div>';
     if (st.reqs.length) {
       h += '<div class="tabela"><table><thead><tr><th>REQ</th><th>No quadro de Materiais</th><th>Itens</th>' + (S.eu.coordena ? '<th></th>' : '') + '</tr></thead><tbody>' +
         st.reqs.map(function (r) {
@@ -809,13 +841,18 @@ th .todos{margin-top:4px}
       else if (act === 'trocar') {
         var pt = c.pessoas.filter(function (x) { return x.matricula === a.getAttribute('data-mat') && x.ativo; })[0];
         janelaMotivo('Trocar ' + (pt ? pt.nome : ''), 'A pessoa sai deste card e nasce um card de troca na coluna Troca, só para a vaga de ' + esc(pt ? pt.perfil : '') +
-          '. O substituto passa por Seleção, EHS e Logística e entra aqui quando alcançar esta etapa.', 'Abrir troca', 'confTrocar', ' data-mat="' + esc(a.getAttribute('data-mat')) + '"');
+          '. O substituto passa pelas mesmas etapas e entra aqui quando alcançar esta etapa.', 'Abrir troca', 'confTrocar', ' data-mat="' + esc(a.getAttribute('data-mat')) + '"');
+      }
+      else if (act === 'entrega') acao('mobEntrega', { id: c.id, forma: a.getAttribute('data-forma') }, 'Entrega do material atualizada.').catch(function (er) { recado(traduzirErro(er), 'erro'); });
+      else if (act === 'integracao') {
+        var dt = $('#dtInteg').value;
+        acao('mobIntegracao', { id: c.id, data: dt }, dt ? 'Integração marcada para ' + dataBonita(dt) + '.' : 'Data da integração retirada.').then(levarNaReuniao).catch(function (er) { recado(traduzirErro(er), 'erro'); });
       }
       else if (act === 'vincularReq') janelaVincular(c);
       else if (act === 'soltarReq') acao('mobVincularReq', { id: c.id, code: a.getAttribute('data-code'), desvincular: true }, a.getAttribute('data-code') + ' desvinculada.').catch(function (er) { recado(traduzirErro(er), 'erro'); });
       else if (act === 'remover') janelaMotivo('Tirar da mobilização', 'A pessoa sai do card, mas fica no histórico. Se for substituir, inclua a outra pessoa depois.', 'Tirar', 'confRemover', ' data-mat="' + esc(a.getAttribute('data-mat')) + '"');
       else if (act === 'reconferir') acao('mobReconferir', { id: c.id }).then(function (r) { recado(r.alteradas ? r.alteradas + ' pessoa(s) com verificação atualizada.' : 'Nada mudou na VAGAS MESTRE para estas pessoas.', 'ok'); }).catch(function (er) { recado(traduzirErro(er), 'erro'); });
-      else if (act === 'voltar') acao('mobVoltar', { id: c.id }, 'Voltou uma etapa.').catch(function (er) { recado(traduzirErro(er), 'erro'); });
+      else if (act === 'voltar') acao('mobVoltar', { id: c.id }, 'Voltou uma etapa.').then(levarNaReuniao).catch(function (er) { recado(traduzirErro(er), 'erro'); });
       else if (act === 'avancar') avancar(c, false);
       else if (act === 'copiar') {
         var txt = $('#txtReuniao').textContent;
@@ -909,10 +946,24 @@ th .todos{margin-top:4px}
       .catch(function (er) { bt.disabled = false; avisoJanela(traduzirErro(er)); });
   }
 
+  /* Bloco ou data da integração: grava na Reunião sem prender a tela (leva uns 30 s).
+     Se falhar aqui, o servidor tenta de novo a cada 15 min. */
+  function levarNaReuniao(r) {
+    var pedido = (r.card && r.card.rd_mover) || {};
+    if (!Object.keys(pedido).length) return;
+    var bloco = S.blocosRD[pedido.para];
+    acao('mobLevarRD', { id: r.card.id }, null).then(function (x) {
+      var foi = x.card && !Object.keys(x.card.rd_mover).length;
+      if (!pedido.para) recado(foi ? r.card.codigo + ': data da integração gravada na Reunião Diária.' : r.card.codigo + ': a data ainda não foi para a Reunião. Veja o motivo no card.', foi ? 'ok' : 'erro');
+      else recado(foi ? r.card.codigo + ': na Reunião Diária agora está em ' + bloco + '.' : r.card.codigo + ' ainda não foi para ' + bloco + ' na Reunião. Veja o motivo no card.', foi ? 'ok' : 'erro');
+    }).catch(function () { /* o acionador do servidor repete */ });
+  }
+
   function avancar(c, forcar) {
     acao('mobAvancar', { id: c.id, forcar: forcar }, null).then(function (r) {
       if (r.juntou) return;
       recado(r.encerrada ? c.codigo + ' encerrada.' : 'Avançou para ' + S.etapas[idx(r.card.etapa)].nome + '.', 'ok');
+      levarNaReuniao(r);
     }).catch(function (er) {
       if (er && er.motivo === 'FALTA_GENTE') {
         janela('Faltam pessoas', '<p class="secao-sub">Ainda faltam: ' + er.faltam.map(function (f) { return f.qtd + '× ' + esc(f.perfil); }).join(', ') + '. Avançar mesmo assim?</p>',

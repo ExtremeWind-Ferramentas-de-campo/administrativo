@@ -3,8 +3,8 @@
    ---------------------------------------------------------------------------
    A Reunião Diária mostra, no card de cada projeto em preparo (Blocos 2 e 3), o
    que a Mobilização de Equipes já concluiu e o que foi pedido. Ela LÊ daqui por
-   GET (?acao=mobAndamento), como já faz com ehsValidacoes e rdoValidacoes. O
-   portal não grava nada na planilha da Reunião.
+   GET (?acao=mobAndamento), como já faz com ehsValidacoes e rdoValidacoes.
+   No Bloco 2 mostra também as partes que vêm depois da Documentação/EHS, item a item.
 
    O endereço não pede login. Por isso NÃO sai nome, matrícula, telefone nem
    motivo escrito por alguém: só etapa, data, quantidade por setor e código de REQ.
@@ -33,6 +33,7 @@ function mobAndamentoPublico_() {
     ok: true,
     gerado: mobAgora_(),
     etapas: MOB_ETAPAS.map(function (e) { return e.nome; }),
+    porta: mobIndiceEtapa_(MOB_RD_PORTA),                 // desta etapa em diante o projeto está no Bloco 2
     projetos: d.cards.filter(function (c) { return c.rd_park_id && c.origem !== 'TROCA'; })
       .map(function (c) { return mobAndamentoDoCard_(c, d, conclusoes[c.id] || []); })
   };
@@ -42,7 +43,8 @@ function mobAndamentoPublico_() {
 
 function mobAndamentoDoCard_(c, d, datas) {
   const atual = mobIndiceEtapa_(c.etapa);
-  const pend = mobPendencias_(c, d.pessoasDe(c.id).filter(function (x) { return x.ativo; }));
+  const ativos = d.pessoasDe(c.id).filter(function (x) { return x.ativo; });
+  const pend = mobPendencias_(c, ativos);
   const reqs = c.almoxStatus.reqs.filter(function (r) { return r.coluna !== 'sumiu'; }).map(function (r) {
     return { tipo: 'REQ', codigo: r.code, situacao: r.colunaNome, em: d.reqs.porCode[r.code].criada };
   });
@@ -51,6 +53,7 @@ function mobAndamentoDoCard_(c, d, datas) {
       situacao: t.etapa === MOB_ETAPA_TROCA.id ? MOB_ETAPA_TROCA.nome : MOB_ETAPAS[mobIndiceEtapa_(t.etapa)].nome, em: t.criado_em };
   });
   return {
+    id: c.id,
     parkId: c.rd_park_id,
     codigo: c.codigo,
     etapa: atual,
@@ -60,8 +63,26 @@ function mobAndamentoDoCard_(c, d, datas) {
       return { setor: NOTIF_SETORES[s] ? NOTIF_SETORES[s].nome : s, total: pend.porSetor[s].total };
     }),
     bloqueios: pend.bloqueios.length,
-    pedidos: reqs.concat(trocas)
+    pedidos: reqs.concat(trocas),
+    partes: atual < mobIndiceEtapa_(MOB_RD_PORTA) ? [] : mobPartesDoBloco2_(c, ativos)
   };
+}
+
+/** Da porta até Mobilizado: cada item com quantos já estão OK (sem dizer de quem). */
+function mobPartesDoBloco2_(c, ativos) {
+  return MOB_ETAPAS.slice(mobIndiceEtapa_(MOB_RD_PORTA), mobIndiceEtapa_('MOBILIZADO') + 1).map(function (e) {
+    const porPessoa = e.itens.map(function (it) {
+      const marca = function (v) { return ativos.filter(function (x) { return x.itens[it] && x.itens[it].v === v; }).length; };
+      return { nome: MOB_ITENS[it].nome, ok: marca('s'), total: ativos.length, bloqueados: marca('x') };
+    });
+    const doCard = (e.doCard || []).map(function (it) {
+      const nome = it !== 'almox_coleta' ? MOB_ITENS[it].nome
+        : c.almoxStatus.entrega === 'ENVIO' ? 'Material enviado até os técnicos' : 'Coleta do material pela equipe';
+      return { nome: nome, ok: mobFeitoDoCard_(c, it) ? 1 : 0, total: 1, bloqueados: 0,
+        texto: it === 'integracao_data' ? mobBr_(c.data_integracao) : '' };
+    });
+    return { etapa: e.nome, itens: porPessoa.concat(doCard) };
+  });
 }
 
 /** MOB_LOG -> { id do card: [data em que cada etapa foi concluída, na ordem de MOB_ETAPAS] }. */

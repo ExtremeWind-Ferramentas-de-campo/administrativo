@@ -8,6 +8,17 @@
  * Do PreencherLogistica.gs: plMetaDownload_, plCaminhoSheet_, plSharedStrings_,
  * plDesescapar_, plReRow_ e plReCell_ (só leitura de .xlsx).
  *
+ * v1.40.0 (30/12/2026):
+ *   - A INTEGRAÇÃO vem logo depois da Documentação/EHS e fica OK com a DATA que o parque informa
+ *     (Segurança preenche; é a mesma "Data Integração Cliente" da Reunião, nos dois sentidos).
+ *     "Integração realizada", por técnico, é conferida em Mobilizado.
+ *   - PORTA PARA O BLOCO 2: ao sair da Documentação/EHS, o projeto passa sozinho do Bloco 3 para o
+ *     Bloco 2 da Reunião Diária (e volta, se o card voltar). O portal só grava lá a coluna
+ *     Bloco e a data da integração. Sem especialista na Reunião, espera e avisa. Ver mobLevarParaRD_.
+ *   - A REQ já é pedida desde a Documentação/EHS, em paralelo; só é cobrada no Almoxarifado.
+ *   - A coleta é na mobilização: a equipe retira e sai para o destino, OU o material é enviado até
+ *     os técnicos (a Logística responde). As duas formas terminam com a REQ em Concluído.
+ *
  * v1.36.0 (28/12/2026):
  *   - ALIMENTADA PELA REUNIÃO: o card nasce já no Bloco 3 (Aprovação de Documentações) ou no
  *     Bloco 2, e até Mobilizado acompanha a Reunião a cada leitura (datas, cliente, supervisor,
@@ -23,7 +34,7 @@
  *   - TROCA: "Precisa trocar" numa pessoa tira ela e abre um card de troca
  *     (MOB-0003-T1) só para aquela vaga. Ele aparece na coluna Troca, entra no
  *     fluxo (Seleção → EHS → Logística) e, quando alcança a etapa
- *     do card original (ou passa da Integração), o substituto entra no original.
+ *     do card original (ou chega a Mobilizado), o substituto entra no original.
  *
  * prévia v1.23.0 (17/12/2026, só local):
  *   - a Reunião Diária avisa o start (ação mobAvisoRD, sem login: só manda ler a Reunião agora).
@@ -38,13 +49,13 @@
  *     vincula a REQ aqui. A Mobilização só LÊ a coluna da REQ no quadro de Materiais:
  *       Solicitação = REQ vinculada (não cancelada)
  *       Separação   = REQ já passou da coluna Separação (Envio, Em deslocamento ou Concluído)
- *       Coleta      = REQ em Concluído (no dia da integração)  — conferida na etapa Integração
+ *       Coleta      = REQ em Concluído (retirada ou entregue) — conferida em Mobilizado
  *   - Integração no cliente (Segurança, por pessoa) saiu da EHS e foi para Integração.
  *   - A troca agora junta no original depois da Integração.
  *
  * FLUXO (um card por mobilização, MOB-0001, número dado pelo servidor):
  *   [Reunião Diária: Bloco 3 ou 2] → Pedido → Seleção → Documentação/EHS →
- *   Almoxarifado → Logística → Integração → Mobilizado → Desmobilização → encerrada
+ *   Integração → Almoxarifado → Logística → Mobilizado → Desmobilização → encerrada
  * Cada etapa tem itens por pessoa, e cada item é de um setor (MOB_ITENS).
  * O card só avança quando todos os itens desta etapa E das anteriores estão
  * OK para todas as pessoas ativas. Quem entra no meio (substituição) aparece
@@ -93,23 +104,27 @@ const MOB_ETAPAS = [
   { id: 'PEDIDO',     nome: 'Pedido',           itens: [] },
   { id: 'SELECAO',    nome: 'Seleção',          itens: ['perfil', 'treinamentos', 'documentos'] },
   { id: 'EHS',        nome: 'Documentação/EHS', itens: ['aso', 'tdoc', 'cert_validade'] },
+  { id: 'INTEGRACAO', nome: 'Integração',       itens: [], doCard: ['integracao_data'] },
   { id: 'ALMOX',      nome: 'Almoxarifado',     itens: [], doCard: ['almox_solicitacao', 'almox_separacao'] },
   { id: 'LOGISTICA',  nome: 'Logística',        itens: ['passagem', 'hospedagem', 'veiculo'] },
-  { id: 'INTEGRACAO', nome: 'Integração',       itens: ['integracao'], doCard: ['almox_coleta'] },
-  { id: 'MOBILIZADO', nome: 'Mobilizado',       itens: ['checkin', 'reuniao'] },
+  { id: 'MOBILIZADO', nome: 'Mobilizado',       itens: ['checkin', 'integracao', 'reuniao'], doCard: ['almox_coleta'] },
   { id: 'DESMOB',     nome: 'Desmobilização',   itens: ['retorno', 'devolucao', 'banco_horas'] }
 ];
-/* Itens do CARD (um por equipe, não por pessoa): vêm das REQs da Solicitação de Materiais. */
+/* Itens do CARD (um por equipe, não por pessoa): a data que o parque informou para a integração
+   e as REQs da Solicitação de Materiais. */
 const MOB_MAT_ABA = 'MAT_CARDS';
 const MOB_MAT_SEPARADO = ['envio', 'deslocamento', 'concluido'];   // colunas do quadro de Materiais
 const MOB_MAT_COLETADO = ['concluido'];
+/* Como o material chega na equipe -> setor que responde pela entrega (sem escolha = COLETA). */
+const MOB_ENTREGAS = { COLETA: 'ALMOXARIFADO', ENVIO: 'LOGISTICA' };
 
 const MOB_ITENS = {
   perfil:        { nome: 'Perfil',                setor: 'COORDENACAO' },
   treinamentos:  { nome: 'Treinamentos',          setor: 'SEGURANCA' },
   documentos:    { nome: 'Documentos',            setor: 'RH' },
   aso:           { nome: 'ASO',                   setor: 'RH' },
-  integracao:    { nome: 'Integração no cliente', setor: 'SEGURANCA' },
+  integracao_data: { nome: 'Data marcada pelo parque', setor: 'SEGURANCA', doCard: true },
+  integracao:    { nome: 'Integração realizada',  setor: 'SEGURANCA' },
   tdoc:          { nome: 'TDOC do parque',        setor: 'SEGURANCA' },
   cert_validade: { nome: 'Certificações válidas', setor: 'SEGURANCA' },
   passagem:      { nome: 'Passagem',              setor: 'LOGISTICA' },
@@ -117,7 +132,7 @@ const MOB_ITENS = {
   veiculo:       { nome: 'Veículo',               setor: 'FROTA' },
   almox_solicitacao: { nome: 'REQ na Solicitação de Materiais', setor: 'COORDENACAO', doCard: true },
   almox_separacao:   { nome: 'Separação da REQ',                setor: 'ALMOXARIFADO', doCard: true },
-  almox_coleta:      { nome: 'Coleta da REQ',                   setor: 'ALMOXARIFADO', doCard: true },
+  almox_coleta:      { nome: 'Coleta ou entrega do material',  setor: 'ALMOXARIFADO', doCard: true },
   checkin:       { nome: 'Check-in no parque',    setor: 'RH' },
   reuniao:       { nome: 'Na Reunião Diária',     setor: 'COORDENACAO' },
   retorno:       { nome: 'Retorno',               setor: 'LOGISTICA' },
@@ -137,14 +152,17 @@ const ABA_MOB_PESSOAS = 'MOB_PESSOAS';
 const ABA_MOB_LOG = 'MOB_LOG';
 const ABA_MOB_BASE = 'MOB_BASE';
 
-/* Reunião Diária (planilha e Apps Script de outro setor): o portal só LÊ, pelo mesmo
-   endereço público que o site da Reunião usa. Propriedade MOB_RD_URL troca o endereço. */
+/* Reunião Diária (planilha e Apps Script de outro setor), pelo mesmo endereço que o site da
+   Reunião usa. O portal lê, e só grava as colunas Bloco e DataIntegracaoCliente (mobLevarParaRD_).
+   Propriedade MOB_RD_URL troca o endereço. */
 const MOB_RD_URL_PADRAO = 'https://script.google.com/macros/s/AKfycbwIsF277Wg6QTnUDVU019h5QDzowR3ShJEdBVeNixVmWM8b_Wp-chTO0dNrcV3FVmY/exec';
 const MOB_RD_BLOCOS_START = ['b3', 'b2'];        // projeto nestes blocos = mobilização em preparo
 const MOB_RD_LIMITE_MS = 45000;                  // tempo para criar cards numa leitura; o resto fica para a próxima
 const MOB_RD_LIMITE_ACIONADOR_MS = 180000;
 const MOB_RD_CAMPOS = ['cliente', 'parque', 'inicio', 'fim', 'supervisor', 'local', 'data_integracao'];
 const MOB_RD_BLOCOS = { b1: 'Parques Ativos', b2: 'Mobilização', b3: 'Aprovação de Documentações', EXCLUIDO: 'fora da Reunião' };
+const MOB_RD_PORTA = 'INTEGRACAO';               // a partir desta etapa o projeto fica no Bloco 2
+const MOB_RD_ANTES = 'b3', MOB_RD_DEPOIS = 'b2'; // bloco antes e depois da porta
 const MOB_RD_BLOCO_CAMPO = 'b1';                 // equipe destes projetos está em campo
 const MOB_REQS_CACHE = 'mob_reqs_v1';
 const MOB_AVISO_RD_SEG = 20;                     // aviso da Reunião: no máximo 1 leitura a cada 20 s
@@ -154,10 +172,12 @@ const MOB_ETAPAS_ANTIGAS = { CONVOCACAO: 'EHS' };
 const MOB_ETAPA_TROCA = { id: 'TROCA', nome: 'Troca' };
 
 /* Coluna nova entra sempre no FIM: a aba antiga ganha o cabeçalho sozinha.
-   rd_dados (v1.36.0) = o que a Reunião dizia na última leitura (ver mobFotoRD_). */
+   rd_dados (v1.36.0) = o que a Reunião dizia na última leitura (ver mobFotoRD_).
+   rd_mover (v1.40.0) = o que ainda não chegou na Reunião: { para, motivo } do bloco e
+   { data, motivoData } da integração. */
 const COLUNAS_MOB_CARDS = ['id', 'codigo', 'cliente', 'parque', 'inicio', 'fim', 'etapa', 'necessidade',
   'observacoes', 'situacao', 'criado_por', 'criado_em', 'atualizado_por', 'atualizado_em', 'etapa_desde',
-  'origem', 'rd_park_id', 'rd_bloco', 'supervisor', 'local', 'troca_de', 'troca_sai', 'data_integracao', 'almox', 'rd_dados'];
+  'origem', 'rd_park_id', 'rd_bloco', 'supervisor', 'local', 'troca_de', 'troca_sai', 'data_integracao', 'almox', 'rd_dados', 'rd_mover'];
 const COLUNAS_MOB_PESSOAS = ['mob_id', 'matricula', 'nome', 'perfil', 'funcao', 'telefone', 'itens',
   'ativo', 'motivo_saida', 'incluido_por', 'incluido_em'];
 const COLUNAS_MOB_LOG = ['data_hora', 'mob_id', 'matricula', 'acao', 'detalhe'];
@@ -499,7 +519,7 @@ function acaoMobTrocar_(p) {
 }
 
 /** Junta o card de troca ao original quando ele alcança a etapa do original
- *  (ou passa da Integração). Devolve o id do original se juntou. Chamar dentro da trava. */
+ *  (ou chega a Mobilizado). Devolve o id do original se juntou. Chamar dentro da trava. */
 function mobTalvezJuntarTroca_(id, eu) {
   const d = mobLerTudo_();
   const t = d.cards.filter(function (c) { return c.id === id; })[0];
@@ -509,7 +529,7 @@ function mobTalvezJuntarTroca_(id, eu) {
   const ativos = d.pessoasDe(t.id).filter(function (x) { return x.ativo; });
   if (!ativos.length || t.etapa === MOB_ETAPA_TROCA.id) return 0;
   const it = mobIndiceEtapa_(t.etapa);
-  if (it < mobIndiceEtapa_(pai.etapa) && it <= mobIndiceEtapa_('INTEGRACAO')) return 0;
+  if (it < mobIndiceEtapa_(pai.etapa) && it < mobIndiceEtapa_('MOBILIZADO')) return 0;
   const abaP = mobAba_(ABA_MOB_PESSOAS, COLUNAS_MOB_PESSOAS);
   ativos.forEach(function (x) { abaP.getRange(x.linha, 1).setValue(pai.id); });
   mobGravarCampos_(mobAba_(ABA_MOB_CARDS, COLUNAS_MOB_CARDS), t.linha, COLUNAS_MOB_CARDS,
@@ -588,6 +608,7 @@ function acaoMobAvancar_(p) {
       return { ok: true, encerrada: true };
     }
     mobMudarEtapa_(card.id, MOB_ETAPAS[i + 1].id, eu, faltam.length ? 'com vagas faltando' : '');
+    if (MOB_ETAPAS[i + 1].id === MOB_RD_PORTA) mobPedirBloco_(card, MOB_RD_DEPOIS);
     // Card de troca: ao alcançar o original, o substituto entra nele.
     const juntou = mobTalvezJuntarTroca_(card.id, eu);
     // Card original: se passou à frente de uma troca, nada muda (a troca junta quando alcançar).
@@ -609,6 +630,7 @@ function acaoMobVoltar_(p) {
     const i = mobIndiceEtapa_(card.etapa);
     if (i <= 1) return { ok: false, motivo: 'DADOS_INVALIDOS' };
     mobMudarEtapa_(card.id, MOB_ETAPAS[i - 1].id, eu, 'voltou');
+    if (card.etapa === MOB_RD_PORTA) mobPedirBloco_(card, MOB_RD_ANTES);
     return mobResponderCard_(card.id);
   });
 }
@@ -637,6 +659,47 @@ function acaoMobVincularReq_(p) {
     mobLog_(card.id, eu, 'REQ', code + (p.desvincular ? ' desvinculada' : ' vinculada'));
     return mobResponderCard_(card.id);
   });
+}
+
+/** { id, forma } -> como o material chega na equipe: 'COLETA' (retira e viaja) ou 'ENVIO' (vai até eles). */
+function acaoMobEntrega_(p) {
+  const eu = mobQuem_(p.token);
+  if (!eu) return { ok: false, motivo: 'SESSAO' };
+  const forma = String(p.forma || '');
+  if (!MOB_ENTREGAS[forma]) return { ok: false, motivo: 'DADOS_INVALIDOS' };
+  if (!mobEscolheEntrega_(eu)) return { ok: false, motivo: 'SEM_PERMISSAO' };
+  return mobComTrava_(function () {
+    const card = mobLerTudo_().cards.filter(function (c) { return c.id === Number(p.id); })[0];
+    if (!card) return { ok: false, motivo: 'NAO_ENCONTRADA' };
+    card.almox.entrega = forma;
+    mobGravarCampos_(mobAba_(ABA_MOB_CARDS, COLUNAS_MOB_CARDS), card.linha, COLUNAS_MOB_CARDS,
+      { almox: JSON.stringify(card.almox), atualizado_por: eu.rotulo, atualizado_em: new Date() });
+    mobLog_(card.id, eu, 'ENTREGA', forma === 'ENVIO' ? 'material enviado até os técnicos' : 'equipe coleta o material');
+    return mobResponderCard_(card.id);
+  });
+}
+
+/** { id, data:'aaaa-mm-dd' } -> data que o parque informou para a integração ('' = desmarcou). */
+function acaoMobIntegracao_(p) {
+  const eu = mobQuem_(p.token);
+  if (!eu) return { ok: false, motivo: 'SESSAO' };
+  if (!mobPodeMarcar_(eu, 'integracao_data')) return { ok: false, motivo: 'SEM_PERMISSAO' };
+  const data = mobIso_(p.data);
+  if (p.data && !data) return { ok: false, motivo: 'DADOS_INVALIDOS' };
+  return mobComTrava_(function () {
+    const card = mobLerTudo_().cards.filter(function (c) { return c.id === Number(p.id); })[0];
+    if (!card) return { ok: false, motivo: 'NAO_ENCONTRADA' };
+    if (data === card.data_integracao) return mobResponderCard_(card.id);
+    mobGravarCampos_(mobAba_(ABA_MOB_CARDS, COLUNAS_MOB_CARDS), card.linha, COLUNAS_MOB_CARDS,
+      { data_integracao: data, atualizado_por: eu.rotulo, atualizado_em: new Date() });
+    mobPedirRD_(card, 'data', data);
+    mobLog_(card.id, eu, 'INTEGRACAO', data ? 'marcada para ' + mobBr_(data) : 'desmarcada');
+    return mobResponderCard_(card.id);
+  });
+}
+
+function mobEscolheEntrega_(eu) {
+  return eu.coordena || Object.keys(MOB_ENTREGAS).some(function (f) { return eu.setores.indexOf(MOB_ENTREGAS[f]) > -1; });
 }
 
 /** { id } -> REQs que podem ser vinculadas (não canceladas, ainda sem mobilização). */
@@ -720,12 +783,19 @@ function mobAlmoxStatus_(card, reqs) {
   return {
     reqs: lista,
     solicitacao: validas.length > 0,
+    entrega: a.entrega || 'COLETA',
     separacao: validas.length > 0 && validas.every(function (r) { return MOB_MAT_SEPARADO.indexOf(r.coluna) > -1; }),
     coleta: validas.length > 0 && validas.every(function (r) { return MOB_MAT_COLETADO.indexOf(r.coluna) > -1; })
   };
 }
 
-function mobAlmoxFeito_(card, item) {
+/** Setor de um item do card. A entrega do material muda de setor conforme a forma escolhida. */
+function mobSetorDoCard_(card, item) {
+  return item === 'almox_coleta' ? MOB_ENTREGAS[card.almoxStatus.entrega] : MOB_ITENS[item].setor;
+}
+
+function mobFeitoDoCard_(card, item) {
+  if (item === 'integracao_data') return !!card.data_integracao;
   const k = { almox_solicitacao: 'solicitacao', almox_separacao: 'separacao', almox_coleta: 'coleta' }[item];
   return !!(card.almoxStatus && card.almoxStatus[k]);
 }
@@ -1019,9 +1089,9 @@ function mobPendencias_(card, pessoas) {
       });
     });
     (MOB_ETAPAS[e].doCard || []).forEach(function (it) {
-      if (mobAlmoxFeito_(card, it)) return;
+      if (mobFeitoDoCard_(card, it)) return;
       total++;
-      const s = MOB_ITENS[it].setor;
+      const s = mobSetorDoCard_(card, it);
       porSetor[s] = porSetor[s] || { total: 0, itens: {} };
       porSetor[s].total++;
       porSetor[s].itens[MOB_ITENS[it].nome] = (porSetor[s].itens[MOB_ITENS[it].nome] || 0) + 1;
@@ -1088,11 +1158,29 @@ function mobAvisosDe_(card, pessoas) {
       coord('bloqueio', cab + ': ' + pend.bloqueios.length + ' bloqueio(s)',
         b0.nome + ' — ' + b0.item + (b0.obs ? ': ' + b0.obs : '') + (pend.bloqueios.length > 1 ? ' (e mais ' + (pend.bloqueios.length - 1) + ')' : '') + '.', 'alerta');
     }
+    const ie = mobIndiceEtapa_(card.etapa);
+    if (ie >= mobIndiceEtapa_('EHS') && ie < mobIndiceEtapa_('ALMOX') && !card.almoxStatus.solicitacao) {
+      coord('material', cab + ': já dá para pedir o material',
+        'Faça a REQ na Solicitação de Materiais citando ' + card.codigo + '. O Almoxarifado separa enquanto a documentação anda.', 'acao');
+    }
+    // Data nova ou trocada muda o texto, e o aviso volta a aparecer como não lido.
+    if (card.data_integracao >= mobHoje_() && ie >= mobIndiceEtapa_('INTEGRACAO') && ie <= mobIndiceEtapa_('LOGISTICA')) {
+      quer.push({ chave: prefixo + 'integracao', para_tipo: 'SETOR', para: 'LOGISTICA', titulo: cab + ': integração em ' + mobBr_(card.data_integracao),
+        texto: 'Data informada pelo parque. A equipe precisa estar lá nesse dia.', link: link, nivel: 'info' });
+    }
     if (!pend.total) {
       const prox = MOB_ETAPAS[mobIndiceEtapa_(card.etapa) + 1];
       coord('pronta', cab + ': pronta para ' + (prox ? 'avançar para ' + prox.nome : 'encerrar'),
         'Todos os itens de ' + etapa.nome + ' estão OK.', 'acao');
     }
+  }
+  if (card.rd_mover.motivo) {
+    coord('bloco', cab + ': ainda não foi para ' + MOB_RD_BLOCOS[card.rd_mover.para] + ' na Reunião',
+      MOB_MOVER_MOTIVOS[card.rd_mover.motivo] + ' O portal tenta de novo a cada 15 minutos.', 'alerta');
+  }
+  if (card.rd_mover.motivoData) {
+    coord('dataRD', cab + ': a data da integração ainda não foi para a Reunião',
+      MOB_MOVER_MOTIVOS[card.rd_mover.motivoData] + ' O portal tenta de novo a cada 15 minutos.', 'alerta');
   }
   const sairam = mobSairamDaRD_(card, ativos);
   if (sairam.length) {
@@ -1151,7 +1239,8 @@ function mobLerTudo_() {
         origem: String(o.origem || ''), rd_park_id: String(o.rd_park_id || ''), rd_bloco: String(o.rd_bloco || ''),
         supervisor: String(o.supervisor || ''), local: String(o.local || ''),
         troca_de: Number(o.troca_de) || 0, troca_sai: String(o.troca_sai || '').replace(/^'/, ''),
-        data_integracao: mobIso_(o.data_integracao), almox: mobJson_(o.almox, {}), rd_dados: mobJson_(o.rd_dados, {})
+        data_integracao: mobIso_(o.data_integracao), almox: mobJson_(o.almox, {}), rd_dados: mobJson_(o.rd_dados, {}),
+        rd_mover: mobJson_(o.rd_mover, {})
       });
     });
   }
@@ -1269,6 +1358,136 @@ function mobPerfisPedido_(base) {
 
 
 /* ===========================================================================
+   O QUE O PORTAL GRAVA NA REUNIÃO DIÁRIA (v1.40.0) — só duas colunas da RD_Parques
+   ---------------------------------------------------------------------------
+     Bloco                  ao avançar ou voltar pela porta (Documentação/EHS);
+     DataIntegracaoCliente  ao informar no card a data que o parque marcou.
+   A ação só ANOTA o pedido no card (rd_mover), sem esperar a Reunião, que leva uns
+   15 s. Quem grava é mobLevarParaRD_: a tela chama logo em seguida (acaoMobLevarRD_)
+   e o acionador de 15 min repete o que não deu certo.
+   O pedido só sai do card quando uma leitura confirma o valor no projeto certo.
+   =========================================================================== */
+const MOB_RD_GRAVA = {
+  para: { campo: 'Bloco', motivo: 'motivo', ler: function (x) { return x.Bloco; } },
+  data: { campo: 'DataIntegracaoCliente', motivo: 'motivoData', ler: function (x) { return mobDataRD_(x.DataIntegracaoCliente); } }
+};
+const MOB_MOVER_MOTIVOS = {
+  SEM_ESPECIALISTA: 'Falta o especialista do projeto na Reunião Diária. Preencha lá.',
+  RECUSOU: 'A Reunião Diária não aceitou a mudança.',
+  LINHA_MUDOU: 'A planilha da Reunião mudou no meio da gravação; o que foi mexido voltou ao que era.'
+};
+
+function mobPedirBloco_(card, para) { mobPedirRD_(card, 'para', para); }
+
+/** Anota no card o que a Reunião precisa receber. tipo = chave de MOB_RD_GRAVA. */
+function mobPedirRD_(card, tipo, valor) {
+  if (!card.rd_park_id) return;                          // card de troca: não existe na Reunião
+  const mover = Object.assign({}, card.rd_mover);
+  mover[tipo] = valor;
+  delete mover[MOB_RD_GRAVA[tipo].motivo];
+  mobGravarMover_(card, mover);
+}
+
+function mobGravarMover_(card, mover) {
+  const txt = Object.keys(mover).length ? JSON.stringify(mover) : '';
+  if (txt === (Object.keys(card.rd_mover).length ? JSON.stringify(card.rd_mover) : '')) return;
+  const aba = mobAba_(ABA_MOB_CARDS, COLUNAS_MOB_CARDS);
+  mobGravarCampos_(aba, mobLinhaCard_(aba, card.id), COLUNAS_MOB_CARDS, { rd_mover: txt });
+  card.rd_mover = mover;
+}
+
+/** { id } -> leva agora os projetos anotados para o bloco certo e devolve o card. */
+function acaoMobLevarRD_(p) {
+  const eu = mobQuem_(p.token);
+  if (!eu) return { ok: false, motivo: 'SESSAO' };
+  if (!eu.coordena && !mobPodeMarcar_(eu, 'integracao_data')) return { ok: false, motivo: 'SEM_PERMISSAO' };
+  try { mobLevarParaRD_(mobLerRD_()); } catch (e) { return { ok: false, motivo: 'REUNIAO' }; }
+  return mobComTrava_(function () { return mobResponderCard_(Number(p.id)); });
+}
+
+/** Leva à Reunião os pedidos anotados nos cards. rd = leitura feita agora (ajustada com o que mudou). */
+function mobLevarParaRD_(rd) {
+  // Lê dentro da trava: fora dela, uma leitura simultânea poderia recriar os cards.
+  const lido = mobComTrava_(function () {
+    return { ok: true, pedidos: mobLerTudo_().cards.filter(function (c) { return Object.keys(c.rd_mover).length; }) };
+  });
+  const pedidos = lido.pedidos || [];
+  if (!pedidos.length) return;
+  const fim = {}, enviados = [];                         // fim[id][tipo] = '' (chegou) ou o motivo de não ter ido
+  pedidos.forEach(function (c) {
+    const x = mobProjetoRD_(rd, c.rd_park_id);
+    fim[c.id] = {};
+    Object.keys(MOB_RD_GRAVA).forEach(function (tipo) {
+      if (!(tipo in c.rd_mover)) return;
+      const valor = c.rd_mover[tipo], g = MOB_RD_GRAVA[tipo];
+      if (!mobFaltaNaRD_(x, tipo, valor)) fim[c.id][tipo] = '';
+      else if (valor === MOB_RD_DEPOIS && !String(x.Especialista || '').trim()) fim[c.id][tipo] = 'SEM_ESPECIALISTA';
+      else if (!mobGravarRD_(x, g.campo, valor)) fim[c.id][tipo] = 'RECUSOU';
+      else enviados.push({ card: c, x: x, tipo: tipo, valor: valor, de: g.ler(x) });
+    });
+  });
+  if (enviados.length) {
+    // A Reunião grava pelo número da linha: confere que nenhuma linha mudou de lugar no meio.
+    const depois = mobLerRD_();
+    enviados.forEach(function (e) {
+      const g = MOB_RD_GRAVA[e.tipo];
+      const agora = mobProjetoRD_(depois, e.card.rd_park_id);
+      const naLinha = depois.parques.filter(function (y) { return y._row === e.x._row; })[0];
+      if (naLinha && naLinha.ParkID !== e.x.ParkID) {
+        const era = mobProjetoRD_(rd, naLinha.ParkID);
+        if (era && g.ler(era) !== g.ler(naLinha) && g.ler(naLinha) === e.valor) mobGravarRD_(naLinha, g.campo, era[g.campo]);
+      }
+      const chegou = !agora || g.ler(agora) === e.valor;
+      fim[e.card.id][e.tipo] = chegou ? '' : 'LINHA_MUDOU';
+      if (chegou) e.x[g.campo] = agora ? agora[g.campo] : e.x[g.campo];
+    });
+  }
+  mobComTrava_(function () {
+    mobLerTudo_().cards.forEach(function (c) {
+      if (!fim[c.id]) return;
+      const antes = pedidos.filter(function (x) { return x.id === c.id; })[0].rd_mover;
+      const mover = Object.assign({}, c.rd_mover);
+      Object.keys(fim[c.id]).forEach(function (tipo) {
+        const g = MOB_RD_GRAVA[tipo], motivo = fim[c.id][tipo];
+        if (mover[tipo] !== antes[tipo]) return;         // pediram outra coisa enquanto gravava
+        delete mover[g.motivo];
+        if (motivo) mover[g.motivo] = motivo; else delete mover[tipo];
+        const e = enviados.filter(function (x) { return x.card.id === c.id && x.tipo === tipo; })[0];
+        if (motivo || !e || tipo !== 'para') return;
+        mobGravarCampos_(mobAba_(ABA_MOB_CARDS, COLUNAS_MOB_CARDS), c.linha, COLUNAS_MOB_CARDS, { rd_bloco: e.valor });
+        mobLog_(c.id, MOB_RD_EU, 'BLOCO', MOB_RD_BLOCOS[e.de] + ' -> ' + MOB_RD_BLOCOS[e.valor]);
+      });
+      mobGravarMover_(c, mover);
+    });
+    return { ok: true };
+  });
+}
+
+/** O projeto ainda precisa receber este valor? Bloco só muda se ele ainda estiver do outro lado da porta. */
+function mobFaltaNaRD_(x, tipo, valor) {
+  if (!x) return false;
+  if (tipo === 'para') return x.Bloco === (valor === MOB_RD_DEPOIS ? MOB_RD_ANTES : MOB_RD_DEPOIS);
+  return MOB_RD_GRAVA[tipo].ler(x) !== valor;
+}
+
+function mobProjetoRD_(rd, parkId) {
+  return rd.parques.filter(function (x) { return x.ParkID === parkId; })[0];
+}
+
+/** Data vai como texto dd/mm/aaaa, com apóstrofo, igual à tela da Reunião (senão o Sheets troca dia e mês). */
+function mobGravarRD_(x, campo, valor) {
+  const url = PropertiesService.getScriptProperties().getProperty('MOB_RD_URL') || MOB_RD_URL_PADRAO;
+  const iso = mobIso_(valor), texto = iso ? mobBr_(iso) : String(valor == null ? '' : valor);
+  try {
+    const resp = UrlFetchApp.fetch(url, { method: 'post', contentType: 'text/plain;charset=utf-8', muteHttpExceptions: true,
+      payload: JSON.stringify({ action: 'updateCell', sheet: 'RD_Parques', row: x._row, parkId: x.ParkID,
+        field: campo, value: (/^\d{1,2}\/\d{1,2}\/\d{2,4}$/.test(texto) ? "'" : '') + texto, autoUnblank: false }) });
+    return resp.getResponseCode() === 200 && mobJson_(resp.getContentText(), { ok: false }).ok !== false;
+  } catch (e) { return false; }
+}
+
+
+/* ===========================================================================
    START PELA REUNIÃO DIÁRIA (só leitura)
    =========================================================================== */
 
@@ -1342,6 +1561,7 @@ function mobEmPreparoRD_(x) {
  *  e o que não couber em limiteMs fica para a próxima leitura. */
 function mobSincronizarRD_(limiteMs) {
   const rd = mobLerRD_();
+  mobLevarParaRD_(rd);
   const ate = Date.now() + (limiteMs || MOB_RD_LIMITE_MS);
   const base = mobBase_();
   const nomes = mobIndiceNomes_(base);
@@ -1547,7 +1767,7 @@ function mobAcharNome_(idx, nome) {
 
 /** "04/01/27", "04/01/2027" ou "2027-01-04" -> "2027-01-04" ('' se não der). */
 function mobDataRD_(v) {
-  const s = String(v == null ? '' : v).trim();
+  const s = String(v == null ? '' : v).trim().replace(/^'/, '');
   if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
   const m = /^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/.exec(s);
   if (!m) return '';

@@ -643,6 +643,20 @@ dia.
 
 ## Histórico de versões
 
+### v1.40.0 — 30/12/2026
+
+**Mobilização: Integração depois da Documentação/EHS e passagem automática para o Bloco 2**
+- Ordem nova: Pedido → Seleção → Documentação/EHS → **Integração** → Almoxarifado → Logística → Mobilizado → Desmobilização.
+- **Integração = data marcada pelo parque:** a Segurança informa a data no card e a etapa fica OK. Ela vai para a coluna DataIntegracaoCliente da Reunião e aparece na faixa do Bloco 2 (a caixa "Data Integração Cliente" de lá fica escondida no visual atual do card). Se a coluna mudar lá, o card acompanha até Mobilizado. A Logística recebe aviso da data. "Integração realizada", por técnico, passou para Mobilizado.
+- **Gatilho:** ao sair da Documentação/EHS, o projeto passa do Bloco 3 para o Bloco 2 da Reunião Diária; se o card voltar para a Documentação/EHS, ele volta para o Bloco 3. O portal grava **só as colunas Bloco e DataIntegracaoCliente** da RD_Parques. O bloco só muda se o projeto ainda estiver no bloco esperado. Depois confere: se a linha mudou no meio, desfaz. O que não deu certo é tentado de novo a cada 15 min.
+- Projeto sem "Especialista" na Reunião não muda de bloco (mesma regra do botão Avançar de lá): o card mostra o aviso e segue.
+- **Requisição de material liberada desde a Documentação/EHS**, sem travar a etapa. Só é cobrada no Almoxarifado.
+- **Coleta em Mobilizado:** a Coordenação, o Almoxarifado ou a Logística escolhe "Equipe coleta e sai para o destino" (cobra do Almoxarifado) ou "Enviar até os técnicos" (cobra da Logística). Nos dois casos, fica OK quando a REQ chega a Concluído.
+- `MobilizacaoPublica.gs`: `mobAndamento` passa a mandar `porta`, `id` e `partes` (itens da Integração até Mobilizado, só quantidades).
+- Coluna nova no fim da aba MOB_CARDS: `rd_mover`.
+- Instalar no Apps Script Supervisorio: `MobilizacaoEquipes.gs`, `MobilizacaoPublica.gs` e 3 linhas no doPost do Código.gs: `case 'mobIntegracao': resposta = acaoMobIntegracao_(corpo); break;`, `case 'mobEntrega': resposta = acaoMobEntrega_(corpo); break;` e `case 'mobLevarRD': resposta = acaoMobLevarRD_(corpo); break;`. Publicar nova versão **antes** do site e do Painel v1.31.0.
+- `sw.js`: cache v47 → v48.
+
 ### v1.39.0 — 30/12/2026
 
 **Mobilização: a Reunião Diária mostra as etapas concluídas e os pedidos**
