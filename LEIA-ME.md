@@ -643,6 +643,17 @@ dia.
 
 ## Histórico de versões
 
+### v1.41.0 — 30/12/2026
+
+**Mobilização e Reunião Diária com a mesma equipe: mudança de técnico em um lugar vale no outro**
+- **Mobilização → Reunião:** incluir, tirar, trocar e a chegada do substituto alteram a equipe do projeto na RD_Equipe. Quem entra ocupa a linha de quem saiu ou uma vaga livre (são 3 por projeto). O portal grava só a linha da pessoa e confere depois; se a linha mudou de lugar no meio, desfaz.
+- **Reunião → Mobilização:** quem entra lá entra no card, e quem sai de lá sai do card (fica no histórico). Vale até o card chegar em Desmobilização.
+- O que não deu certo fica em `rd_mover.equipe`, o card mostra o motivo (sem vaga, nome recusado ou linha mudou) e o acionador de 15 minutos tenta de novo.
+- Projeto em Parques Ativos (Bloco 1): a Reunião só muda quando o substituto chega, para a equipe em campo não ficar com vaga vazia.
+- Nome da Reunião que não está na VAGAS MESTRE não é sincronizado: o card avisa.
+- Instalar no Apps Script Supervisorio: só `MobilizacaoEquipes.gs` (o Código.gs não muda). Publicar nova versão **antes** do site e do Painel v1.32.0.
+- `sw.js`: cache v48 → v49.
+
 ### v1.40.0 — 30/12/2026
 
 **Mobilização: Integração depois da Documentação/EHS e passagem automática para o Bloco 2**

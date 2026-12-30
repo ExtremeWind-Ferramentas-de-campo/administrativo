@@ -415,6 +415,7 @@ function acaoMobIncluir_(p) {
       if (recusados.length) return { ok: false, motivo: 'INDISPONIVEL', recusados: recusados };
       return { ok: false, motivo: res.emOutra.length ? 'EM_OUTRA' : 'NADA' };
     }
+    mobPedirEquipe_(d, card, res.incluidos.map(function (x) { return x.matricula; }), 'E');
     const juntou = mobTalvezJuntarTroca_(card.id, eu);
     const r = mobResponderCard_(juntou || card.id);
     r.emOutra = res.emOutra.map(function (o) { return o.texto; });
@@ -446,22 +447,22 @@ function mobIncluirPessoas_(card, lista, eu, d, base) {
     if (!vaga) vaga = mobVagaPara_(b, abertas.length ? abertas : card.necessidade);
     if (vaga) faltam.forEach(function (f) { if (f.perfil === vaga.perfil && f.qtd > 0) f.qtd--; });
     const perfil = vaga ? vaga.perfil : (it.perfil || b.nivel || b.perfil);
-    const itens = {};
+    const itens = Object.assign({}, it.itens);
     const auto = mobVerificar_(b, card, perfil);
     Object.keys(auto).forEach(function (k) {
-      if (auto[k].v !== '') itens[k] = { v: auto[k].v, por: 'AUTOMÁTICO', em: mobAgora_(), obs: auto[k].obs };
+      if (auto[k].v !== '' && !itens[k]) itens[k] = { v: auto[k].v, por: 'AUTOMÁTICO', em: mobAgora_(), obs: auto[k].obs };
     });
     aba.appendRow([card.id, "'" + m, b.nome, perfil, b.funcao, "'" + b.telefone, JSON.stringify(itens),
       'SIM', '', eu.rotulo, agora]);
     ja[m] = true;
-    incluidos.push(m + ' ' + b.nome);
+    incluidos.push({ matricula: m, texto: m + ' ' + b.nome });
   });
   if (incluidos.length) {
     if (card.etapa === 'PEDIDO' || card.etapa === MOB_ETAPA_TROCA.id) {
       mobMudarEtapa_(card.id, 'SELECAO', eu);
       card.etapa = 'SELECAO';
     }
-    mobLog_(card.id, eu, 'INCLUIR', incluidos.join('; '));
+    mobLog_(card.id, eu, 'INCLUIR', incluidos.map(function (x) { return x.texto; }).join('; '));
   }
   return { incluidos: incluidos, emOutra: emOutra };
 }
@@ -479,6 +480,9 @@ function acaoMobRemover_(p) {
     if (!linha) return { ok: false, motivo: 'NAO_ENCONTRADA' };
     mobGravarCampos_(aba, linha, COLUNAS_MOB_PESSOAS, { ativo: 'NAO', motivo_saida: motivo });
     mobLog_(Number(p.id), eu, 'REMOVER', p.matricula + ': ' + motivo);
+    const d = mobLerTudo_();
+    const card = d.cards.filter(function (c) { return c.id === Number(p.id); })[0];
+    if (card) mobPedirEquipe_(d, card, [String(p.matricula)], 'S');
     return mobResponderCard_(Number(p.id));
   });
 }
@@ -510,6 +514,8 @@ function acaoMobTrocar_(p) {
     }, eu);
     mobGravarCampos_(mobAba_(ABA_MOB_PESSOAS, COLUNAS_MOB_PESSOAS), pessoa.linha, COLUNAS_MOB_PESSOAS,
       { ativo: 'NAO', motivo_saida: 'Troca (' + codigo + '): ' + motivo });
+    // Em campo, quem sai continua na equipe da Reunião até o substituto chegar.
+    if (card.rd_bloco !== MOB_RD_BLOCO_CAMPO) mobPedirEquipe_(d, card, [pessoa.matricula], 'S');
     mobLog_(card.id, eu, 'TROCA', pessoa.matricula + ' ' + pessoa.nome + ' -> ' + codigo + ': ' + motivo);
     mobResponderCard_(novo.id);                     // avisos do card de troca
     const r = mobResponderCard_(card.id);
@@ -538,6 +544,9 @@ function mobTalvezJuntarTroca_(id, eu) {
   mobLog_(t.id, eu, 'TROCA_CONCLUIDA', nomes + ' entrou na ' + pai.codigo);
   mobLog_(pai.id, eu, 'TROCA_CONCLUIDA', nomes + ' (vindo da ' + t.codigo + ')');
   notifResolver_('MOB-' + t.id + '|');
+  mobPedirEquipe_(d, pai, ativos.map(function (x) { return x.matricula; }), 'E');
+  const voltou = ativos.concat(d.pessoasDe(pai.id)).some(function (x) { return x.ativo && x.matricula === t.troca_sai; });
+  if (t.troca_sai && !voltou) mobPedirEquipe_(d, pai, [t.troca_sai], 'S');
   return pai.id;
 }
 
@@ -906,14 +915,19 @@ function acaoMobCancelar_(p) {
     const linha = mobLinhaCard_(aba, Number(p.id));
     if (!linha) return { ok: false, motivo: 'NAO_ENCONTRADA' };
     // Cancelar o original cancela junto as trocas dele que ainda estão andando.
-    const ids = [Number(p.id)].concat(mobLerTudo_().trocasDe(Number(p.id)).map(function (t) { return t.id; }));
+    const d = mobLerTudo_();
+    const ids = [Number(p.id)].concat(d.trocasDe(Number(p.id)).map(function (t) { return t.id; }));
+    // Troca cancelada: o substituto sai da equipe da Reunião. Cancelar o original não mexe na equipe de lá.
+    const troca = d.cards.filter(function (c) { return c.id === Number(p.id) && c.origem === 'TROCA'; })[0];
+    if (troca) mobPedirEquipe_(d, troca, mobAtivos_(d, troca.id), 'S');
     ids.forEach(function (id) {
       mobGravarCampos_(aba, mobLinhaCard_(aba, id), COLUNAS_MOB_CARDS,
         { situacao: 'CANCELADA', atualizado_por: eu.rotulo, atualizado_em: new Date() });
       mobLog_(id, eu, 'CANCELAR', id === Number(p.id) ? motivo : 'junto com o card original: ' + motivo);
       notifResolver_('MOB-' + id + '|');
     });
-    return { ok: true, cancelada: true, canceladas: ids };
+    const levar = troca && mobLerTudo_().cards.filter(function (c) { return c.id === troca.troca_de && Object.keys(c.rd_mover).length; })[0];
+    return { ok: true, cancelada: true, canceladas: ids, levar: levar ? levar.id : 0 };
   });
 }
 
@@ -1182,11 +1196,8 @@ function mobAvisosDe_(card, pessoas) {
     coord('dataRD', cab + ': a data da integração ainda não foi para a Reunião',
       MOB_MOVER_MOTIVOS[card.rd_mover.motivoData] + ' O portal tenta de novo a cada 15 minutos.', 'alerta');
   }
-  const sairam = mobSairamDaRD_(card, ativos);
-  if (sairam.length) {
-    coord('rdEquipe', cab + ': ' + sairam.length + ' pessoa(s) saíram da equipe na Reunião',
-      sairam.map(function (x) { return x.nome; }).join(', ') + '. Aqui continuam: troque ou tire da mobilização.', 'alerta');
-  }
+  const equipe = mobEquipeParada_(card);
+  if (equipe.length) coord('rdEquipe', cab + ': a equipe da Reunião ainda está diferente', equipe.join(' ') + ' O portal tenta de novo a cada 15 minutos.', 'alerta');
   // A Reunião Diária tirou o projeto da preparação depois do start.
   if (card.rd_park_id && card.rd_bloco && MOB_RD_BLOCOS_START.indexOf(card.rd_bloco) < 0) {
     const onde = MOB_RD_BLOCOS[card.rd_bloco] || card.rd_bloco;
@@ -1285,7 +1296,7 @@ function mobCardPublico_(c, pessoas, d) {
   const pend = mobPendencias_(c, ativos);
   const r = {};
   Object.keys(c).forEach(function (k) { if (k !== 'linha' && k !== 'rd_dados') r[k] = c[k]; });
-  if (c.rd_dados.campos) r.naRD = mobResumoRD_(c, ativos);
+  if (c.rd_dados.campos) r.naRD = mobResumoRD_(c, d);
   r.pessoas = pessoas.map(function (x) {
     const o = {};
     Object.keys(x).forEach(function (k) { if (k !== 'linha') o[k] = x[k]; });
@@ -1308,7 +1319,8 @@ function mobResponderCard_(id) {
   const card = d.cards.filter(function (c) { return c.id === id; })[0];
   if (!card) return { ok: true };
   mobAvisos_(card, d.pessoasDe(id));
-  return { ok: true, card: mobCardPublico_(card, d.pessoasDe(id), d) };
+  const alvo = card.origem === 'TROCA' ? d.cards.filter(function (c) { return c.id === card.troca_de; })[0] : card;
+  return { ok: true, card: mobCardPublico_(card, d.pessoasDe(id), d), levar: alvo && Object.keys(alvo.rd_mover).length ? alvo.id : 0 };
 }
 
 /** MOB_BASE já lida e indexada (cache de 6 h, trocado a cada atualização). */
@@ -1358,10 +1370,11 @@ function mobPerfisPedido_(base) {
 
 
 /* ===========================================================================
-   O QUE O PORTAL GRAVA NA REUNIÃO DIÁRIA (v1.40.0) — só duas colunas da RD_Parques
+   O QUE O PORTAL GRAVA NA REUNIÃO DIÁRIA (v1.40.0; equipe desde a v1.41.0)
    ---------------------------------------------------------------------------
      Bloco                  ao avançar ou voltar pela porta (Documentação/EHS);
-     DataIntegracaoCliente  ao informar no card a data que o parque marcou.
+     DataIntegracaoCliente  ao informar no card a data que o parque marcou;
+     RD_Equipe              ao incluir, tirar ou trocar alguém no card (mobEscreverEquipe_).
    A ação só ANOTA o pedido no card (rd_mover), sem esperar a Reunião, que leva uns
    15 s. Quem grava é mobLevarParaRD_: a tela chama logo em seguida (acaoMobLevarRD_)
    e o acionador de 15 min repete o que não deu certo.
@@ -1376,6 +1389,12 @@ const MOB_MOVER_MOTIVOS = {
   RECUSOU: 'A Reunião Diária não aceitou a mudança.',
   LINHA_MUDOU: 'A planilha da Reunião mudou no meio da gravação; o que foi mexido voltou ao que era.'
 };
+const MOB_EQUIPE_MOTIVOS = {
+  SEM_VAGA: 'não entrou, porque a equipe de lá já está completa. Tire alguém aqui ou lá.',
+  RECUSOU: 'não foi aceito pela Reunião. Confira a situação na VAGAS MESTRE.',
+  LINHA_MUDOU: 'não foi gravado, porque a planilha da Reunião mudou no meio.'
+};
+const MOB_RD_VAGAS = 3;                            // a equipe na Reunião tem 3 linhas
 
 function mobPedirBloco_(card, para) { mobPedirRD_(card, 'para', para); }
 
@@ -1405,14 +1424,14 @@ function acaoMobLevarRD_(p) {
   return mobComTrava_(function () { return mobResponderCard_(Number(p.id)); });
 }
 
-/** Leva à Reunião os pedidos anotados nos cards. rd = leitura feita agora (ajustada com o que mudou). */
+/** Leva à Reunião os pedidos anotados nos cards. rd = leitura feita agora. Devolve a leitura mais nova. */
 function mobLevarParaRD_(rd) {
   // Lê dentro da trava: fora dela, uma leitura simultânea poderia recriar os cards.
   const lido = mobComTrava_(function () {
     return { ok: true, pedidos: mobLerTudo_().cards.filter(function (c) { return Object.keys(c.rd_mover).length; }) };
   });
   const pedidos = lido.pedidos || [];
-  if (!pedidos.length) return;
+  if (!pedidos.length) return rd;
   const fim = {}, enviados = [];                         // fim[id][tipo] = '' (chegou) ou o motivo de não ter ido
   pedidos.forEach(function (c) {
     const x = mobProjetoRD_(rd, c.rd_park_id);
@@ -1426,20 +1445,40 @@ function mobLevarParaRD_(rd) {
       else enviados.push({ card: c, x: x, tipo: tipo, valor: valor, de: g.ler(x) });
     });
   });
-  if (enviados.length) {
+  const base = mobBase_(), nomes = mobIndiceNomes_(base), equipes = {}, linhas = [];   // equipes[id][matrícula] = '' ou o motivo
+  pedidos.forEach(function (c) {
+    if (!c.rd_mover.equipe) return;
+    const plano = mobPlanoEquipe_(c, rd, base, nomes);
+    equipes[c.id] = plano.fim;
+    plano.gravar.forEach(function (w) {
+      w.campos = mobEscreverEquipe_(w);
+      if (w.campos) linhas.push(w);
+      w.mats.forEach(function (m) { plano.fim[m] = w.campos ? '' : 'RECUSOU'; });
+    });
+  });
+  let depois = rd;
+  if (enviados.length || linhas.length) {
     // A Reunião grava pelo número da linha: confere que nenhuma linha mudou de lugar no meio.
-    const depois = mobLerRD_();
+    depois = mobLerRD_();
     enviados.forEach(function (e) {
       const g = MOB_RD_GRAVA[e.tipo];
       const agora = mobProjetoRD_(depois, e.card.rd_park_id);
       const naLinha = depois.parques.filter(function (y) { return y._row === e.x._row; })[0];
       if (naLinha && naLinha.ParkID !== e.x.ParkID) {
         const era = mobProjetoRD_(rd, naLinha.ParkID);
-        if (era && g.ler(era) !== g.ler(naLinha) && g.ler(naLinha) === e.valor) mobGravarRD_(naLinha, g.campo, era[g.campo]);
+        if (era && g.ler(era) !== g.ler(naLinha) && g.ler(naLinha) === e.valor && mobGravarRD_(naLinha, g.campo, era[g.campo])) {
+          naLinha[g.campo] = era[g.campo];
+        }
       }
-      const chegou = !agora || g.ler(agora) === e.valor;
-      fim[e.card.id][e.tipo] = chegou ? '' : 'LINHA_MUDOU';
-      if (chegou) e.x[g.campo] = agora ? agora[g.campo] : e.x[g.campo];
+      fim[e.card.id][e.tipo] = !agora || g.ler(agora) === e.valor ? '' : 'LINHA_MUDOU';
+    });
+    linhas.forEach(function (w) { mobDesfazerLinhaErrada_(w, rd, depois); });
+    linhas.forEach(function (w) {
+      const la = mobLinhasRD_(depois, w.x.ParkID);
+      w.mats.forEach(function (m) {
+        const chegou = !!mobLinhaDe_(la, m, base, nomes) === (w.card.rd_mover.equipe[m].op === 'E');
+        if (!chegou) equipes[w.card.id][m] = 'LINHA_MUDOU';
+      });
     });
   }
   mobComTrava_(function () {
@@ -1457,10 +1496,145 @@ function mobLevarParaRD_(rd) {
         mobGravarCampos_(mobAba_(ABA_MOB_CARDS, COLUNAS_MOB_CARDS), c.linha, COLUNAS_MOB_CARDS, { rd_bloco: e.valor });
         mobLog_(c.id, MOB_RD_EU, 'BLOCO', MOB_RD_BLOCOS[e.de] + ' -> ' + MOB_RD_BLOCOS[e.valor]);
       });
+      if (equipes[c.id]) mobFecharEquipe_(c, mover, antes.equipe, equipes[c.id]);
       mobGravarMover_(c, mover);
     });
     return { ok: true };
   });
+  return depois;
+}
+
+/* --- Equipe: rd_mover.equipe = { matrícula: { op: 'E' entra | 'S' sai, nome, motivo } } --- */
+
+/** Anota que a equipe da Reunião precisa mudar. Chamar dentro da trava, com d recém-lido.
+ *  O substituto de uma troca conta na equipe do card original; se o projeto já está em campo,
+ *  a Reunião só muda quando ele entra no original (quem sai segue no parque até lá). */
+function mobPedirEquipe_(d, card, mats, op) {
+  const deTroca = card.origem === 'TROCA';
+  const alvo = deTroca ? d.cards.filter(function (c) { return c.id === card.troca_de; })[0] : card;
+  if (!alvo || !alvo.rd_park_id || alvo.rd_bloco === 'EXCLUIDO' || !mats.length) return;
+  if (deTroca && alvo.rd_bloco === MOB_RD_BLOCO_CAMPO) return;
+  const base = mobBase_(), equipe = Object.assign({}, alvo.rd_mover.equipe);
+  mats.forEach(function (m) { equipe[m] = { op: op, nome: (base.porMatricula[m] || {}).nome || m }; });
+  mobGravarMover_(alvo, Object.assign({}, alvo.rd_mover, { equipe: equipe }));
+}
+
+/** Frases do que não conseguiu entrar ou sair da equipe na Reunião. */
+function mobEquipeParada_(card) {
+  const equipe = card.rd_mover.equipe || {};
+  return Object.keys(equipe).filter(function (m) { return equipe[m].motivo; }).map(function (m) {
+    return equipe[m].nome + (equipe[m].op === 'S' ? ' (saída) ' : ' ') + MOB_EQUIPE_MOTIVOS[equipe[m].motivo];
+  });
+}
+
+function mobAtivos_(d, id) {
+  return d.pessoasDe(id).filter(function (x) { return x.ativo; }).map(function (x) { return x.matricula; });
+}
+
+function mobLinhasRD_(rd, parkId) {
+  return rd.equipe.filter(function (e) { return e.ParkID === parkId; })
+    .sort(function (a, b) { return (Number(a.Ordem) || 0) - (Number(b.Ordem) || 0); });
+}
+
+/** Linha da equipe em que a pessoa está. Compara também o nome, por causa de homônimos na VAGAS MESTRE. */
+function mobLinhaDe_(linhas, matricula, base, nomes) {
+  const b = base.porMatricula[matricula];
+  return linhas.filter(function (l) {
+    const nome = mobNomeRD_(l.Val1);
+    if (!nome) return false;
+    const quem = mobAcharNome_(nomes, nome);
+    return quem ? quem.matricula === matricula : !!b && notifNormalizar_(nome) === notifNormalizar_(b.nome);
+  })[0];
+}
+
+/** O que gravar na RD_Equipe: quem entra ocupa a linha de quem sai ou uma vaga em branco, nunca a de outra pessoa. */
+function mobPlanoEquipe_(card, rd, base, nomes) {
+  const x = mobProjetoRD_(rd, card.rd_park_id), pedido = card.rd_mover.equipe, fim = {}, gravar = [];
+  const linhas = x ? mobLinhasRD_(rd, x.ParkID) : [];
+  const livres = linhas.filter(function (l) { return !mobNomeRD_(l.Val1); });
+  const entram = [], saem = [];
+  let total = linhas.length;
+  Object.keys(pedido).forEach(function (m) {
+    const linha = mobLinhaDe_(linhas, m, base, nomes), entra = pedido[m].op === 'E';
+    if (!x || !!linha === entra) fim[m] = '';
+    else if (entra) entram.push(m);
+    else saem.push({ m: m, linha: linha });
+  });
+  entram.forEach(function (m) {
+    const b = base.porMatricula[m];
+    if (!b) { fim[m] = 'RECUSOU'; return; }
+    const sai = saem.shift(), linha = sai ? sai.linha : livres.shift();
+    if (!linha && total >= MOB_RD_VAGAS) { fim[m] = 'SEM_VAGA'; return; }
+    if (!linha) total++;
+    gravar.push({ card: card, x: x, linha: linha, ordem: total, b: b, mats: sai ? [m, sai.m] : [m] });
+  });
+  saem.forEach(function (s) { gravar.push({ card: card, x: x, linha: s.linha, b: null, mats: [s.m] }); });
+  return { fim: fim, gravar: gravar };
+}
+
+/** Troca a pessoa de uma linha como a tela da Reunião faz: a certificação é a de quem entra e o resto da
+ *  linha (observação, integração, data de mobilização) era de quem saiu. Devolve o que gravou, ou null se recusou. */
+function mobEscreverEquipe_(w) {
+  const colunas = String(w.x.ColunasEquipe || 'Nome — Estado,Certificação').split(',');
+  let iCert = -1;
+  colunas.forEach(function (c, i) { if (iCert < 0 && notifNormalizar_(c).indexOf('CERTIFICA') === 0) iCert = i; });
+  const campos = { Val1: w.b ? w.b.nome : '' };
+  ['Val2', 'Val3', 'Val4', 'Val5', 'Val6', 'Val7', 'IntRH', 'IntDP', 'IntFrota', 'IntEHS', 'IntMedicao', 'MobData']
+    .forEach(function (k) { campos[k] = ''; });
+  campos['Val' + ((iCert < 0 ? 1 : iCert) + 1)] = w.b ? mobCertificacao_(w.b) : '';
+  if (w.b && w.x.Bloco === MOB_RD_BLOCO_CAMPO) campos.MobData = mobBr_(mobHoje_());
+  if (!w.linha) {
+    return mobPostRD_({ action: 'addRow', sheet: 'RD_Equipe', template: Object.assign({ ParkID: w.x.ParkID, Ordem: w.ordem }, campos) }) ? campos : null;
+  }
+  const mudar = Object.keys(campos).filter(function (k) { return String(w.linha[k] == null ? '' : w.linha[k]).trim() !== campos[k]; });
+  const gravou = {};
+  for (let i = 0; i < mudar.length; i++) {                // Val1 vai primeiro: é ele que a Reunião confere
+    const ok = mobPostRD_({ action: 'updateCell', sheet: 'RD_Equipe', row: w.linha._row, parkId: w.x.ParkID,
+      field: mudar[i], value: campos[mudar[i]], autoUnblank: false });
+    if (ok) gravou[mudar[i]] = campos[mudar[i]];
+    else if (mudar[i] === 'Val1') return null;
+  }
+  return gravou;
+}
+
+/** "N1 + BST + ART": nível da VAGAS MESTRE e os cursos BST e ART, igual à coluna Certificação da Reunião. */
+function mobCertificacao_(b) {
+  const nivel = (/\bN\s*[123]\b/i.exec(b.nivel) || [b.nivel])[0].replace(/\s+/g, '').toUpperCase();
+  const cursos = String(b.treinamentos || '').split(', ');
+  return [nivel].concat(['BST', 'ART'].filter(function (c) { return cursos.indexOf(c) > -1; })).filter(String).join(' + ');
+}
+
+/** Se a linha mudou de lugar no meio, devolve o que era de outra pessoa. */
+function mobDesfazerLinhaErrada_(w, rd, depois) {
+  if (!w.linha) return;
+  const agora = depois.equipe.filter(function (e) { return e._row === w.linha._row; })[0];
+  if (!agora || (agora.ParkID === w.linha.ParkID && Number(agora.Ordem) === Number(w.linha.Ordem))) return;
+  const era = rd.equipe.filter(function (e) { return e.ParkID === agora.ParkID && Number(e.Ordem) === Number(agora.Ordem); })[0];
+  if (!era) return;
+  Object.keys(w.campos).forEach(function (k) {
+    const antes = String(era[k] == null ? '' : era[k]);
+    if (String(agora[k] || '') !== w.campos[k] || antes === w.campos[k]) return;
+    if (mobPostRD_({ action: 'updateCell', sheet: 'RD_Equipe', row: agora._row, parkId: agora.ParkID, field: k, value: antes, autoUnblank: false })) agora[k] = antes;
+  });
+}
+
+/** Tira do card o que a Reunião já recebeu e guarda isso como "a equipe de lá na última leitura". */
+function mobFecharEquipe_(c, mover, pedido, fim) {
+  const equipe = Object.assign({}, mover.equipe), dados = c.rd_dados;
+  let mudou = false;
+  Object.keys(fim).forEach(function (m) {
+    if (!equipe[m] || equipe[m].op !== pedido[m].op) return;   // pediram outra coisa enquanto gravava
+    if (fim[m]) { equipe[m] = Object.assign({}, equipe[m], { motivo: fim[m] }); return; }
+    if (dados.equipe) {
+      dados.equipe = dados.equipe.filter(function (y) { return y !== m; }).concat(equipe[m].op === 'E' ? [m] : []);
+      if (dados.vindos.indexOf(m) < 0) dados.vindos.push(m);
+      mudou = true;
+    }
+    mobLog_(c.id, MOB_RD_EU, 'EQUIPE_RD', m + ' ' + equipe[m].nome + (equipe[m].op === 'E' ? ' está' : ' não está mais') + ' na equipe da Reunião');
+    delete equipe[m];
+  });
+  if (Object.keys(equipe).length) mover.equipe = equipe; else delete mover.equipe;
+  if (mudou) mobGravarCampos_(mobAba_(ABA_MOB_CARDS, COLUNAS_MOB_CARDS), c.linha, COLUNAS_MOB_CARDS, { rd_dados: JSON.stringify(dados) });
 }
 
 /** O projeto ainda precisa receber este valor? Bloco só muda se ele ainda estiver do outro lado da porta. */
@@ -1476,12 +1650,16 @@ function mobProjetoRD_(rd, parkId) {
 
 /** Data vai como texto dd/mm/aaaa, com apóstrofo, igual à tela da Reunião (senão o Sheets troca dia e mês). */
 function mobGravarRD_(x, campo, valor) {
-  const url = PropertiesService.getScriptProperties().getProperty('MOB_RD_URL') || MOB_RD_URL_PADRAO;
   const iso = mobIso_(valor), texto = iso ? mobBr_(iso) : String(valor == null ? '' : valor);
+  return mobPostRD_({ action: 'updateCell', sheet: 'RD_Parques', row: x._row, parkId: x.ParkID,
+    field: campo, value: (/^\d{1,2}\/\d{1,2}\/\d{2,4}$/.test(texto) ? "'" : '') + texto, autoUnblank: false });
+}
+
+function mobPostRD_(pedido) {
+  const url = PropertiesService.getScriptProperties().getProperty('MOB_RD_URL') || MOB_RD_URL_PADRAO;
   try {
     const resp = UrlFetchApp.fetch(url, { method: 'post', contentType: 'text/plain;charset=utf-8', muteHttpExceptions: true,
-      payload: JSON.stringify({ action: 'updateCell', sheet: 'RD_Parques', row: x._row, parkId: x.ParkID,
-        field: campo, value: (/^\d{1,2}\/\d{1,2}\/\d{2,4}$/.test(texto) ? "'" : '') + texto, autoUnblank: false }) });
+      payload: JSON.stringify(pedido) });
     return resp.getResponseCode() === 200 && mobJson_(resp.getContentText(), { ok: false }).ok !== false;
   } catch (e) { return false; }
 }
@@ -1560,8 +1738,7 @@ function mobEmPreparoRD_(x) {
  *  A trava é a mesma de todos os módulos do portal: por isso cada card novo pega e solta a sua,
  *  e o que não couber em limiteMs fica para a próxima leitura. */
 function mobSincronizarRD_(limiteMs) {
-  const rd = mobLerRD_();
-  mobLevarParaRD_(rd);
+  const rd = mobLevarParaRD_(mobLerRD_());
   const ate = Date.now() + (limiteMs || MOB_RD_LIMITE_MS);
   const base = mobBase_();
   const nomes = mobIndiceNomes_(base);
@@ -1600,7 +1777,7 @@ function mobTemCardRD_(d, parkId) {
 
 /** O que a Reunião diz de um projeto agora. Fica guardado no card (rd_dados) para a próxima leitura
  *  saber o que mudou LÁ e não passar por cima do que alguém editou AQUI. */
-function mobFotoRD_(x, rd, nomes) {
+function mobFotoRD_(x, rd, nomes, perfis) {
   // "TROCA · PARQUE": a linha não tem cliente nem local; valem os do projeto original.
   const deTroca = /^b3-troca-(.+?)--/.exec(x.ParkID);
   const original = (deTroca && rd.parques.filter(function (p) { return p.ParkID === deTroca[1]; })[0]) || {};
@@ -1623,7 +1800,7 @@ function mobFotoRD_(x, rd, nomes) {
     const nome = mobNomeRD_(e.Val1);
     if (!nome) { foto.semNome++; return; }
     const b = mobAcharNome_(nomes, nome);
-    const perfil = mobPerfilRD_(e.Val2) || (b ? mobPerfilRD_(b.nivel) : '');
+    const perfil = (b && perfis && perfis[b.matricula]) || mobPerfilRD_(e.Val2) || (b ? mobPerfilRD_(b.nivel) : '');
     if (perfil) conta[perfil] = (conta[perfil] || 0) + 1;
     if (b) foto.pessoas.push({ matricula: b.matricula, perfil: perfil });
     else foto.semCadastro.push(nome);
@@ -1646,34 +1823,85 @@ function mobDadosRD_(foto, antes, emOutra) {
     emOutra: emOutra.map(function (o) { return o.texto; }) };
 }
 
+/** Quem saiu da equipe na Reunião sai do card (ou da troca dele). Quem foi incluído aqui e não chegou lá é pedido de novo.
+ *  Projeto que sumiu da Reunião mantém a equipe, menos quem já aparece em outro projeto de lá.
+ *  Devolve { matrícula: { itens, parque } } de quem saiu, para não perder o que já estava marcado. */
+function mobTirarQuemSaiu_(rd, d, base, nomes) {
+  const abaP = mobAba_(ABA_MOB_PESSOAS, COLUNAS_MOB_PESSOAS), saiu = {}, emParque = {};
+  if (!rd.equipe.length) return saiu;
+  rd.equipe.forEach(function (e) {
+    const x = mobProjetoRD_(rd, e.ParkID), b = x && mobNomeRD_(e.Val1) ? mobAcharNome_(nomes, mobNomeRD_(e.Val1)) : null;
+    if (b) emParque[b.matricula] = String(x.NomeParque).trim();
+  });
+  const tirar = function (card, p, motivo) {
+    mobGravarCampos_(abaP, p.linha, COLUNAS_MOB_PESSOAS, { ativo: 'NAO', motivo_saida: motivo });
+    mobLog_(card.id, MOB_RD_EU, 'REMOVER', p.matricula + ': ' + motivo);
+    p.ativo = false;
+    saiu[p.matricula] = { itens: p.itens, parque: card.rd_park_id };
+  };
+  d.cards.forEach(function (card) {
+    if (!card.rd_park_id || card.etapa === 'DESMOB' || !card.rd_dados.vindos) return;
+    const la = mobProjetoRD_(rd, card.rd_park_id) ? mobLinhasRD_(rd, card.rd_park_id) : null;
+    if (la && !la.length) return;                        // projeto sem nenhuma linha de equipe: leitura no meio da criação
+    const pedido = card.rd_mover.equipe || {};
+    [card].concat(d.trocasDe(card.id)).forEach(function (t) {
+      const faltaLa = [];
+      d.pessoasDe(t.id).forEach(function (p) {
+        if (!p.ativo || pedido[p.matricula]) return;
+        if (!la) { if (emParque[p.matricula]) tirar(t, p, 'Na Reunião, passou para ' + emParque[p.matricula]); return; }
+        if (mobLinhaDe_(la, p.matricula, base, nomes)) return;
+        if (card.rd_dados.vindos.indexOf(p.matricula) > -1) tirar(t, p, 'Saiu da equipe na Reunião Diária');
+        else faltaLa.push(p.matricula);
+      });
+      mobPedirEquipe_(d, t, faltaLa, 'E');
+    });
+  });
+  return saiu;
+}
+
 /** Leva para os cards o que mudou na Reunião. Devolve quantos mudaram. Chamar dentro da trava.
- *  Campo editado à mão aqui não é trocado; gente que saiu lá é avisada, nunca tirada sozinha. */
+ *  A equipe acompanha até a Desmobilização; os outros campos, até Mobilizado, e só se não foram editados aqui. */
 function mobAtualizarDaRD_(rd, d, base, nomes) {
   const aba = mobAba_(ABA_MOB_CARDS, COLUNAS_MOB_CARDS);
   const naRD = {}, ativo = {};
   rd.parques.forEach(function (x) { naRD[x.ParkID] = x; });
   d.cards.forEach(function (c) { ativo[c.id] = c; });
   let mudaram = 0;
+  const saiu = mobTirarQuemSaiu_(rd, d, base, nomes);
   d.todos.forEach(function (t) {
     if (!t.rd_park_id) return;
     const x = naRD[t.rd_park_id], card = ativo[t.id];
     const bloco = x ? x.Bloco : 'EXCLUIDO';
     const muda = {};
     if (t.rd_bloco !== bloco) muda.rd_bloco = bloco;
-    if (x && card && mobIndiceEtapa_(card.etapa) < mobIndiceEtapa_('MOBILIZADO')) {
-      const antes = card.rd_dados, foto = mobFotoRD_(x, rd, nomes);
+    if (x && card && card.etapa !== 'DESMOB') {
+      const daqui = [card].concat(d.trocasDe(card.id)), perfis = {};
+      daqui.forEach(function (c) { d.pessoasDe(c.id).forEach(function (p) { if (p.ativo) perfis[p.matricula] = p.perfil; }); });
+      const antes = card.rd_dados, foto = mobFotoRD_(x, rd, nomes, perfis);
       let emOutra = [];
       if (antes.campos) {
-        MOB_RD_CAMPOS.forEach(function (k) {
+        if (mobIndiceEtapa_(card.etapa) < mobIndiceEtapa_('MOBILIZADO')) MOB_RD_CAMPOS.forEach(function (k) {
           const novo = foto.campos[k];
           if (novo && novo !== antes.campos[k] && card[k] === antes.campos[k]) muda[k] = card[k] = novo;
         });
+        // Vaga que ficou sem nome lá continua sendo vaga aqui.
+        const vagas = function (l) { return l.reduce(function (s, n) { return s + n.qtd; }, 0); };
+        if (foto.semNome && vagas(foto.nec) < vagas(antes.nec)) foto.nec = antes.nec;
         const nec = JSON.stringify(foto.nec);
         if (nec !== JSON.stringify(antes.nec) && JSON.stringify(card.necessidade) === JSON.stringify(antes.nec)) {
           muda.necessidade = nec;
           card.necessidade = foto.nec;
         }
-        const novas = foto.pessoas.filter(function (p) { return antes.equipe.indexOf(p.matricula) < 0; });
+        const pedido = card.rd_mover.equipe || {};
+        const novas = foto.pessoas.filter(function (p) {
+          return antes.equipe.indexOf(p.matricula) < 0 && !perfis[p.matricula] && !pedido[p.matricula];
+        });
+        novas.forEach(function (p) {                     // voltou, ou veio da troca deste parque: mantém o que já estava marcado
+          const veio = saiu[p.matricula], troca = veio && /^b3-troca-(.+?)--/.exec(veio.parque);
+          const volta = d.pessoasDe(card.id).filter(function (y) { return y.matricula === p.matricula && /^Saiu da equipe na Reunião/.test(y.motivo_saida); }).pop();
+          if (troca && troca[1] === card.rd_park_id) p.itens = veio.itens;
+          else if (volta) p.itens = volta.itens;
+        });
         if (novas.length) {
           const res = mobIncluirPessoas_(card, novas, MOB_RD_EU, d, base);
           emOutra = res.emOutra;
@@ -1693,21 +1921,27 @@ function mobAtualizarDaRD_(rd, d, base, nomes) {
   return mudaram;
 }
 
-/** Gente que veio da Reunião, continua ativa aqui e não está mais na equipe de lá. */
-function mobSairamDaRD_(card, ativos) {
-  const dados = card.rd_dados || {};
-  if (!dados.equipe) return [];
-  return ativos.filter(function (x) { return dados.vindos.indexOf(x.matricula) > -1 && dados.equipe.indexOf(x.matricula) < 0; });
+/** Gente da equipe de lá que não está neste card nem nas trocas dele. Em campo, quem está sendo trocado não conta. */
+function mobSoNaRD_(card, d) {
+  if (!card.rd_dados.equipe || card.etapa === 'DESMOB') return [];
+  const pedido = card.rd_mover.equipe || {}, aqui = {};
+  mobAtivos_(d, card.id).forEach(function (m) { aqui[m] = true; });
+  d.trocasDe(card.id).forEach(function (t) {
+    mobAtivos_(d, t.id).forEach(function (m) { aqui[m] = true; });
+    if (card.rd_bloco === MOB_RD_BLOCO_CAMPO) aqui[t.troca_sai] = true;
+  });
+  return card.rd_dados.equipe.filter(function (m) { return !aqui[m] && !pedido[m]; }).map(function (m) {
+    return (d.pessoasDe(card.id).filter(function (p) { return p.matricula === m; })[0] || { nome: 'matrícula ' + m }).nome;
+  });
 }
 
-/** O que a tela mostra da Reunião: diferenças para o card e o que falta preencher lá. */
-function mobResumoRD_(card, ativos) {
+function mobResumoRD_(card, d) {
   const dados = card.rd_dados;
   return {
     diferente: ['inicio', 'fim', 'supervisor'].filter(function (k) { return dados.campos[k] && dados.campos[k] !== card[k]; })
       .map(function (k) { return { campo: k, valor: dados.campos[k] }; }),
     datas: card.inicio && card.fim ? '' : dados.datas,
-    sairam: mobSairamDaRD_(card, ativos).map(function (x) { return x.nome; }),
+    soLa: d ? mobSoNaRD_(card, d) : [],
     semCadastro: dados.semCadastro, semNome: dados.semNome, emOutra: dados.emOutra, troca: dados.troca
   };
 }

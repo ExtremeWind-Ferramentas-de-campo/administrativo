@@ -514,6 +514,12 @@ th .todos{margin-top:4px}
     var linha = function (motivo, falhou, indo) { l.push(motivo ? falhou + ': ' + (MOTIVOS[motivo] || esc(motivo)) + '. O portal tenta de novo a cada 15 minutos' : indo + ' na Reunião…'); };
     if (m.para) linha(m.motivo, 'Ainda não foi para ' + esc(S.blocosRD[m.para]), 'Indo para ' + esc(S.blocosRD[m.para]));
     if ('data' in m) linha(m.motivoData, 'A data da integração ainda não foi para a Reunião', 'Gravando a data da integração');
+    var NA_EQUIPE = { SEM_VAGA: 'a equipe de lá já está completa. Tire alguém aqui ou lá', RECUSOU: 'a Reunião não aceitou. Confira a situação na VAGAS MESTRE', LINHA_MUDOU: MOTIVOS.LINHA_MUDOU };
+    Object.keys(m.equipe || {}).forEach(function (mat) {
+      var e = m.equipe[mat], entra = e.op === 'E';
+      l.push(e.motivo ? esc(e.nome) + (entra ? ' ainda não entrou na' : ' ainda não saiu da') + ' equipe da Reunião: ' + NA_EQUIPE[e.motivo] + '. O portal tenta de novo a cada 15 minutos'
+        : (entra ? 'Colocando ' : 'Tirando ') + esc(e.nome) + (entra ? ' na' : ' da') + ' equipe da Reunião…');
+    });
     return l.length ? '<ul class="origem na-rd"><li>' + l.join('</li><li>') + '</li></ul>' : '';
   }
 
@@ -528,7 +534,7 @@ th .todos{margin-top:4px}
     }).join(', ') + '; aqui foi editado e não muda sozinho');
     if (rd.datas) l.push('Data e duração lá: ' + rd.datas);
     if (rd.semNome) l.push(rd.semNome + ' vaga(s) sem nome na equipe de lá');
-    if (rd.sairam.length) l.push('Saíram da equipe lá: ' + rd.sairam.join(', '));
+    if (rd.soLa.length) l.push('Na equipe de lá, mas não aqui: ' + rd.soLa.join(', ') + '. Inclua aqui ou tire lá');
     if (rd.semCadastro.length) l.push('Não achei na VAGAS MESTRE: ' + rd.semCadastro.join(', '));
     if (rd.emOutra.length) l.push('Já em outra mobilização: ' + rd.emOutra.join(', '));
     return l.length ? '<ul class="origem na-rd"><li>' + l.map(esc).join('</li><li>') + '</li></ul>' : '';
@@ -874,6 +880,7 @@ th .todos{margin-top:4px}
       j.disabled = true;
       acao('mobIncluir', { id: +j.getAttribute('data-id'), matriculas: mats }).then(function (r) {
         fecharJanela();
+        levarNaReuniao(r);
         var fora = (r.emOutra || []).concat(r.recusados || []);
         if (r.juntou) return;
         recado((mats.length - fora.length) + ' pessoa(s) incluída(s).' + (fora.length ? ' Ficaram de fora (não disponíveis): ' + fora.join(', ') : ''), fora.length ? 'erro' : 'ok');
@@ -894,7 +901,7 @@ th .todos{margin-top:4px}
       j.disabled = true;
       var pr = jj === 'confRemover' ? acao('mobRemover', { id: cc.id, matricula: j.getAttribute('data-mat'), motivo: mot }, 'Pessoa retirada.')
                                     : acao('mobCancelar', { id: cc.id, motivo: mot }, 'Mobilização cancelada.');
-      pr.then(fecharJanela).catch(function (er) { j.disabled = false; avisoJanela(traduzirErro(er)); });
+      pr.then(function (r) { fecharJanela(); levarNaReuniao(r); }).catch(function (er) { j.disabled = false; avisoJanela(traduzirErro(er)); });
     }
     else if (jj === 'forcar' && cc) { fecharJanela(); avancar(cc, true); }
     else if (jj === 'confVincular' && cc) {
@@ -911,6 +918,7 @@ th .todos{margin-top:4px}
       acao('mobTrocar', { id: cc.id, matricula: j.getAttribute('data-mat'), motivo: mt }).then(function (r) {
         fecharJanela();
         recado('Abriu ' + r.troca.codigo + ' na coluna Troca.', 'ok');
+        levarNaReuniao(r);
         return carregar();
       }).catch(function (er) { j.disabled = false; avisoJanela(traduzirErro(er)); });
     }
@@ -946,24 +954,23 @@ th .todos{margin-top:4px}
       .catch(function (er) { bt.disabled = false; avisoJanela(traduzirErro(er)); });
   }
 
-  /* Bloco ou data da integração: grava na Reunião sem prender a tela (leva uns 30 s).
+  /* Bloco, data da integração ou equipe: grava na Reunião sem prender a tela (leva uns 30 s).
+     r.levar = card com pedido anotado (numa troca, é o original).
      Se falhar aqui, o servidor tenta de novo a cada 15 min. */
   function levarNaReuniao(r) {
-    var pedido = (r.card && r.card.rd_mover) || {};
-    if (!Object.keys(pedido).length) return;
-    var bloco = S.blocosRD[pedido.para];
-    acao('mobLevarRD', { id: r.card.id }, null).then(function (x) {
-      var foi = x.card && !Object.keys(x.card.rd_mover).length;
-      if (!pedido.para) recado(foi ? r.card.codigo + ': data da integração gravada na Reunião Diária.' : r.card.codigo + ': a data ainda não foi para a Reunião. Veja o motivo no card.', foi ? 'ok' : 'erro');
-      else recado(foi ? r.card.codigo + ': na Reunião Diária agora está em ' + bloco + '.' : r.card.codigo + ' ainda não foi para ' + bloco + ' na Reunião. Veja o motivo no card.', foi ? 'ok' : 'erro');
+    if (!r.levar) return;
+    acao('mobLevarRD', { id: r.levar }, null).then(function (x) {
+      if (!x.card) return;
+      var foi = !Object.keys(x.card.rd_mover).length;
+      recado(x.card.codigo + (foi ? ': Reunião Diária atualizada.' : ': a Reunião Diária ainda não recebeu tudo. Veja o motivo no card.'), foi ? 'ok' : 'erro');
     }).catch(function () { /* o acionador do servidor repete */ });
   }
 
   function avancar(c, forcar) {
     acao('mobAvancar', { id: c.id, forcar: forcar }, null).then(function (r) {
+      levarNaReuniao(r);
       if (r.juntou) return;
       recado(r.encerrada ? c.codigo + ' encerrada.' : 'Avançou para ' + S.etapas[idx(r.card.etapa)].nome + '.', 'ok');
-      levarNaReuniao(r);
     }).catch(function (er) {
       if (er && er.motivo === 'FALTA_GENTE') {
         janela('Faltam pessoas', '<p class="secao-sub">Ainda faltam: ' + er.faltam.map(function (f) { return f.qtd + '× ' + esc(f.perfil); }).join(', ') + '. Avançar mesmo assim?</p>',
