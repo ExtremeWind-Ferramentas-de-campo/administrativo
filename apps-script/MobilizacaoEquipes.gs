@@ -70,16 +70,21 @@
  * BASE DE PESSOAS (somente leitura)
  *   Todo dia às 6h, mobRotinaDiaria() baixa a VAGAS MESTRE.xlsx do Dropbox e
  *   copia a aba BANCO DE DADOS para a aba MOB_BASE da planilha do portal.
- *   A VAGAS MESTRE nunca é alterada. O botão "Atualizar agora" faz o mesmo.
+ *   As validades vêm da planilha de vencimentos do EHS, ligadas pela matrícula, na mesma
+ *   rodada, e os cards são reconferidos em seguida. As planilhas nunca são alteradas.
+ *   O botão "Atualizar planilhas" faz o mesmo na hora.
  *
  * VERIFICAÇÕES AUTOMÁTICAS (ao incluir a pessoa; marcadas como AUTOMÁTICO,
  * e qualquer pessoa do setor pode corrigir):
- *   Perfil        nível da VAGAS MESTRE (RESUMO IGOR) igual ao pedido; LÍDER = PERFIL "LIDER"
- *   Treinamentos  o perfil pede ART/BST/BRT/BTT e a pessoa tem "1" na coluna
+ *   Perfil        nível (N1, N2, N3, Reparador) da VAGAS MESTRE (RESUMO IGOR) igual ao pedido; LÍDER = PERFIL "LIDER"
+ *   Treinamentos  cada curso pedido no perfil (ART/BST) dentro da validade na planilha do EHS;
+ *                 sem data lá, vale o "1" da VAGAS MESTRE. Perfil que não pede curso = OK
+ *   ASO e Certificações válidas   validade na planilha do EHS (ver MOB_CERTIFICACOES)
  *   Documentos    México: passaporte e visto válidos até o fim da mobilização
  *   TDOC parque   data na coluna do parque (ex.: "SIE - SÃO VITOR - BA")
- *   A VAGAS MESTRE não tem validade de certificação: o item "Certificações
- *   válidas" fica para a Segurança marcar.
+ *   Validade conta na data do início (ou hoje, se já passou). Vencido = bloqueado com o
+ *   motivo; sem data = pendente para o setor marcar; vence durante o projeto = OK com aviso.
+ *   Marca feita por gente nunca é trocada. De Mobilizado em diante nada é reconferido.
  *
  * ABAS (planilha do portal), criadas por configurarMobilizacao():
  *   MOB_CARDS    um card por linha
@@ -93,6 +98,8 @@
 
 const MOB_VAGAS_CAMINHO_PADRAO = '/02 - EXTREME WIND/2 - RH & DP/8 - VAGAS/VAGAS MESTRE.xlsx';
 const MOB_VAGAS_ABA = 'BANCO DE DADOS';
+const MOB_EHS_CAMINHO_PADRAO = '/02 - EXTREME WIND/5 - SEGURANCA E MEIO AMBIENTE/3 - CONTROLE DE TREINAMENTO/CONTROLE DE VENC. TREINAMENTOS EXTREME rev.xlsx';
+const MOB_EHS_ABA = 'CONTR VENC TREINAM E DOCS';
 const MOB_FUSO = 'America/Bahia';
 const MOB_LINK = 'modulos/mobilizacao.html';
 
@@ -106,7 +113,7 @@ const MOB_ETAPAS = [
   { id: 'EHS',        nome: 'Documentação/EHS', itens: ['aso', 'tdoc', 'cert_validade'] },
   { id: 'INTEGRACAO', nome: 'Integração',       itens: [], doCard: ['integracao_data'] },
   { id: 'ALMOX',      nome: 'Almoxarifado',     itens: [], doCard: ['almox_solicitacao', 'almox_separacao'] },
-  { id: 'LOGISTICA',  nome: 'Logística',        itens: ['passagem', 'hospedagem', 'veiculo'] },
+  { id: 'LOGISTICA',  nome: 'Logística e Frota', itens: ['transporte', 'passagem', 'hospedagem', 'veiculo'] },
   { id: 'MOBILIZADO', nome: 'Mobilizado',       itens: ['checkin', 'integracao', 'reuniao'], doCard: ['almox_coleta'] },
   { id: 'DESMOB',     nome: 'Desmobilização',   itens: ['retorno', 'devolucao', 'banco_horas'] }
 ];
@@ -117,6 +124,14 @@ const MOB_MAT_SEPARADO = ['envio', 'deslocamento', 'concluido'];   // colunas do
 const MOB_MAT_COLETADO = ['concluido'];
 /* Como o material chega na equipe -> setor que responde pela entrega (sem escolha = COLETA). */
 const MOB_ENTREGAS = { COLETA: 'ALMOXARIFADO', ENVIO: 'LOGISTICA' };
+/* Como cada técnico vai até o parque -> itens que isso pede. Escolhido por pessoa, pela Logística. */
+const MOB_TRANSPORTES = {
+  CARRO: { nome: 'Carro da empresa',         pede: ['veiculo', 'hospedagem'] },
+  OUTRO: { nome: 'Outro meio (ônibus, avião, Uber, carro próprio)', pede: ['passagem', 'hospedagem'] },
+  AMBOS: { nome: 'Carro da empresa e outro meio', pede: ['veiculo', 'passagem', 'hospedagem'] },
+  LOCAL: { nome: 'Já está na cidade',        pede: [] }
+};
+const MOB_ITENS_TRANSPORTE = ['passagem', 'veiculo', 'hospedagem'];   // só valem conforme o transporte escolhido
 
 const MOB_ITENS = {
   perfil:        { nome: 'Perfil',                setor: 'COORDENACAO' },
@@ -127,9 +142,11 @@ const MOB_ITENS = {
   integracao:    { nome: 'Integração realizada',  setor: 'SEGURANCA' },
   tdoc:          { nome: 'TDOC do parque',        setor: 'SEGURANCA' },
   cert_validade: { nome: 'Certificações válidas', setor: 'SEGURANCA' },
+  // tambem = outro setor que pode marcar; a pendência conta só para o setor.
+  transporte:    { nome: 'Como vai',              setor: 'LOGISTICA', tambem: ['FROTA'] },
   passagem:      { nome: 'Passagem',              setor: 'LOGISTICA' },
   hospedagem:    { nome: 'Hospedagem',            setor: 'LOGISTICA' },
-  veiculo:       { nome: 'Veículo',               setor: 'FROTA' },
+  veiculo:       { nome: 'Veículo',               setor: 'FROTA', tambem: ['LOGISTICA'] },
   almox_solicitacao: { nome: 'REQ na Solicitação de Materiais', setor: 'COORDENACAO', doCard: true },
   almox_separacao:   { nome: 'Separação da REQ',                setor: 'ALMOXARIFADO', doCard: true },
   almox_coleta:      { nome: 'Coleta ou entrega do material',  setor: 'ALMOXARIFADO', doCard: true },
@@ -142,6 +159,14 @@ const MOB_ITENS = {
 
 const MOB_TREINAMENTOS = ['BST', 'BTT', 'BRT', 'ART', 'BTT-E', 'LIFT USER', 'LOTO GE (TEORICO)', 'LOTO AUTORIZADO GE'];
 const MOB_TREINAMENTOS_PEDIDOS = ['ART', 'BST', 'BRT', 'BTT'];   // os que aparecem no nome do perfil
+/* Documentos lidos da planilha do EHS: chave -> começo do título do grupo de colunas. */
+const MOB_DOCS_EHS = {
+  aso: 'ASO', nr10: 'NR-10', loto: 'NR-10 LOTO', nr33: 'NR-33', nr35: 'NR-35', socorros: 'PRIMEIROS SOCORROS',
+  cordas: 'ACESSO POR CORDAS', BST: 'GWO-BST', ART: 'GWO-ART'
+};
+/* O que "Certificações válidas" exige de todos. ART só entra quando o perfil pede (item Treinamentos). */
+const MOB_CERTIFICACOES = ['nr10', 'loto', 'nr33', 'nr35', 'socorros', 'cordas', 'BST'];
+const MOB_NAO_POSSUI = 'NAO POSSUI';
 const MOB_DISPONIVEIS = ['RESERVAS', 'AGUARDANDO CONVOCACAO'];   // RESUMO GESTAO A VISTA
 const MOB_LIDER = 'LÍDER';
 const MOB_UFS = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE',
@@ -183,7 +208,7 @@ const COLUNAS_MOB_PESSOAS = ['mob_id', 'matricula', 'nome', 'perfil', 'funcao', 
 const COLUNAS_MOB_LOG = ['data_hora', 'mob_id', 'matricula', 'acao', 'detalhe'];
 const COLUNAS_MOB_BASE = ['matricula', 'nome', 'funcao', 'nivel', 'perfil', 'local', 'status', 'contrato',
   'cidade', 'uf', 'telefone', 'passaporte', 'val_passaporte', 'visto_mex', 'val_visto', 'gid',
-  'treinamentos', 'tdoc', 'obs'];
+  'treinamentos', 'tdoc', 'obs', 'docs'];
 
 
 /* ===========================================================================
@@ -224,8 +249,8 @@ function mobRotinaDiaria() {
   const trava = LockService.getScriptLock();
   if (!trava.tryLock(30000)) return;
   try {
-    const d = mobLerTudo_();
-    mobAvisosTodos_(d);
+    mobConferirCards_(mobLerTudo_());
+    mobAvisosTodos_(mobLerTudo_());
     notifLimpar_();
   } finally {
     trava.releaseLock();
@@ -284,6 +309,8 @@ function acaoMobCarregar_(p) {
     etapas: MOB_ETAPAS,
     etapaTroca: MOB_ETAPA_TROCA,
     itens: MOB_ITENS,
+    transportes: MOB_TRANSPORTES,
+    itensTransporte: MOB_ITENS_TRANSPORTE,
     setores: nomesSetor,
     blocosRD: MOB_RD_BLOCOS,
     blocosStart: MOB_RD_BLOCOS_START,
@@ -450,7 +477,7 @@ function mobIncluirPessoas_(card, lista, eu, d, base) {
     const itens = Object.assign({}, it.itens);
     const auto = mobVerificar_(b, card, perfil);
     Object.keys(auto).forEach(function (k) {
-      if (auto[k].v !== '' && !itens[k]) itens[k] = { v: auto[k].v, por: 'AUTOMÁTICO', em: mobAgora_(), obs: auto[k].obs };
+      if (!itens[k] && (auto[k].v || auto[k].obs)) itens[k] = mobItemAuto_(auto[k]);
     });
     aba.appendRow([card.id, "'" + m, b.nome, perfil, b.funcao, "'" + b.telefone, JSON.stringify(itens),
       'SIM', '', eu.rotulo, agora]);
@@ -555,6 +582,7 @@ function acaoMobMarcar_(p) {
   const eu = mobQuem_(p.token);
   if (!eu) return { ok: false, motivo: 'SESSAO' };
   const item = String(p.item || '');
+  if (item === 'transporte') return mobMarcarTransporte_(p, eu);
   if (!MOB_ITENS[item] || MOB_ITENS[item].doCard || ['s', 'x', ''].indexOf(p.valor) < 0) return { ok: false, motivo: 'DADOS_INVALIDOS' };
   if (!mobPodeMarcar_(eu, item)) return { ok: false, motivo: 'SEM_PERMISSAO' };
   const obs = mobTexto_(p.obs, 300);
@@ -564,6 +592,11 @@ function acaoMobMarcar_(p) {
     const id = Number(p.id);
     const n = aba.getLastRow() - 1;
     if (n < 1) return { ok: false, motivo: 'NAO_ENCONTRADA' };
+    // Passagem só depois da data do parque: evita comprar e ter que remarcar.
+    if (item === 'passagem' && p.valor === 's') {
+      const card = mobLerTudo_().cards.filter(function (c) { return c.id === id; })[0];
+      if (card && !card.data_integracao) return { ok: false, motivo: 'SEM_DATA_PARQUE' };
+    }
     const dados = aba.getRange(2, 1, n, COLUNAS_MOB_PESSOAS.length).getValues();
     const iItens = COLUNAS_MOB_PESSOAS.indexOf('itens');
     let feitos = 0, achou = 0;
@@ -574,6 +607,7 @@ function acaoMobMarcar_(p) {
       achou++;
       const itens = mobJson_(l[iItens], {});
       if (p.matricula === '*' && itens[item] && itens[item].v === 's') return;   // "todos" não mexe no que já está OK
+      if (p.matricula === '*' && !mobItemVale_(itens, item)) return;             // nem em quem não precisa do item
       if (p.valor === '') delete itens[item];
       else itens[item] = { v: p.valor, por: eu.rotulo, em: mobAgora_(), obs: obs };
       aba.getRange(i + 2, iItens + 1).setValue(JSON.stringify(itens));
@@ -668,6 +702,60 @@ function acaoMobVincularReq_(p) {
     mobLog_(card.id, eu, 'REQ', code + (p.desvincular ? ' desvinculada' : ' vinculada'));
     return mobResponderCard_(card.id);
   });
+}
+
+/** Como o técnico (ou a equipe toda, matrícula "*") vai até o parque. Chega por mobMarcar: item transporte + forma. */
+function mobMarcarTransporte_(p, eu) {
+  const forma = String(p.forma || '');
+  if (!MOB_TRANSPORTES[forma]) return { ok: false, motivo: 'DADOS_INVALIDOS' };
+  if (!mobPodeMarcar_(eu, 'transporte')) return { ok: false, motivo: 'SEM_PERMISSAO' };
+  return mobComTrava_(function () {
+    const id = Number(p.id), d = mobLerTudo_();
+    const card = d.cards.filter(function (c) { return c.id === id; })[0];
+    const alvo = d.pessoasDe(id).filter(function (x) { return x.ativo && (p.matricula === '*' || x.matricula === String(p.matricula)); });
+    if (!card || !alvo.length) return { ok: false, motivo: 'NAO_ENCONTRADA' };
+    const aba = mobAba_(ABA_MOB_PESSOAS, COLUNAS_MOB_PESSOAS), iItens = COLUNAS_MOB_PESSOAS.indexOf('itens') + 1;
+    alvo.forEach(function (x) {
+      // Relê a célula: o que veio do Painel só existe na leitura e não pode ser gravado aqui.
+      const celula = aba.getRange(x.linha, iItens), itens = mobJson_(celula.getValues()[0][0], {});
+      itens.transporte = { v: 's', forma: forma, por: eu.rotulo, em: mobAgora_(), obs: '' };
+      celula.setValue(JSON.stringify(itens));
+    });
+    mobGravarCampos_(mobAba_(ABA_MOB_CARDS, COLUNAS_MOB_CARDS), card.linha, COLUNAS_MOB_CARDS,
+      { atualizado_por: eu.rotulo, atualizado_em: new Date() });
+    mobLog_(id, eu, 'TRANSPORTE', MOB_TRANSPORTES[forma].nome + ' (' + (p.matricula === '*' ? alvo.length + ' pessoas' : p.matricula) + ')');
+    return mobResponderCard_(id);
+  });
+}
+
+/** Passagem, Veículo e Hospedagem dependem de como a pessoa vai; os outros itens valem para todos. */
+function mobItemVale_(itens, item) {
+  if (MOB_ITENS_TRANSPORTE.indexOf(item) < 0) return true;
+  const t = MOB_TRANSPORTES[(itens.transporte || {}).forma];
+  return !!t && t.pede.indexOf(item) > -1;
+}
+
+/** Plano da viagem no Painel ("AÉREO + VEÍCULO ALUGADO") -> forma daqui. Alugado = carro da empresa. */
+function mobFormaDoPlano_(plano) {
+  const partes = String(plano || '').split('+').map(notifNormalizar_).filter(String);
+  if (!partes.length) return '';
+  const carro = partes.indexOf('VEICULO ALUGADO') > -1;
+  const outro = partes.some(function (x) { return x !== 'VEICULO ALUGADO' && x !== 'MESMA CIDADE'; });
+  return carro ? (outro ? 'AMBOS' : 'CARRO') : outro ? 'OUTRO' : 'LOCAL';
+}
+
+/** O que não combina entre a viagem, o material e a data do parque. */
+function mobAlertasViagem_(card, ativos) {
+  if (mobIndiceEtapa_(card.etapa) >= mobIndiceEtapa_('MOBILIZADO')) return [];
+  const datas = function (campo) {
+    return ativos.map(function (x) { return (x.itens.transporte || {})[campo] || ''; }).filter(String).sort();
+  };
+  const saida = datas('saida')[0], chegada = datas('chegada').pop(), r = [];
+  if (saida && !card.almoxStatus.separacao) r.push('A viagem sai em ' + mobBr_(saida) + ' e o material ainda não foi separado.');
+  if (chegada && card.data_integracao && chegada > card.data_integracao) {
+    r.push('Tem técnico chegando em ' + mobBr_(chegada) + ', depois da integração de ' + mobBr_(card.data_integracao) + '.');
+  }
+  return r;
 }
 
 /** { id, forma } -> como o material chega na equipe: 'COLETA' (retira e viaja) ou 'ENVIO' (vai até eles). */
@@ -843,11 +931,12 @@ function mobLerViagens_() {
     const cab = (v[0] || []).map(function (c) { return String(c).trim().toUpperCase(); });
     const col = function (nome) { return cab.indexOf(nome); };
     const c = { id: col('ID_EVENTO'), data: col('DATA'), tipo: col('TIPO'), mat: col('MAT'), parque: col('PARQUE'),
-      chegada: col('CHEGADA'), plano: col('PLANO') };
+      chegada: col('CHEGADA'), plano: col('PLANO'), status: col('STATUS_RH') };
     if (c.data < 0 || c.tipo < 0 || c.mat < 0 || c.parque < 0) throw new Error('colunas DATA/TIPO/MAT/PARQUE não encontradas');
     for (let i = 1; i < v.length; i++) {
       const tipo = String(v[i][c.tipo]).trim().toUpperCase();
       if (tipo !== 'MOB' && tipo !== 'DESMOB') continue;   // CANCEL e outros não contam
+      if (c.status >= 0 && String(v[i][c.status]).trim().toUpperCase() === 'CANCELADO') continue;
       const saida = mobViagemIso_(v[i][c.data]);
       const mat = String(v[i][c.mat]).replace(/^'/, '').trim();
       if (!saida || !mat) continue;
@@ -894,6 +983,10 @@ function mobAplicarViagens_(cards, porCard, viagens) {
             (viagem.chegada ? ', chegada ' + mobBr_(viagem.chegada) : '') + (viagem.plano ? ' · ' + viagem.plano : '') };
       };
       if (mob) {
+        // O plano lançado é o que vale: troca o que tinha sido escolhido aqui.
+        const forma = mobFormaDoPlano_(mob.plano);
+        if (forma) x.itens.transporte = { v: 's', forma: forma, por: 'PAINEL', em: mobBr_(mob.saida), obs: mob.plano };
+        if (x.itens.transporte) { x.itens.transporte.saida = mob.saida; x.itens.transporte.chegada = mob.chegada; }
         marca('passagem', mob, mob.saida);
         const chegou = mob.chegada || mob.saida;
         if (chegou <= hoje) marca('checkin', mob, chegou);
@@ -931,6 +1024,46 @@ function acaoMobCancelar_(p) {
   });
 }
 
+function mobItemAuto_(a) {
+  const it = { v: a.v, por: 'AUTOMÁTICO', em: mobAgora_(), obs: a.obs };
+  if (a.aviso) it.aviso = true;
+  return it;
+}
+
+/** Refaz as verificações automáticas de um card. Devolve quantas pessoas mudaram. */
+function mobConferirCard_(d, card, base) {
+  if (mobIndiceEtapa_(card.etapa) >= mobIndiceEtapa_('MOBILIZADO')) return 0;   // equipe já saiu
+  const aba = mobAba_(ABA_MOB_PESSOAS, COLUNAS_MOB_PESSOAS);
+  const iItens = COLUNAS_MOB_PESSOAS.indexOf('itens');
+  let mudou = 0;
+  d.pessoasDe(card.id).forEach(function (x) {
+    if (!x.ativo || !base.porMatricula[x.matricula]) return;
+    const auto = mobVerificar_(base.porMatricula[x.matricula], card, x.perfil);
+    const itens = x.itens;
+    let alterou = false;
+    Object.keys(auto).forEach(function (k) {
+      const atual = itens[k], novo = auto[k];
+      if (atual && atual.por !== 'AUTOMÁTICO') return;          // decisão de gente não é desfeita
+      if (!novo.v && !novo.obs) { if (atual) { delete itens[k]; alterou = true; } return; }
+      if (!atual || atual.v !== novo.v || atual.obs !== novo.obs) { itens[k] = mobItemAuto_(novo); alterou = true; }
+    });
+    if (alterou) { aba.getRange(x.linha, iItens + 1).setValue(JSON.stringify(itens)); mudou++; }
+  });
+  return mudou;
+}
+
+/** Todos os cards ativos (rotina das 6h e botão "Atualizar planilhas"). Chamar com a trava. */
+function mobConferirCards_(d) {
+  const base = mobBase_();
+  let total = 0;
+  d.cards.forEach(function (card) {
+    const n = mobConferirCard_(d, card, base);
+    if (n) mobLog_(card.id, { matricula: 'AUTOMATICO' }, 'RECONFERIR', n + ' pessoa(s) com verificação automática alterada');
+    total += n;
+  });
+  return total;
+}
+
 /** { id } -> refaz as verificações AUTOMÁTICAS com a VAGAS MESTRE de hoje. */
 function acaoMobReconferir_(p) {
   const eu = mobQuem_(p.token);
@@ -940,26 +1073,7 @@ function acaoMobReconferir_(p) {
     const d = mobLerTudo_();
     const card = d.cards.filter(function (c) { return c.id === Number(p.id); })[0];
     if (!card) return { ok: false, motivo: 'NAO_ENCONTRADA' };
-    const base = mobBase_();
-    const aba = mobAba_(ABA_MOB_PESSOAS, COLUNAS_MOB_PESSOAS);
-    const iItens = COLUNAS_MOB_PESSOAS.indexOf('itens');
-    let mudou = 0;
-    d.pessoasDe(card.id).forEach(function (x) {
-      if (!x.ativo || !base.porMatricula[x.matricula]) return;
-      const auto = mobVerificar_(base.porMatricula[x.matricula], card, x.perfil);
-      const itens = x.itens;
-      let alterou = false;
-      Object.keys(auto).forEach(function (k) {
-        const atual = itens[k];
-        if (atual && atual.por !== 'AUTOMÁTICO') return;          // decisão de gente não é desfeita
-        if (auto[k].v === '') { if (atual) { delete itens[k]; alterou = true; } return; }
-        if (!atual || atual.v !== auto[k].v || atual.obs !== auto[k].obs) {
-          itens[k] = { v: auto[k].v, por: 'AUTOMÁTICO', em: mobAgora_(), obs: auto[k].obs };
-          alterou = true;
-        }
-      });
-      if (alterou) { aba.getRange(x.linha, iItens + 1).setValue(JSON.stringify(itens)); mudou++; }
-    });
+    const mudou = mobConferirCard_(d, card, mobBase_());
     mobLog_(card.id, eu, 'RECONFERIR', mudou + ' pessoa(s) com verificação automática alterada');
     const r = mobResponderCard_(card.id);
     r.alteradas = mudou;
@@ -974,8 +1088,9 @@ function acaoMobAtualizarBase_(p) {
   if (!eu.coordena) return { ok: false, motivo: 'SEM_PERMISSAO' };
   try {
     const r = mobAtualizarBase_();
+    const c = mobComTrava_(function () { return { ok: true, alteradas: mobConferirCards_(mobLerTudo_()) }; });
     mobLog_('', eu, 'ATUALIZAR_BASE', r.total + ' pessoas');
-    return { ok: true, base: mobBase_().info };
+    return { ok: true, base: mobBase_().info, alteradas: c.alteradas || 0 };
   } catch (e) {
     registrar_(eu.matricula, 'MOB_BASE', 'FALHA', String(e).slice(0, 300));
     return { ok: false, motivo: 'DROPBOX' };
@@ -992,7 +1107,8 @@ function mobVerificar_(b, card, perfilVaga) {
   const out = {};
   // Perfil
   const temVaga = !!perfilVaga && card.necessidade.some(function (n) { return n.perfil === perfilVaga; });
-  if (temVaga && mobVagaPara_(b, [{ perfil: perfilVaga, qtd: 1 }])) out.perfil = { v: 's', obs: 'VAGAS MESTRE: ' + (b.nivel || b.perfil) };
+  const nivel = mobNivel_(perfilVaga);
+  if (temVaga && (nivel ? nivel === mobNivel_(b.nivel) : mobVagaPara_(b, [{ perfil: perfilVaga, qtd: 1 }]))) out.perfil = { v: 's', obs: 'VAGAS MESTRE: ' + (b.nivel || b.perfil) };
   else if (temVaga) {
     out.perfil = { v: 'x', obs: 'Vaga de ' + perfilVaga + ', mas na VAGAS MESTRE é ' + (b.nivel || b.perfil || 'perfil vazio') };
   } else out.perfil = { v: 'x', obs: 'Pedido não tem vaga de ' + (b.nivel || b.perfil || 'perfil vazio') };
@@ -1001,7 +1117,9 @@ function mobVerificar_(b, card, perfilVaga) {
   const pede = mobTreinamentosDoPerfil_(perfilVaga);
   const tem = b.treinamentos ? b.treinamentos.split(', ') : [];
   const falta = pede.filter(function (t) { return tem.indexOf(t) < 0; });
-  if (!pede.length) out.treinamentos = { v: '', obs: '' };
+  const cursos = pede.filter(function (t) { return b.docsObj[t]; });            // com data (ou "não possui") no EHS
+  if (!pede.length) out.treinamentos = { v: 's', obs: 'O perfil não pede ART nem BST' };
+  else if (pede.length === cursos.length) out.treinamentos = mobValidade_(b, card, pede);
   else if (falta.length) out.treinamentos = { v: 'x', obs: 'Sem ' + falta.join(' e ') + ' na VAGAS MESTRE' };
   else out.treinamentos = { v: 's', obs: pede.join(' e ') + ' na VAGAS MESTRE' };
 
@@ -1019,10 +1137,44 @@ function mobVerificar_(b, card, perfilVaga) {
     out.documentos = { v: '', obs: '' };
   }
 
+  // ASO e certificações: planilha do EHS
+  out.aso = mobValidade_(b, card, ['aso']);
+  const reparador = notifNormalizar_(perfilVaga).indexOf('REPARADOR') > -1;      // reparador não sobe por cordas
+  out.cert_validade = mobValidade_(b, card, MOB_CERTIFICACOES.filter(function (k) { return k !== 'cordas' || !reparador; }));
+
   // TDOC do parque
   const tdoc = mobTdocDoParque_(b, card.parque);
   out.tdoc = tdoc && tdoc.data ? { v: 's', obs: 'TDOC ' + tdoc.coluna + ' em ' + mobBr_(tdoc.data) } : { v: '', obs: '' };
   return out;
+}
+
+/* Só o nível: "N1 + BST + ART" -> "N1". Os cursos são conferidos em Treinamentos. */
+function mobNivel_(perfil) {
+  const m = /^(N[123]|REPARADOR)\b/.exec(notifNormalizar_(perfil));
+  return m ? m[1] : '';
+}
+
+/* Validade dos documentos no início da mobilização, pela planilha do EHS. */
+function mobValidade_(b, card, chaves) {
+  if (!Object.keys(b.docsObj).length) return { v: '', obs: 'Sem cadastro na planilha do EHS' };
+  const hoje = mobHoje_();
+  const ref = card.inicio > hoje ? card.inicio : hoje;
+  const ruins = [], semData = [], noMeio = [];
+  let primeiro = '';
+  chaves.forEach(function (k) {
+    const nome = k !== 'aso' ? MOB_DOCS_EHS[k] + ' ' : '', d = b.docsObj[k];
+    if (!d) semData.push(MOB_DOCS_EHS[k]);
+    else if (d === MOB_NAO_POSSUI) ruins.push('não possui ' + MOB_DOCS_EHS[k]);
+    else if (d < ref) ruins.push(nome + (d < hoje ? 'venceu em ' : 'vence em ') + mobBr_(d) + (d < hoje ? '' : ', antes do início'));
+    else {
+      if (card.fim && d < card.fim) noMeio.push(nome + 'vence em ' + mobBr_(d));
+      if (!primeiro || d < primeiro) primeiro = d;
+    }
+  });
+  if (ruins.length) return { v: 'x', obs: ruins.join('; ') + ' (planilha do EHS)' };
+  if (semData.length) return { v: '', obs: 'Sem data na planilha do EHS: ' + semData.join(', ') };
+  if (noMeio.length) return { v: 's', obs: noMeio.join('; ') + ', durante o projeto (planilha do EHS)', aviso: true };
+  return { v: 's', obs: 'válido até ' + mobBr_(primeiro) + ' (planilha do EHS)' };
 }
 
 function mobTreinamentosDoPerfil_(perfil) {
@@ -1091,7 +1243,7 @@ function mobPendencias_(card, pessoas) {
   for (let e = 1; e <= ate; e++) {
     MOB_ETAPAS[e].itens.forEach(function (it) {
       pessoas.forEach(function (x) {
-        if (!x.ativo) return;
+        if (!x.ativo || !mobItemVale_(x.itens, it)) return;
         const v = x.itens[it] ? x.itens[it].v : '';
         if (v === 's') return;
         total++;
@@ -1178,9 +1330,19 @@ function mobAvisosDe_(card, pessoas) {
         'Faça a REQ na Solicitação de Materiais citando ' + card.codigo + '. O Almoxarifado separa enquanto a documentação anda.', 'acao');
     }
     // Data nova ou trocada muda o texto, e o aviso volta a aparecer como não lido.
-    if (card.data_integracao >= mobHoje_() && ie >= mobIndiceEtapa_('INTEGRACAO') && ie <= mobIndiceEtapa_('LOGISTICA')) {
+    if (card.data_integracao >= mobHoje_() && ie >= mobIndiceEtapa_('EHS') && ie <= mobIndiceEtapa_('LOGISTICA')) {
       quer.push({ chave: prefixo + 'integracao', para_tipo: 'SETOR', para: 'LOGISTICA', titulo: cab + ': integração em ' + mobBr_(card.data_integracao),
         texto: 'Data informada pelo parque. A equipe precisa estar lá nesse dia.', link: link, nivel: 'info' });
+    }
+    const semTransporte = ativos.filter(function (x) { return !x.itens.transporte; }).length;
+    if (ie >= mobIndiceEtapa_('EHS') && ie < mobIndiceEtapa_('LOGISTICA') && semTransporte) {
+      quer.push({ chave: prefixo + 'viagem', para_tipo: 'VARIOS', para: 'SETOR:LOGISTICA;SETOR:FROTA', titulo: cab + ': já dá para planejar a viagem',
+        texto: 'Defina como cada técnico vai (' + semTransporte + ' sem definir). A passagem espera a data do parque.', link: link, nivel: 'acao' });
+    }
+    const alertas = mobAlertasViagem_(card, ativos);
+    if (alertas.length) {
+      quer.push({ chave: prefixo + 'viagemAlerta', para_tipo: 'VARIOS', para: 'SETOR:LOGISTICA;SETOR:FROTA;SETOR:ALMOXARIFADO', titulo: cab + ': confira a viagem',
+        texto: alertas.join(' '), link: link, nivel: 'alerta' });
     }
     if (!pend.total) {
       const prox = MOB_ETAPAS[mobIndiceEtapa_(card.etapa) + 1];
@@ -1272,7 +1434,13 @@ function mobLerTudo_() {
   cards.forEach(function (c) { c.almoxStatus = mobAlmoxStatus_(c, reqs); });
   const viagens = mobLerViagens_();
   mobAplicarViagens_(cards, porCard, viagens);
+  let base = null;
   return {
+    cidadeDe: function (mat) {
+      base = base || mobBase_().porMatricula;
+      const b = base[mat];
+      return b && b.cidade ? b.cidade + (b.uf ? '/' + b.uf : '') : '';
+    },
     cards: cards, todos: todos, encerradas: encerradas, reqs: reqs, viagens: viagens,
     pessoasDe: function (id) { return porCard[id] || []; },
     trocasDe: function (id) { return cards.filter(function (c) { return c.origem === 'TROCA' && c.troca_de === id; }); }
@@ -1300,12 +1468,14 @@ function mobCardPublico_(c, pessoas, d) {
   r.pessoas = pessoas.map(function (x) {
     const o = {};
     Object.keys(x).forEach(function (k) { if (k !== 'linha') o[k] = x[k]; });
+    if (d) o.cidade = d.cidadeDe(x.matricula);
     return o;
   });
   r.faltam = mobFaltamComTrocas_(c, ativos, d).filter(function (f) { return f.qtd > 0; });
   r.pendentes = pend.total;
   r.bloqueios = pend.bloqueios.length;
   r.pendenciasPorSetor = pend.porSetor;
+  r.alertasViagem = mobAlertasViagem_(c, ativos);
   r.trocas = d ? d.trocasDe(c.id).map(function (t) { return { id: t.id, codigo: t.codigo, etapa: t.etapa }; }) : [];
   if (c.origem === 'TROCA' && d) {
     const pai = d.cards.filter(function (x) { return x.id === c.troca_de; })[0];
@@ -1346,13 +1516,15 @@ function mobBase_() {
   let disponiveis = 0;
   lista.forEach(function (o) {
     o.tdocObj = mobJson_(o.tdoc, {});
+    o.docsObj = mobJson_(o.docs, {});
     porMatricula[o.matricula] = o;
     if (MOB_DISPONIVEIS.indexOf(notifNormalizar_(o.status)) > -1) disponiveis++;
   });
   return {
     lista: lista, porMatricula: porMatricula,
     info: { atualizada: props.getProperty('MOB_BASE_ATUALIZADA') || '', total: lista.length,
-            disponiveis: disponiveis, erro: props.getProperty('MOB_BASE_ERRO') || '' }
+            disponiveis: disponiveis, erro: props.getProperty('MOB_BASE_ERRO') || '',
+            docs: props.getProperty('MOB_DOCS_ATUALIZADA') || '', erroDocs: props.getProperty('MOB_DOCS_ERRO') || '' }
   };
 }
 
@@ -2034,6 +2206,8 @@ function mobAtualizarBase_() {
   const resp = dbxPortal_('https://content.dropboxapi.com/2/files/download', { path: caminho }, true);
   const meta = plMetaDownload_(resp);
   const r = mobLerVagasMestre_(resp.getBlob().setContentType('application/zip'));
+  const ehs = mobBaixarDocs_(props);
+  r.linhas.forEach(function (l) { l.push(JSON.stringify(ehs.docs[l[0]] || {})); });
 
   const trava = LockService.getScriptLock();
   if (!trava.tryLock(30000)) throw new Error('Planilha ocupada');
@@ -2050,21 +2224,77 @@ function mobAtualizarBase_() {
     MOB_BASE_ATUALIZADA: Utilities.formatDate(new Date(), MOB_FUSO, "yyyy-MM-dd'T'HH:mm"),
     MOB_BASE_VERSAO: String(Date.now()),
     MOB_BASE_REV: String(meta.rev || ''),
-    MOB_BASE_ERRO: ''
+    MOB_BASE_ERRO: '',
+    MOB_DOCS_ERRO: ehs.erro
   });
+  if (!ehs.erro) props.setProperty('MOB_DOCS_ATUALIZADA', Utilities.formatDate(new Date(), MOB_FUSO, "yyyy-MM-dd'T'HH:mm"));
   const disp = r.linhas.filter(function (l) { return MOB_DISPONIVEIS.indexOf(notifNormalizar_(l[6])) > -1; }).length;
   return { total: r.linhas.length, disponiveis: disp, tdoc: r.colunasTdoc };
 }
 
+/** Validades por matrícula, da planilha do EHS. Se ela falhar, valem as da última leitura. */
+function mobBaixarDocs_(props) {
+  try {
+    const resp = dbxPortal_('https://content.dropboxapi.com/2/files/download',
+      { path: props.getProperty('MOB_EHS_CAMINHO') || MOB_EHS_CAMINHO_PADRAO }, true);
+    return { docs: mobLerDocsEHS_(resp.getBlob().setContentType('application/zip')), erro: '' };
+  } catch (e) {
+    registrar_('AUTOMACAO', 'MOB_DOCS', 'FALHA', String(e).slice(0, 300));
+    const docs = {};
+    mobBase_().lista.forEach(function (o) { docs[o.matricula] = o.docsObj; });
+    return { docs: docs, erro: String(e).slice(0, 300) };
+  }
+}
+
+/** Abre uma aba de um .xlsx (blob zip): { linha: { coluna: valor } }. */
+function mobAbrirAba_(zipBlob, nomeAba) {
+  const arq = {};
+  Utilities.unzip(zipBlob).forEach(function (b) { arq[b.getName()] = b; });
+  const txt = function (n) { if (!arq[n]) throw new Error('Arquivo ' + n + ' não está no .xlsx'); return arq[n].getDataAsString('UTF-8'); };
+  const caminho = plCaminhoSheet_(txt('xl/workbook.xml'), txt('xl/_rels/workbook.xml.rels'), nomeAba);
+  return mobCelulas_(txt(caminho), arq['xl/sharedStrings.xml'] ? plSharedStrings_(txt('xl/sharedStrings.xml')) : []);
+}
+
+/** Planilha do EHS: { matrícula: { aso: 'aaaa-mm-dd' | 'NAO POSSUI', ... } }.
+    Cada documento é um grupo de colunas: o título fica na linha de cima da que tem "MAT.". */
+function mobLerDocsEHS_(zipBlob) {
+  const celulas = mobAbrirAba_(zipBlob, MOB_EHS_ABA);
+  const numeros = Object.keys(celulas).map(Number).sort(function (a, b) { return a - b; });
+  const lnCab = numeros.filter(function (n) { return notifNormalizar_(celulas[n].A || '') === 'MAT'; })[0];
+  if (!lnCab) throw new Error('Cabeçalho "MAT." não encontrado na aba ' + MOB_EHS_ABA);
+  const cab = celulas[lnCab], titulos = celulas[lnCab - 1] || {};
+  const colunas = Object.keys(Object.assign({}, cab, titulos)).sort(function (a, b) { return mobColNum_(a) - mobColNum_(b); });
+  const cols = {};
+  let grupo = '', primeira = '';
+  colunas.forEach(function (c) {
+    if (String(titulos[c] || '').trim()) { grupo = notifNormalizar_(String(titulos[c]).replace(/\(.*$/, '')); primeira = c; }
+    if (notifNormalizar_(cab[c] || '') !== 'VALIDADE') return;
+    Object.keys(MOB_DOCS_EHS).forEach(function (k) {
+      if (!cols[k] && notifNormalizar_(MOB_DOCS_EHS[k]) === grupo) cols[k] = { feito: primeira, validade: c };
+    });
+  });
+  const faltam = Object.keys(MOB_DOCS_EHS).filter(function (k) { return !cols[k]; });
+  if (faltam.length) throw new Error('Planilha do EHS sem a coluna de validade de: ' + faltam.join(', '));
+
+  const out = {};
+  numeros.forEach(function (n) {
+    if (n <= lnCab) return;
+    const l = celulas[n], mat = String(l.A || '').trim().replace(/\.0+$/, '');
+    if (!/^\d+$/.test(mat)) return;
+    const docs = {};
+    Object.keys(cols).forEach(function (k) {
+      const d = mobDataCelula_(l[cols[k].validade]);
+      if (d) docs[k] = d;
+      else if (notifNormalizar_(l[cols[k].feito] || '') === MOB_NAO_POSSUI) docs[k] = MOB_NAO_POSSUI;
+    });
+    out[mat] = docs;
+  });
+  return out;
+}
+
 /** Lê a aba BANCO DE DADOS do .xlsx (blob zip) e devolve linhas no formato de COLUNAS_MOB_BASE. */
 function mobLerVagasMestre_(zipBlob) {
-  const partes = Utilities.unzip(zipBlob);
-  const arq = {};
-  partes.forEach(function (b) { arq[b.getName()] = b; });
-  const txt = function (n) { if (!arq[n]) throw new Error('Arquivo ' + n + ' não está no .xlsx'); return arq[n].getDataAsString('UTF-8'); };
-  const caminhoAba = plCaminhoSheet_(txt('xl/workbook.xml'), txt('xl/_rels/workbook.xml.rels'), MOB_VAGAS_ABA);
-  const compart = arq['xl/sharedStrings.xml'] ? plSharedStrings_(txt('xl/sharedStrings.xml')) : [];
-  const celulas = mobCelulas_(txt(caminhoAba), compart);
+  const celulas = mobAbrirAba_(zipBlob, MOB_VAGAS_ABA);
 
   // Linha do cabeçalho: a que tem "MAT." na coluna A.
   const numeros = Object.keys(celulas).map(Number).sort(function (a, b) { return a - b; });
@@ -2178,7 +2408,8 @@ function mobQuem_(token) {
 }
 
 function mobPodeMarcar_(eu, item) {
-  return eu.destrava || eu.setores.indexOf(MOB_ITENS[item].setor) > -1;
+  const setores = [MOB_ITENS[item].setor].concat(MOB_ITENS[item].tambem || []);
+  return eu.destrava || setores.some(function (s) { return eu.setores.indexOf(s) > -1; });
 }
 
 /* O Google guarda leituras e gravações da planilha em memória. Sem descarregar ao pegar e ao

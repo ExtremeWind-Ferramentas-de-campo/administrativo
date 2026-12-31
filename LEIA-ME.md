@@ -643,6 +643,28 @@ dia.
 
 ## Histórico de versões
 
+### v1.43.0 — 31/12/2026
+
+**Mobilização: Logística junto com a Frota, trabalhando ao mesmo tempo que o Almoxarifado**
+- A etapa Logística virou **Logística e Frota** (o id continua LOGISTICA). O Almoxarifado segue numa etapa só dele.
+- As duas partes abrem na Documentação/EHS, cada uma no seu bloco do card. Cada uma só segura o card na própria etapa.
+- **Como vai**, por técnico: carro da empresa, outro meio, os dois ou já está na cidade. O card só pede o que esse jeito exige (veículo, passagem, hospedagem); o resto aparece como "não precisa".
+- Como vai e Veículo: Logística ou Frota marcam. Passagem e hospedagem: só a Logística. A passagem espera a data do parque.
+- Aviso quando a viagem sai antes de o material estar separado ou chega depois da integração.
+- Viagem lançada na Mob e Desmob do Painel preenche o "Como vai" (Veículo alugado = carro da empresa) e ignora a cancelada. **A leitura continua desligada**: ligar com `ligarViagensPainel()` só depois de a conta do servidor ter acesso à planilha MOB_DESMOB_EVENTOS.
+- Card que já estava em Logística fica na etapa e passa a pedir como cada técnico vai.
+- Instalar no Apps Script Supervisorio: `MobilizacaoEquipes.gs` e `MobilizacaoPublica.gs` (o Código.gs não muda). Publicar nova versão **antes** do site.
+- `sw.js`: cache v49 → v50.
+
+### v1.42.0 — 31/12/2026 (entrou junto com a v1.43.0)
+
+**Mobilização: ASO, certificações e treinamentos conferidos pela planilha de vencimentos do EHS**
+- Lê a aba CONTR VENC TREINAM E DOCS todo dia às 6h ou no botão "Atualizar planilhas". Em dia no início do projeto = OK; vencido = bloqueado, com o motivo; sem data = pendente, com o motivo.
+- O que uma pessoa marcou à mão nunca é desfeito, e nada é reconferido a partir de Mobilizado.
+- Perfil compara só o nível (N1, N2, N3 ou reparador).
+- "Documentos" e "TDOC do parque" continuam marcados à mão.
+- Validade de documento não sai na leitura pública do andamento.
+
 ### v1.41.0 — 30/12/2026
 
 **Mobilização e Reunião Diária com a mesma equipe: mudança de técnico em um lugar vale no outro**

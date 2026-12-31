@@ -21,6 +21,7 @@
 const MOB_PUB_CACHE = 'mob_andamento_pub';
 const MOB_PUB_SEG = 120;
 const MOB_PUB_LOG_LINHAS = 5000;
+const MOB_PUB_NOMES_ANTIGOS = { 'Logística': 'Logística e Frota' };   // etapa renomeada: a MOB_LOG guarda o nome da época
 
 function mobAndamentoPublico_() {
   const cache = CacheService.getScriptCache();
@@ -72,9 +73,10 @@ function mobAndamentoDoCard_(c, d, datas) {
 function mobPartesDoBloco2_(c, ativos) {
   return MOB_ETAPAS.slice(mobIndiceEtapa_(MOB_RD_PORTA), mobIndiceEtapa_('MOBILIZADO') + 1).map(function (e) {
     const porPessoa = e.itens.map(function (it) {
-      const marca = function (v) { return ativos.filter(function (x) { return x.itens[it] && x.itens[it].v === v; }).length; };
-      return { nome: MOB_ITENS[it].nome, ok: marca('s'), total: ativos.length, bloqueados: marca('x') };
-    });
+      const quem = ativos.filter(function (x) { return mobItemVale_(x.itens, it); });
+      const marca = function (v) { return quem.filter(function (x) { return x.itens[it] && x.itens[it].v === v; }).length; };
+      return { nome: MOB_ITENS[it].nome, ok: marca('s'), total: quem.length, bloqueados: marca('x') };
+    }).filter(function (i) { return i.total; });
     const doCard = (e.doCard || []).map(function (it) {
       const nome = it !== 'almox_coleta' ? MOB_ITENS[it].nome
         : c.almoxStatus.entrega === 'ENVIO' ? 'Material enviado até os técnicos' : 'Coleta do material pela equipe';
@@ -95,7 +97,7 @@ function mobConclusoesDoLog_() {
   aba.getRange(de, 1, ultima - de + 1, COLUNAS_MOB_LOG.length).getValues().forEach(function (l) {
     if (l[3] !== 'ETAPA') return;
     const nome = String(l[4]).replace(/ \([^)]*\)$/, '');          // "Seleção (voltou)" -> "Seleção"
-    const n = MOB_ETAPAS.map(function (e) { return e.nome; }).indexOf(nome);
+    const n = MOB_ETAPAS.map(function (e) { return e.nome; }).indexOf(MOB_PUB_NOMES_ANTIGOS[nome] || nome);
     if (n < 0) return;                                              // etapa que não existe mais (Convocação)
     const datas = (porCard[l[1]] = porCard[l[1]] || []);
     for (let i = 0; i < n; i++) datas[i] = datas[i] || mobFmt_(l[0]);
