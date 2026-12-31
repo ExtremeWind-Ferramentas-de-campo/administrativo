@@ -1017,6 +1017,13 @@ function mobViagemIso_(v) {
   return m ? m[3] + '-' + m[2] + '-' + m[1] : mobIso_(v);
 }
 
+/** Códigos de parque que valem para o card. O Painel grava em maiúsculas; na troca, usa o do projeto que recebe o técnico. */
+function mobParquesDaViagem_(parque) {
+  const p = String(parque || '').trim().toLowerCase();
+  const troca = /^b3-troca-(.+?)--/.exec(p);
+  return troca ? [p, troca[1]] : p ? [p] : [];
+}
+
 /** Sobrepõe (só na memória) as marcas vindas do Painel nos itens ainda sem marca manual. */
 function mobAplicarViagens_(cards, porCard, viagens) {
   if (!viagens.lista.length) return;
@@ -1025,12 +1032,12 @@ function mobAplicarViagens_(cards, porCard, viagens) {
   cards.forEach(function (c) { porId[c.id] = c; });
   cards.forEach(function (c) {
     const pai = c.origem === 'TROCA' ? porId[c.troca_de] : null;
-    const parque = c.rd_park_id || (pai && pai.rd_park_id) || '';
-    if (!parque) return;
+    const parques = mobParquesDaViagem_(c.rd_park_id || (pai && pai.rd_park_id));
+    if (!parques.length) return;
     const desde = c.criado_em ? Utilities.formatDate(new Date(mobData_(c.criado_em.slice(0, 10)) - MOB_VIAGENS_JANELA_DIAS * 864e5), 'UTC', 'yyyy-MM-dd') : '';
     (porCard[c.id] || []).forEach(function (x) {
       if (!x.ativo) return;
-      const dele = viagens.lista.filter(function (e) { return e.mat === x.matricula && e.parque === parque && e.saida >= desde; })
+      const dele = viagens.lista.filter(function (e) { return e.mat === x.matricula && parques.indexOf(String(e.parque).toLowerCase()) > -1 && e.saida >= desde; })
         .sort(function (a, b) { return a.saida < b.saida ? -1 : a.saida > b.saida ? 1 : 0; });
       const mob = dele.filter(function (e) { return e.tipo === 'MOB'; }).pop();
       const des = mob ? dele.filter(function (e) { return e.tipo === 'DESMOB' && e.saida >= mob.saida; }).pop() : null;

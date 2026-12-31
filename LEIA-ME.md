@@ -643,6 +643,15 @@ dia.
 
 ## Histórico de versões
 
+### v1.44.1 — 31/12/2026
+
+**Mobilização: viagens do Painel acham o card certo**
+- O Painel grava o código do parque em maiúsculas (B2-03) e a Mobilização usa minúsculas: agora a comparação ignora a diferença.
+- Card de troca aceita a viagem lançada no projeto original, que é o que a Logística escolhe no Painel.
+- A leitura das viagens foi ligada em 31/12/2026 (propriedade `MOB_VIAGENS_ID`; a conta do servidor tem acesso só de leitura). Para desligar, apague essa propriedade.
+- Instalar no Apps Script Supervisorio: `MobilizacaoEquipes.gs`. Publicar nova versão **antes** do site.
+- `sw.js`: cache v51 → v52.
+
 ### v1.44.0 — 31/12/2026
 
 **Mobilização: carro da equipe no card**
