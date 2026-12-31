@@ -59,6 +59,10 @@
 .viagem select{min-height:36px;max-width:210px;border:1px solid var(--linha);border-radius:8px;padding:0 8px;background:var(--card-2);color:var(--ink);font:inherit;font-size:.82rem}
 .viagem .chk{width:auto;padding:0 8px}
 .viagem small{display:block;color:var(--muted);font-size:.74rem;margin-top:2px}
+.carros{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px}
+.carro{border:1px solid var(--linha);border-left:4px solid var(--azul);border-radius:10px;padding:9px 11px;background:var(--card-2);font-size:.82rem;line-height:1.45}
+.carro b.placa{display:inline-block;font-family:var(--mono);font-size:1rem;letter-spacing:.04em;margin-right:8px}
+.carro .avaria{color:var(--erro)}
 .alerta-viagem{background:var(--alerta-fraco);border-left:4px solid var(--alerta);border-radius:8px;padding:8px 10px;margin:0 0 8px;font-size:.84rem}
 .entrega .btn[aria-pressed=true]{background:var(--azul);border-color:var(--azul);color:#fff;opacity:1}
 @media(max-width:600px){.passos{grid-template-columns:1fr}}
@@ -288,7 +292,7 @@ th .todos{margin-top:4px}
   function receber(r) {
     S.eu = r.eu; S.etapas = r.etapas; S.itens = r.itens; S.setores = r.setores; S.transportes = r.transportes || {}; S.itensTransporte = r.itensTransporte || [];
     S.cards = r.cards; S.base = r.base; S.perfis = r.perfis; S.encerradas = r.encerradas;
-    S.etapaTroca = r.etapaTroca || { id: 'TROCA', nome: 'Troca' }; S.rd = r.rd || {}; S.blocosRD = r.blocosRD || {}; S.viagens = r.viagens || {};
+    S.etapaTroca = r.etapaTroca || { id: 'TROCA', nome: 'Troca' }; S.rd = r.rd || {}; S.blocosRD = r.blocosRD || {}; S.viagens = r.viagens || {}; S.frota = r.frota || {};
     S.blocosStart = r.blocosStart || ['b2'];
     S.carregado = true;
   }
@@ -593,6 +597,7 @@ th .todos{margin-top:4px}
       (c.observacoes && !ehTroca ? '<p class="secao-sub" style="margin:8px 0 0">' + esc(c.observacoes) + '</p>' : '') +
       (co ? '<div class="rodape"><button class="btn btn--vazado btn--pequeno" type="button" data-a="editar">Editar pedido</button><button class="btn btn--perigo btn--pequeno" type="button" data-a="cancelar">' + (ehTroca ? 'Cancelar troca' : 'Cancelar mobilização') + '</button></div>' : '') + '</div>';
 
+    html += blocoCarro(c, at);
     if (inicial(c) || !at.length) {
       html += '<div class="bloco"><h3>Próximo passo: ' + (naTroca ? 'escolher o substituto' : 'escolher as pessoas') + '</h3><p class="secao-sub">A lista vem da VAGAS MESTRE: quem está em Reservas ou Aguardando convocação, com o perfil pedido. O sistema já confere treinamentos, passaporte/visto (México) e TDOC do parque.</p>' +
         (co ? '<button class="btn" type="button" data-a="escolher">' + (naTroca ? 'Escolher substituto' : 'Escolher pessoas') + '</button>' : '<p class="secao-sub">Só a Coordenação escolhe as pessoas.</p>') + '</div>';
@@ -657,6 +662,26 @@ th .todos{margin-top:4px}
 
   /* Viagem: a Logística diz como cada técnico vai, e o card só pede o que esse jeito exige.
      Viagem lançada na "Mob e Desmob" do Painel preenche o transporte, a Passagem, o Check-in e o Retorno. */
+  /** Qual carro está com a equipe: planilha da Frota ou o que foi anotado no item Veículo. */
+  function blocoCarro(c, at) {
+    var carros = c.carros || [], notas = [];
+    at.forEach(function (p) {
+      var it = p.itens.veiculo;
+      if (it && it.v === 's' && it.obs && notas.indexOf(it.obs) < 0) notas.push(it.obs);
+    });
+    if (!carros.length && !notas.length && idx(c.etapa) < idx('EHS')) return '';
+    return '<div class="bloco"><h3>Carro da equipe</h3>' +
+      (carros.length ? '<div class="carros">' + carros.map(function (v) {
+        return '<div class="carro"><b class="placa">' + esc(v.placa) + '</b>' + esc(v.locadora) +
+          '<div>Condutor: <strong>' + esc(v.condutor || 'não informado') + '</strong></div>' +
+          '<div>Último checklist: ' + esc(v.checklist || 'sem registro') + '</div>' +
+          (v.avarias.length ? '<div class="avaria">Problemas no checklist: ' + esc(v.avarias.join(', ')) + '</div>' : '') +
+          (v.doProjeto ? '' : '<div class="avaria">Na planilha da Frota ainda está em ' + esc(v.parque || 'nenhum projeto') + '</div>') + '</div>';
+      }).join('') + '</div>' : '<p class="secao-sub" style="margin:0">Nenhum carro ligado a este projeto na planilha da Frota.</p>') +
+      (notas.length ? '<p class="secao-sub" style="margin:8px 0 0"><strong>Anotado no item Veículo:</strong> ' + esc(notas.join(' · ')) + '</p>' : '') +
+      (S.frota && S.frota.atualizado ? '<p class="secao-sub" style="margin:8px 0 0">Fonte: planilha Controle de Frota, ' + esc(S.frota.atualizado) + '</p>' : '') + '</div>';
+  }
+
   function blocoViagem(c, at) {
     var v = S.viagens || {}, escolhe = podeMarcar('transporte'), cedo = idx(c.etapa) < idx('LOGISTICA');
     var depois = idx(c.etapa) >= idx('MOBILIZADO');   // já viajou: só escolhe quem ainda está sem definir (quem entrou depois)

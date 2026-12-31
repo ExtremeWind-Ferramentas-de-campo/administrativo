@@ -643,6 +643,16 @@ dia.
 
 ## Histórico de versões
 
+### v1.44.0 — 31/12/2026
+
+**Mobilização: carro da equipe no card**
+- Área nova **Carro da equipe**: placa, locadora, condutor, último checklist e problemas apontados nele.
+- Fonte: planilha Controle de Frota, pelos dados que o Painel publica na tela da Frota (a mesma do quadro Veículos / Frota da Reunião). O acionador de 15 min guarda uma cópia na propriedade `MOB_FROTA`; se a leitura falhar, vale a última.
+- O carro é ligado pelo nome do projeto e número da equipe (card de troca usa o do projeto original). Placa anotada no item Veículo também mostra o carro e avisa se na planilha ele ainda está em outro projeto.
+- A leitura pública (Reunião) não recebe placa nem condutor.
+- Instalar no Apps Script Supervisorio: `MobilizacaoEquipes.gs`. Publicar nova versão **antes** do site.
+- `sw.js`: cache v50 → v51.
+
 ### v1.43.0 — 31/12/2026
 
 **Mobilização: Logística junto com a Frota, trabalhando ao mesmo tempo que o Almoxarifado**

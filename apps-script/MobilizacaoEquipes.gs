@@ -235,6 +235,7 @@ function configurarMobilizacao() {
 
 /** Acionador (15 min): cria e atualiza as mobilizações com o que está na Reunião Diária. */
 function mobSincronizarRD() {
+  mobGuardarFrota_();
   try { mobSincronizarRD_(MOB_RD_LIMITE_ACIONADOR_MS); } catch (e) {
     PropertiesService.getScriptProperties().setProperty('MOB_RD_ERRO', String(e).slice(0, 300));
   }
@@ -320,7 +321,8 @@ function acaoMobCarregar_(p) {
     rd: { lida: props.getProperty('MOB_RD_LIDA') || '', erro: props.getProperty('MOB_RD_ERRO') || '',
       aviso: props.getProperty('MOB_RD_AVISO') || '' },
     perfis: mobPerfisPedido_(base),
-    viagens: { erro: d.viagens.erro, total: d.viagens.lista.length, link: MOB_VIAGENS_LINK }
+    viagens: { erro: d.viagens.erro, total: d.viagens.lista.length, link: MOB_VIAGENS_LINK },
+    frota: { atualizado: mobFrota_().atualizado }
   };
 }
 
@@ -895,6 +897,63 @@ function mobFeitoDoCard_(card, item) {
   if (item === 'integracao_data') return !!card.data_integracao;
   const k = { almox_solicitacao: 'solicitacao', almox_separacao: 'separacao', almox_coleta: 'coleta' }[item];
   return !!(card.almoxStatus && card.almoxStatus[k]);
+}
+
+/* ===========================================================================
+   CARRO DA EQUIPE (v1.44.0, só leitura)
+   Vem da planilha Controle de Frota, pelos dados que o Painel publica na tela da Frota
+   (a mesma fonte do quadro Veículos / Frota da Reunião). O acionador de 15 min guarda uma
+   cópia em MOB_FROTA; abrir a tela não espera por essa leitura.
+   =========================================================================== */
+const MOB_FROTA_URL = 'https://extreme-wind-repair.github.io/extreme-wind-app-mobile/dashboard-frota-manutencao.html';
+const MOB_FROTA_APELIDOS = { ST: 'SANTO', STO: 'SANTO', S: 'SAO', 'LAGOA DOS VENTOS': 'LDV' };
+let mobFrotaLida_ = null;
+
+/** Se a leitura falhar, a última cópia boa continua valendo. */
+function mobGuardarFrota_() {
+  try {
+    const resp = UrlFetchApp.fetch(MOB_FROTA_URL + '?_=' + Date.now(), { muteHttpExceptions: true });
+    if (resp.getResponseCode() !== 200) return;
+    const m = resp.getContentText().match(/<script[^>]*id="frotaPlanilhaData"[^>]*>([\s\S]*?)<\/script>/);
+    const j = m && JSON.parse(m[1]);
+    if (!j || !Array.isArray(j.veiculos) || !j.veiculos.length) return;
+    const texto = JSON.stringify({ atualizado: String(j.atualizado || ''), veiculos: j.veiculos.filter(function (v) { return v.placa && v.ativo !== false; })
+      .map(function (v) {
+        return { placa: String(v.placa).toUpperCase(), parque: String(v.parque || ''), condutor: String(v.condutor || ''), locadora: String(v.locadora || ''),
+          checklist: String(v.checklist_data || ''), avarias: v.nok || [] };
+      }) });
+    PropertiesService.getScriptProperties().setProperty('MOB_FROTA', texto);   // ~4 mil letras; o limite do Google é 9 mil
+    mobFrotaLida_ = null;
+  } catch (e) { Logger.log('Frota não lida: ' + e); }
+}
+
+function mobFrota_() {
+  mobFrotaLida_ = mobFrotaLida_ || mobJson_(PropertiesService.getScriptProperties().getProperty('MOB_FROTA'), { atualizado: '', veiculos: [] });
+  return mobFrotaLida_;
+}
+
+/** "TROCA · LDV MCU - EQ. 1" e "LDV 1/PI" -> { base: 'LDV', num: 1 } (mesma regra da Reunião). */
+function mobChaveFrota_(nome) {
+  const palavras = notifNormalizar_(String(nome || '').replace(/^\s*TROCA\s*[·\-–—]\s*/i, '').replace(/\/[A-Za-z]{2,3}\b.*$/, '').replace(/[·\-_.–—]/g, ' '))
+    .replace(/\b([A-Z]{2,})(\d+)\b/g, '$1 $2').replace(/\b(MCU|CORDAS|INSPECAO|INTERNA|CONSTRUCAO|EQUIPE|EQ)\b/g, ' ').split(/\s+/).filter(String);
+  const num = palavras.length && /^\d+$/.test(palavras[palavras.length - 1]) ? Number(palavras.pop()) : null;
+  const base = palavras.map(function (p) { return MOB_FROTA_APELIDOS[p] || p; }).join(' ');
+  return { base: MOB_FROTA_APELIDOS[base] || base, num: num };
+}
+
+/** Carros do projeto na planilha da Frota + os que alguém anotou no item Veículo (pela placa). */
+function mobCarrosDoCard_(card, ativos) {
+  const lista = mobFrota_().veiculos, k = mobChaveFrota_(card.parque);
+  const anotado = ativos.map(function (x) { return (x.itens.veiculo || {}).obs || ''; }).join(' ').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const comNumero = {};
+  lista.forEach(function (v) { const f = mobChaveFrota_(v.parque); if (f.base === k.base && f.num !== null) comNumero[f.num] = true; });
+  return lista.map(function (v) {
+    const f = mobChaveFrota_(v.parque);
+    const doProjeto = !!k.base && f.base === k.base && f.base !== 'ADM' &&
+      (k.num === null || f.num === k.num || (f.num === null && !comNumero[k.num]));   // carro sem número: só para equipe que não tem o seu
+    if (!doProjeto && anotado.indexOf(v.placa) < 0) return null;
+    return Object.assign({ doProjeto: doProjeto }, v);
+  }).filter(Boolean);
 }
 
 /* ===========================================================================
@@ -1476,6 +1535,7 @@ function mobCardPublico_(c, pessoas, d) {
   r.bloqueios = pend.bloqueios.length;
   r.pendenciasPorSetor = pend.porSetor;
   r.alertasViagem = mobAlertasViagem_(c, ativos);
+  r.carros = mobCarrosDoCard_(c, ativos);
   r.trocas = d ? d.trocasDe(c.id).map(function (t) { return { id: t.id, codigo: t.codigo, etapa: t.etapa }; }) : [];
   if (c.origem === 'TROCA' && d) {
     const pai = d.cards.filter(function (x) { return x.id === c.troca_de; })[0];
